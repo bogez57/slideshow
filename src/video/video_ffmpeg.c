@@ -235,7 +235,9 @@ _Video_AfterSeek(Video_Decoder* decoder) {
    _Video_PacketQueueClear(&decoder->sound_packets);
    decoder->file_ended = 0;
 
-   avcodec_flush_buffers(decoder->codec);
+   if (decoder->codec != 0) {
+      avcodec_flush_buffers(decoder->codec);
+   }
    decoder->is_draining = 0;
    decoder->frames_since_seek = 0;
    decoder->gave_frame = 0;
@@ -253,6 +255,13 @@ _Video_AfterSeek(Video_Decoder* decoder) {
    }
 }
 
+// The stream whose time base seconds_per_tick and start_ticks are in, and
+// which seeks go by: the video's, or the sound's in a file with no picture.
+PRIVATE int
+_Video_ClockStream(Video_Decoder* decoder) {
+   return (decoder->stream_idx >= 0) ? decoder->stream_idx : decoder->sound_stream_idx;
+}
+
 // To the first byte of the file, which is always before the first
 // keyframe, for the formats that are a plain run of packets (.ts, .mpg).
 // Else to the first frame's time: a format with an index of its own - .mkv
@@ -263,10 +272,10 @@ _Video_SeekToStart(Video_Decoder* decoder) {
    int error = -1;
    int format_flags = decoder->format->iformat->flags;
    if ((format_flags & AVFMT_TS_DISCONT) && !(format_flags & AVFMT_NO_BYTE_SEEK)) {
-      error = av_seek_frame(decoder->format, decoder->stream_idx, 0, AVSEEK_FLAG_BYTE);
+      error = av_seek_frame(decoder->format, _Video_ClockStream(decoder), 0, AVSEEK_FLAG_BYTE);
    }
    if (error < 0) {
-      av_seek_frame(decoder->format, decoder->stream_idx, decoder->start_ticks, AVSEEK_FLAG_BACKWARD);
+      av_seek_frame(decoder->format, _Video_ClockStream(decoder), decoder->start_ticks, AVSEEK_FLAG_BACKWARD);
    }
    _Video_AfterSeek(decoder);
    decoder->seek_was_to_start = 1;
@@ -442,6 +451,63 @@ Video_DecoderClose(Video_Decoder* decoder) {
    avformat_close_input(&decoder->format);
 }
 
+// The file's video stream, into decoder->stream_idx, and its codec: 0 if
+// it has none. A song's cover picture is a stream of one frame, and not a
+// video.
+PRIVATE B32
+_Video_FindPicture(Video_Decoder* decoder, const AVCodec** codec_out) {
+   decoder->stream_idx = av_find_best_stream(decoder->format, AVMEDIA_TYPE_VIDEO, -1, -1, codec_out, 0);
+   if (decoder->stream_idx >= 0 && (decoder->format->streams[decoder->stream_idx]->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+      decoder->stream_idx = -1;
+   }
+   if (decoder->stream_idx < 0 || *codec_out == 0) {
+      decoder->stream_idx = -1;
+      return 0;
+   }
+   return 1;
+}
+
+// A file with no picture: its sound alone, which then keeps the time and is
+// what seeks go by. 1 if it can be played.
+PRIVATE B32
+_Video_OpenSoundOnly(Video_Decoder* decoder, S32 sound_rate, Video_DecoderInfo* info_out) {
+   const AVCodec* sound_codec = 0;
+   int            sound_idx = av_find_best_stream(decoder->format, AVMEDIA_TYPE_AUDIO, -1, -1, &sound_codec, 0);
+   if (sound_idx < 0 || sound_codec == 0) {
+      return 0;
+   }
+
+   AVStream* stream = decoder->format->streams[sound_idx];
+   decoder->sound_codec = avcodec_alloc_context3(sound_codec);
+   decoder->sound_frame = av_frame_alloc();
+   decoder->packet = av_packet_alloc();
+   decoder->frame = av_frame_alloc(); // never decoded into: what a seek lets go of
+   B32 result = (decoder->sound_codec != 0 && decoder->sound_frame != 0 && decoder->packet != 0 && decoder->frame != 0 &&
+                 avcodec_parameters_to_context(decoder->sound_codec, stream->codecpar) >= 0 &&
+                 avcodec_open2(decoder->sound_codec, sound_codec, 0) >= 0);
+   if (result) {
+      decoder->sound_stream_idx = sound_idx;
+      decoder->sound_rate = sound_rate;
+      decoder->sound_seconds_per_tick = av_q2d(stream->time_base);
+      decoder->seconds_per_tick = decoder->sound_seconds_per_tick;
+      decoder->start_ticks = (stream->start_time != AV_NOPTS_VALUE) ? stream->start_time : 0;
+      decoder->sound_zero_s = (F64)decoder->start_ticks * decoder->seconds_per_tick;
+
+      F64 duration_s = 0;
+      if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0) {
+         duration_s = (F64)stream->duration * decoder->seconds_per_tick;
+      } else if (decoder->format->duration != AV_NOPTS_VALUE && decoder->format->duration > 0) {
+         duration_s = (F64)decoder->format->duration / (F64)AV_TIME_BASE;
+      }
+      info_out->size = V2S32(0, 0);
+      info_out->duration_s = duration_s;
+      info_out->frames_per_second = 0;
+      info_out->has_sound = 1;
+      LogInfoF("Sound %S: decoded with %s\n", decoder->path, sound_codec->name);
+   }
+   return result;
+}
+
 Video_Decoder*
 Video_DecoderOpen(Arena* arena, String8 path, S32 max_dim, S32 sound_rate, Video_DecoderInfo* info_out) {
    Video_Decoder* decoder = PushArray(arena, Video_Decoder, 1);
@@ -466,9 +532,13 @@ Video_DecoderOpen(Arena* arena, String8 path, S32 max_dim, S32 sound_rate, Video
       LogUserErrorF("Could not open %S as a video: %S\n", path, _Video_FFmpegError(scratch.arena, error));
    } else if ((error = avformat_find_stream_info(decoder->format, 0)) < 0) {
       LogUserErrorF("Could not read what is in %S: %S\n", path, _Video_FFmpegError(scratch.arena, error));
-   } else if ((decoder->stream_idx = av_find_best_stream(decoder->format, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0)) < 0 ||
-              codec == 0) {
-      LogUserErrorF("%S has no video in it that can be decoded\n", path);
+   } else if (!_Video_FindPicture(decoder, &codec)) {
+      // A sound file, if its sound can be played. Everything else asks
+      // decoder->codec, which stays 0, whether there is a picture.
+      is_open = (sound_rate > 0 && _Video_OpenSoundOnly(decoder, sound_rate, info_out));
+      if (!is_open) {
+         LogUserErrorF("%S has no video or sound in it that can be decoded\n", path);
+      }
    } else {
       AVStream* stream = decoder->format->streams[decoder->stream_idx];
 
@@ -769,6 +839,9 @@ _Video_NextFrame(Video_Decoder* decoder, U8* pixels, F64* time_s_out, B32* card_
 
 B32
 Video_DecoderNextFrame(Video_Decoder* decoder, U8* pixels, F64* time_s_out) {
+   if (decoder->codec == 0) {
+      return 0; // sound alone: no frames
+   }
    for (;;) {
       B32 card_failed = 0;
       B32 result = _Video_NextFrame(decoder, pixels, time_s_out, &card_failed);
@@ -929,7 +1002,7 @@ Video_DecoderSeek(Video_Decoder* decoder, F64 time_s) {
    // is left.
    int error = -1;
    if (time_s > 0) {
-      error = av_seek_frame(decoder->format, decoder->stream_idx, ticks, AVSEEK_FLAG_BACKWARD);
+      error = av_seek_frame(decoder->format, _Video_ClockStream(decoder), ticks, AVSEEK_FLAG_BACKWARD);
    }
    if (error < 0) {
       _Video_SeekToStart(decoder);

@@ -34,6 +34,12 @@
 //    ![](clip.mp4)      the same line with a video file: the picture is the
 //                       video, playing (src\video). A .gif is played too,
 //                       over and over, with no sound and no controls
+//    ![](song.mp3)      the same line with a sound file (mp3, wav, ogg,
+//                       m4a, flac, ...): played as a video is, with no
+//                       picture. Nothing of it shows when presenting; the
+//                       edit screen shows a small piece with its controls,
+//                       at the page's bottom left or where an @place
+//                       picture line puts it
 //    @slide             starts a new slide, as --- does. A # Title under it is
 //                       that slide's title, and not one more slide. An
 //                       @color, @size or @place line between the two that
@@ -61,7 +67,7 @@
 //                       with no such line), picture-left, picture-behind (the
 //                       picture fills the slide, behind the words) or center
 //                       (every line in the middle, bullets without their dots)
-//    @video loop mute   how the video of the slide it is in plays, any of:
+//    @video loop mute   how the videos and sounds of the slide it is in play, any of:
 //                       loop (starts over at its end), mute (no sound from
 //                       this one), manual (waits for K, not starting when
 //                       the slide comes up)
@@ -134,6 +140,14 @@
 //                       down-right, down-left - an arrow points that way; and
 //                       a colour, as @color has them (else the theme's
 //                       accent). One with no @place line is in the middle
+//    @opacity 50        how much of the block's words shows, from 0 (none)
+//                       to 100 (all, as with no such line): the rest lets
+//                       what is under them through. "@opacity title 50" is
+//                       the title's, and "@opacity picture 50" a
+//                       picture's, video's or shape's - the one whose line
+//                       is right under it, or under its @place line; else
+//                       the one whose line is the last above it. The edit
+//                       screen writes these from the right-click menu
 //    @note Say this     a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
@@ -238,6 +252,13 @@ struct Deck_Look {
    B32        has_align;
    Deck_Align align;
    Rng1U64    align_line;
+
+   // From an @opacity line: how much of the words shows, 0 (none) to 1
+   // (all, as with no such line). Of a title or a block only: a line of
+   // words has none of its own.
+   B32     has_opacity;
+   F32     opacity;
+   Rng1U64 opacity_line;
 };
 
 // The smallest and the largest an @size line can make words.
@@ -319,6 +340,11 @@ struct Deck_Picture {
    // picture is, by code that does not know the difference.
    Video_Video* video;
 
+   // A sound file (Video_NameIsSound): played as a video is, with no
+   // picture. Drawn on the edit screen's slide only, as a small piece that
+   // takes no room from the others (view\view.c).
+   B32 is_sound;
+
    // Where in the deck's text the path is: as Deck_Item's text_range. Zero
    // in a folder of images. A shape's: the words after @shape.
    Rng1U64 range;
@@ -336,6 +362,11 @@ struct Deck_Picture {
 
    // From its @place line.
    Deck_Place place;
+
+   // From its @opacity picture line: as Deck_Look's.
+   B32     has_opacity;
+   F32     opacity;
+   Rng1U64 opacity_line;
 
    // For one of a deck's spares only: when it lost its slide.
    U64 spared_us;

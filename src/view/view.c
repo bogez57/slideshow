@@ -520,6 +520,7 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
            Rng2F32 shown, F32 scale, F32 alpha, View_HitList* hits) {
    // A Deck_Align: the block's own (@align), or the layout's.
    B32 box_centered = (B32)Deck_AlignOf(slide, &box->look);
+   alpha *= box->look.has_opacity ? box->look.opacity : 1.0f; // @opacity
    F32 box_unit = scale * (box->look.has_size ? box->look.size : 1.0f);
    F32 y = rect.min.y;
 
@@ -797,6 +798,36 @@ _View_DrawShape(Deck_Picture* shape, Rng2F32 page, F32 scale, Vec4F32 accent, F3
    return rect;
 }
 
+// A sound file of the slide (Deck_Picture's is_sound), on the edit screen: a
+// box with the file's name at its top, in its place - or, with none, at the
+// page's bottom left, the nth of those with none above the one before. The
+// edit screen builds the sound's controls along the bottom of the box, as it
+// does along a video. Returns where it was drawn.
+PRIVATE Rng2F32
+_View_DrawSound(const Text_Fonts* fonts, View_Colors* colors, Deck_Picture* sound, U64 nth, Rng2F32 page, F32 scale, F32 alpha) {
+   Deck_Place place = sound->place;
+   if (!place.is_set) {
+      F32 top = Max(0.84f - 0.14f * (F32)nth, 0.0f);
+      place.rect = R2F32P(0.03f, top, 0.35f, top + 0.12f);
+   }
+   Rng2F32 rect = _View_PlacedRect(page, &place);
+
+   R_Rect2DInst* box = Core_D_Rect(rect, R2F32P(0, 0, 1, 1), _View_Faded(colors->body, 0.10f * alpha));
+   for (U64 corner = 0; corner < Corner_COUNT; corner += 1) {
+      box->corner_radii[corner] = 6.0f * scale;
+   }
+
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 name = Str8SkipLastSlash(sound->path);
+   String8 line = sound->load_failed ? PushStr8F(scratch.arena, "Sound not found: %S", name) : PushStr8F(scratch.arena, "Sound: %S", name);
+   F32     px = 18.0f * scale;
+   Core_D_PushClip(rect);
+   Text_Draw(fonts->regular, px, V2F32(rect.min.x + 8.0f * scale, rect.min.y + 6.0f * scale), _View_Faded(colors->body, 0.8f * alpha), line);
+   Core_D_PopClip();
+   ScratchEnd(scratch);
+   return rect;
+}
+
 // The shape a picture is laid out by: its width over its height. One that is
 // not loaded - not yet, or not found - is taken to be 4:3, the shape of the
 // box that says it is missing.
@@ -899,6 +930,7 @@ _View_Title(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Sli
    // Its words at a size and in a colour of their own, where the slide says
    // (@size title, @color title). The bar under it stays as it is.
    Deck_Look* look = &slide->title_look;
+   alpha *= look->has_opacity ? look->opacity : 1.0f; // @opacity title, the bar under it too
    // Its own side (@align title), over what the caller has for it.
    if (look->has_align) {
       centered = (B32)look->align;
@@ -996,13 +1028,14 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    // the words under the mouse.
    // A shape is none of these: it is where its place is, or in the middle,
    // and takes no room from the words (_View_DrawShape).
-   U64 behind_idx = (slide->picture_count != 0 && slide->layout == Deck_Layout_PictureBehind && has_text && !slide->pictures[0].is_shape)
+   U64 behind_idx = (slide->picture_count != 0 && slide->layout == Deck_Layout_PictureBehind && has_text && !slide->pictures[0].is_shape &&
+                     !slide->pictures[0].is_sound)
                         ? 0
                         : max_U64;
    U64 beside_count = 0; // every picture not behind
    U64 shared_count = 0; // of those, the ones not placed
    for (U64 i = 0; i < slide->picture_count; i += 1) {
-      if (i != behind_idx && !slide->pictures[i].is_shape) {
+      if (i != behind_idx && !slide->pictures[i].is_shape && !slide->pictures[i].is_sound) {
          beside_count += 1;
          shared_count += !slide->pictures[i].place.is_set;
       }
@@ -1013,7 +1046,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    if (behind_idx != max_U64) {
       Deck_Picture* picture = &slide->pictures[behind_idx];
       if (Image_IsLoaded(&picture->image)) {
-         _View_DrawImageFill(&picture->image, page, alpha);
+         _View_DrawImageFill(&picture->image, page, alpha * (picture->has_opacity ? picture->opacity : 1.0f));
          Core_D_Rect(page, R2F32P(0, 0, 1, 1), _View_Faded(colors.background, _VIEW_BEHIND_SCRIM * alpha));
       } else if (picture->load_failed) {
          _View_DrawMissingPicture(fonts, &colors, picture->path, page, scale, alpha);
@@ -1082,7 +1115,8 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    if (shared_count > 1) {
       F32 aspects[DECK_MAX_PICTURES] = {0};
       for (U64 i = 0, cell_idx = 0; i < slide->picture_count && cell_idx < DECK_MAX_PICTURES; i += 1) {
-         if (i != behind_idx && !slide->pictures[i].place.is_set && !slide->pictures[i].is_shape) {
+         if (i != behind_idx && !slide->pictures[i].place.is_set && !slide->pictures[i].is_shape &&
+             !slide->pictures[i].is_sound) {
             aspects[cell_idx] = _View_AspectOf(&slide->pictures[i]);
             cell_idx += 1;
          }
@@ -1124,6 +1158,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    // everything.
    F32 y_at = body_rect.min.y - slide->body_scroll * scale;
    U64 cell_idx = 0;
+   U64 sound_nth = 0; // of the sounds with no place
    for (U64 picture_at = 0, block_at = 0; picture_at < slide->picture_count || block_at < slide->box_count;) {
       B32 takes_picture = (block_at >= slide->box_count);
       if (picture_at < slide->picture_count && block_at < slide->box_count) {
@@ -1143,10 +1178,21 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
          B32           is_placed = picture->place.is_set;
          B32           is_loaded = Image_IsLoaded(&picture->image);
          Rng2F32       room = picture_rect;
+         F32           picture_alpha = alpha * (picture->has_opacity ? picture->opacity : 1.0f); // @opacity picture
          if (picture->is_shape) {
-            Rng2F32 drawn = _View_DrawShape(picture, page, scale, colors.accent, alpha);
+            Rng2F32 drawn = _View_DrawShape(picture, page, scale, colors.accent, picture_alpha);
             _View_PushHit(arena, hits, drawn, picture->range);
             _View_PushBox(hits, Deck_PlaceKind_Picture, i, drawn, 0, drawn, 0);
+            continue;
+         }
+         // Only where it can be clicked: the edit screen's slide.
+         if (picture->is_sound) {
+            if (hits != 0) {
+               Rng2F32 drawn = _View_DrawSound(fonts, &colors, picture, sound_nth, page, scale, alpha);
+               _View_PushHit(arena, hits, drawn, picture->range);
+               _View_PushBox(hits, Deck_PlaceKind_Picture, i, drawn, 0, drawn, 0);
+            }
+            sound_nth += !is_placed;
             continue;
          }
          if (is_placed) {
@@ -1169,7 +1215,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
 
          Rng2F32 drawn = room;
          if (is_loaded) {
-            View_DrawImageFit(&picture->image, room, alpha);
+            View_DrawImageFit(&picture->image, room, picture_alpha);
             drawn = _View_FitRect(&picture->image, room);
          } else if (picture->load_failed) {
             // In the page, for the one picture that would fill the window.

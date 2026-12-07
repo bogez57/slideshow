@@ -34,6 +34,10 @@
 //
 // Without sound - a file with none, or once the sound has run out before
 // the picture - the clock is the computer's own.
+//
+// A sound file (mp3, wav, ...) is a video with no picture: the decoder
+// gives no frames, so the picture is at its end from the start, and the
+// sound plays on to its own end as it would after a video's last frame.
 
 #define _VID_QUEUE_CAP 4
 
@@ -140,6 +144,24 @@ Video_NameIsVideo(String8 name) {
                            Str8Lit("avi"), Str8Lit("wmv"), Str8Lit("flv"), Str8Lit("mpg"), Str8Lit("mpeg"),
                            Str8Lit("ts"), Str8Lit("m2ts"), Str8Lit("mts"), Str8Lit("3gp"), Str8Lit("ogv"),
                            Str8Lit("vob")};
+
+   String8 extension = Str8SkipLastDot(name);
+   for (U64 i = 0; i < ArrayCount(extensions); i += 1) {
+      if (Str8Match(extension, extensions[i], StringMatchFlag_CaseInsensitive)) {
+         result = 1;
+         break;
+      }
+   }
+
+   return result || Video_NameIsSound(name);
+}
+
+B32
+Video_NameIsSound(String8 name) {
+   B32 result = 0;
+
+   String8 extensions[] = {Str8Lit("mp3"),  Str8Lit("wav"), Str8Lit("ogg"), Str8Lit("oga"), Str8Lit("opus"), Str8Lit("m4a"),
+                           Str8Lit("aac"),  Str8Lit("flac"), Str8Lit("wma"), Str8Lit("aif"), Str8Lit("aiff")};
 
    String8 extension = Str8SkipLastDot(name);
    for (U64 i = 0; i < ArrayCount(extensions); i += 1) {
@@ -289,7 +311,8 @@ Video_Open(String8 path) {
    Arena*          arena = ArenaAlloc();
    Video_DecoderInfo info = {0};
    Video_Decoder*    decoder = Video_DecoderOpen(arena, path, VID_MAX_DIM, AUD_SAMPLE_RATE, &info);
-   if (decoder != 0 && (info.size.x <= 0 || info.size.y <= 0)) {
+   // A file with no picture is its sound alone.
+   if (decoder != 0 && (info.size.x <= 0 || info.size.y <= 0) && !info.has_sound) {
       LogUserErrorF("%S has no picture to show\n", path);
       Video_DecoderClose(decoder);
       decoder = 0;
@@ -304,19 +327,26 @@ Video_Open(String8 path) {
       video->decoder = decoder;
       video->info = info;
 
-      U64 frame_size = (U64)info.size.x * (U64)info.size.y * 4;
-      for (U64 i = 0; i < _VID_QUEUE_CAP; i += 1) {
-         video->queue[i].pixels = PushArrayNoZero(arena, U8, frame_size);
-      }
+      if (info.size.x > 0 && info.size.y > 0) {
+         U64 frame_size = (U64)info.size.x * (U64)info.size.y * 4;
+         for (U64 i = 0; i < _VID_QUEUE_CAP; i += 1) {
+            video->queue[i].pixels = PushArrayNoZero(arena, U8, frame_size);
+         }
 
-      // Black, not see-through, until the first frame is in. The first
-      // place in the queue is borrowed for it: the thread is not started yet.
-      U8* black = video->queue[0].pixels;
-      MemoryZero(black, frame_size);
-      for (U64 i = 3; i < frame_size; i += 4) {
-         black[i] = 255;
+         // Black, not see-through, until the first frame is in. The first
+         // place in the queue is borrowed for it: the thread is not started yet.
+         U8* black = video->queue[0].pixels;
+         MemoryZero(black, frame_size);
+         for (U64 i = 3; i < frame_size; i += 4) {
+            black[i] = 255;
+         }
+         video->texture = Core_R_Tex2DAlloc(R_ResourceKind_Dynamic, info.size, R_Tex2DFormat_RGBA8, black);
+      } else {
+         // Sound alone: no frames ever come, and the texture is only there
+         // so that the file counts as loaded, as a picture does.
+         U8 clear[4] = {0};
+         video->texture = Core_R_Tex2DAlloc(R_ResourceKind_Static, V2S32(1, 1), R_Tex2DFormat_RGBA8, clear);
       }
-      video->texture = Core_R_Tex2DAlloc(R_ResourceKind_Dynamic, info.size, R_Tex2DFormat_RGBA8, black);
 
       video->need_frame = 1;
       video->mutex = MutexAlloc();
@@ -374,6 +404,11 @@ Video_Texture(Video_Video* video) {
 Vec2S32
 Video_Size(Video_Video* video) {
    return video->info.size;
+}
+
+B32
+Video_HasPicture(Video_Video* video) {
+   return video->info.size.x > 0 && video->info.size.y > 0;
 }
 
 F64

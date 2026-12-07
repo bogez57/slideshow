@@ -29,8 +29,14 @@
 
 typedef struct Video_Video Video_Video;
 
-// Whether a file name ends in an extension that is a video's.
+// Whether a file name ends in an extension that is a video's - or a
+// sound's (Video_NameIsSound): a sound file is played as a video with no
+// picture.
 B32 Video_NameIsVideo(String8 name);
+
+// Whether a file name ends in an extension of sound alone: mp3, wav and the
+// like.
+B32 Video_NameIsSound(String8 name);
 
 // Whether a file name ends in an extension of a picture that moves: a gif.
 // Not a video by Video_NameIsVideo - it has no sound and no controls, and
@@ -44,9 +50,11 @@ B32 Video_NameIsMovingPicture(String8 name);
 Video_Video* Video_Open(String8 path);
 void       Video_Close(Video_Video* video);
 
-// Black until the first frame is in. As long as the video is open.
+// Black until the first frame is in. As long as the video is open. A file
+// with no picture has a texture of one see-through pixel, and a size of 0.
 R_Handle Video_Texture(Video_Video* video);
-Vec2S32  Video_Size(Video_Video* video); // of the texture, in pixels
+Vec2S32  Video_Size(Video_Video* video); // of the picture, in pixels
+B32      Video_HasPicture(Video_Video* video);
 
 // 0 if the file does not say.
 F64 Video_Duration(Video_Video* video);

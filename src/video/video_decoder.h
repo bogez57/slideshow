@@ -28,7 +28,9 @@ struct Video_DecoderInfo {
 // any and sound_rate is not 0, comes out as two channels at sound_rate
 // frames a second, whatever the file's own is. What the decoder itself needs
 // for as long as it is open may be pushed on arena. 0 if the file could not
-// be opened as a video, and why is logged (LogUserErrorF).
+// be opened as a video, and why is logged (LogUserErrorF). A file with sound
+// and no picture - an mp3 - opens with a size of 0 and has_sound, and gives
+// no frames.
 Video_Decoder* Video_DecoderOpen(Arena* arena, String8 path, S32 max_dim, S32 sound_rate, Video_DecoderInfo* info_out);
 void         Video_DecoderClose(Video_Decoder* decoder);
 

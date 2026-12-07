@@ -1,6 +1,6 @@
 # slide_video
 
-A slide's video: when it plays, and its strip of controls - play and pause, the bar, the time and the sound. Presenting, a slide's videos start when it comes up and stop when it goes; editing, they wait until played by hand. Its keys (K, J, L, M) and how a slide's @video line changes this are at the top of slide_video.c. It knows nothing of decoding: it uses the video layer's header only.
+A slide's video: when it plays, and its strip of controls - play and pause, the bar, the time and the sound. Presenting, a slide's videos start when it comes up and stop when it goes; editing, they wait until played by hand. Its keys (K, J, L, M) and how a slide's @video line changes this are at the top of slide_video.c. It knows nothing of decoding: it uses the video layer's header only. A sound file on a slide (`![](song.mp3)`) is one of the slide's videos here in every way: it starts and stops with the slide, together with the slide's videos, by the same keys and @video words, and has the same strip.
 
 ## State
 

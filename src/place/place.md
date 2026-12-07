@@ -6,7 +6,7 @@ The edit screen: a slide's pictures, title and blocks of words, moved and resize
 
 None in `App_State`. The mouse's own, `g_place_view` (`Place_View`, place.h), written with no op:
 
-- `drag` (`Place_Drag`): the press on a piece and what has come of it (and `keeps_shape`: a picture keeps its shape as it is sized, a shape does not) - a click so far, a drag, selecting words, or dropped and waiting for its line - with the guides Shift lines up with.
+- `drag` (`Place_Drag`): the press on a piece and what has come of it (and `keeps_shape`: a picture keeps its shape as it is sized, a shape or a sound's box does not) - a click so far, a drag, selecting words, or dropped and waiting for its line - with the guides Shift lines up with.
 - `click_mouse`, `click_count`: the last press at the words, and whether it was a double or a triple click.
 
 A drag changes nothing of the deck. The slide is given the place the mouse makes only while it is drawn: `Place_PutDrag` before `View_DrawSlide` and `Place_TakeDrag` after, in edit's layout and draws.

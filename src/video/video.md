@@ -20,7 +20,7 @@ video_ffmpeg.c             the decoder there is, done with FFmpeg
 
 - **`video.h`** is all the rest of the program sees: `Video_Open`, `Video_Close`,
   `Video_Texture`, `Video_Size`, `Video_Duration`, `Video_Position`, `Video_IsPlaying`,
-  `Video_SetPlaying`, `Video_Seek`, `Video_Update`, `Video_NameIsVideo`, `Video_NameIsMovingPicture` (a gif: played as a video, by itself, with no controls). Only bgz types.
+  `Video_SetPlaying`, `Video_Seek`, `Video_Update`, `Video_NameIsVideo` (a sound file's name too), `Video_NameIsSound`, `Video_HasPicture`, `Video_NameIsMovingPicture` (a gif: played as a video, by itself, with no controls). Only bgz types.
 - **`video.c`** is the player. It knows nothing of files or codecs. A thread
   decodes a few frames ahead into a queue; `Video_Update`, once a frame on the
   main thread, moves the clock on and copies the frame that is due into the
@@ -60,6 +60,17 @@ now", worked out from what the audio thread last took from the ring and when
 that reaches the speakers. Frames are shown when the clock gets to them.
 Picture follows sound, so they can't drift apart. A file with no sound, or
 whose sound ends before its picture, goes by the computer's clock.
+
+## Sound files
+
+A sound file (mp3, wav, ogg, opus, m4a, aac, flac, wma, aiff) is a video with
+no picture. The decoder, finding no video stream (a song's cover picture does
+not count), opens the sound stream alone and gives a size of 0 and no
+frames; the sound stream then keeps the time and is what seeks go by. The
+player gives it a texture of one see-through pixel, so the deck counts it as
+loaded as it does a picture, and plays it as it plays a video whose picture
+has ended: by its sound, to the sound's end. `Video_HasPicture` says which
+it is.
 
 ## FFmpeg
 

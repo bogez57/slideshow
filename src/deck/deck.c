@@ -269,6 +269,25 @@ Deck_PictureLineAt(String8 text, U64 at) {
    return result;
 }
 
+// Whether the line after the one that ends at at is a picture's: past @opacity
+// lines on the way, and @place lines too with skips_place - those are about
+// the picture under them as well.
+PRIVATE B32
+_Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
+   for (;;) {
+      while (at < text.size && (text.str[at] == ' ' || text.str[at] == '\t')) at += 1;
+      String8 rest = Str8Skip(text, at);
+      B32     is_about = (Str8Match(Str8Prefix(rest, 8), Str8Lit("@opacity"), StringMatchFlag_CaseInsensitive) ||
+                      (skips_place && Str8Match(Str8Prefix(rest, 6), Str8Lit("@place"), StringMatchFlag_CaseInsensitive)));
+      if (!is_about) {
+         break;
+      }
+      while (at < text.size && text.str[at] != '\n') at += 1;
+      at += 1;
+   }
+   return Deck_PictureLineAt(text, at);
+}
+
 Deck_NamedColor
 Deck_NamedColorFromIdx(U64 idx) {
    // Each one readable on a dark theme and on a light one, but for white
@@ -437,7 +456,7 @@ _Deck_TakeNumber(String8* string, F32* number_out) {
 PRIVATE B32
 _Deck_IsAboutWord(String8 word) {
    String8 words[] = {Str8Lit("@place"), Str8Lit("@size"), Str8Lit("@color"), Str8Lit("@colour"),
-                      Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video")};
+                      Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video"), Str8Lit("@opacity")};
    B32 result = 0;
    for (U64 i = 0; i < ArrayCount(words) && !result; i += 1) {
       result = Str8Match(word, words[i], StringMatchFlag_CaseInsensitive);
@@ -491,6 +510,8 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
    // which can be a few lines on in a slide that has started already.
    Deck_Place waiting_places[Deck_PlaceKind_COUNT] = {0};
    Deck_Place waiting_picture_place = {0};
+   // An @opacity picture line above a picture's line: its opacity fields.
+   Deck_Look waiting_picture_look = {0};
    // And for @size and @color lines: the title's, and the first block's.
    Deck_Look waiting_title_look = {0};
    Deck_Look waiting_text_look = {0};
@@ -564,6 +585,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          waiting_video_manual = 0;
          MemoryZeroArray(waiting_places);
          MemoryZeroStruct(&waiting_picture_place);
+         MemoryZeroStruct(&waiting_picture_look);
          MemoryZeroStruct(&waiting_title_look);
          MemoryZeroStruct(&waiting_text_look);
          MemoryZeroStruct(&waiting_bare_look);
@@ -575,6 +597,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          slide = 0;
          gap_before = 0;
          MemoryZeroStruct(&waiting_picture_place);
+         MemoryZeroStruct(&waiting_picture_look);
          last_picture_passed_over = 0;
          has_rule_pos = 1;
          rule_pos = line_start;
@@ -629,6 +652,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                slide = 0;
                gap_before = 0;
                MemoryZeroStruct(&waiting_picture_place);
+               MemoryZeroStruct(&waiting_picture_look);
                last_picture_passed_over = 0;
                has_rule_pos = 1;
                rule_pos = line_start;
@@ -750,9 +774,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                   // the edit screen writes it. Unless the line right above
                   // it is a picture's that has no place yet: then it is
                   // that one's, as it was written before.
-                  U64 next_at = pos;
-                  while (next_at < text.size && (text.str[next_at] == ' ' || text.str[next_at] == '\t')) next_at += 1;
-                  B32 picture_is_next = Deck_PictureLineAt(text, next_at);
+                  B32 picture_is_next = _Deck_PictureLineIsNext(text, pos, 0);
                   U64 above_at = line_start;
                   if (above_at > 0) {
                      above_at -= 1;
@@ -775,6 +797,56 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                   place->rect = R2F32P(x, y, x + w, y + h);
                   place->has_line = 1;
                   place->line = line_range;
+               }
+            }
+            continue;
+         }
+         if (Str8Match(word, Str8Lit("@opacity"), StringMatchFlag_CaseInsensitive)) {
+            // Whose - picture (or video, or shape), title, or text, as with
+            // @size - then how much of it shows, 0 to 100. Without whose, the
+            // block's. Of a block it is the whole block's, wherever in it the
+            // line is: there is no line of words' own. The first such line of
+            // a piece is the one that counts.
+            U64 kind_end = 0;
+            while (kind_end < name.size && name.str[kind_end] != ' ' && name.str[kind_end] != '\t') kind_end += 1;
+            String8 kind_name = Str8Prefix(name, kind_end);
+            B32     is_picture_kind = (Str8Match(kind_name, Str8Lit("picture"), StringMatchFlag_CaseInsensitive) ||
+                                   Str8Match(kind_name, Str8Lit("video"), StringMatchFlag_CaseInsensitive) ||
+                                   Str8Match(kind_name, Str8Lit("shape"), StringMatchFlag_CaseInsensitive));
+            B32     is_title_kind = Str8Match(kind_name, Str8Lit("title"), StringMatchFlag_CaseInsensitive);
+            B32     is_text_kind = Str8Match(kind_name, Str8Lit("text"), StringMatchFlag_CaseInsensitive);
+            String8 value = (is_picture_kind || is_title_kind || is_text_kind) ? _Deck_Trim(Str8Skip(name, kind_end)) : name;
+            F32     percent = 0;
+            if (_Deck_TakeNumber(&value, &percent) && _Deck_Trim(value).size == 0) {
+               Deck_Look look = {0};
+               look.has_opacity = 1;
+               look.opacity = Clamp(0.0f, percent, 100.0f) / 100.0f;
+               look.opacity_line = line_range;
+               if (is_picture_kind) {
+                  // Right above a picture's line - or above its @place line -
+                  // it is that picture's. Else the picture's last above it.
+                  if (_Deck_PictureLineIsNext(text, pos, 1)) {
+                     if (!waiting_picture_look.has_opacity) {
+                        waiting_picture_look = look;
+                     }
+                  } else if (slide != 0 && slide->picture_count != 0 && !last_picture_passed_over) {
+                     Deck_Picture* picture = &slide->pictures[slide->picture_count - 1];
+                     if (!picture->has_opacity) {
+                        picture->has_opacity = 1;
+                        picture->opacity = look.opacity;
+                        picture->opacity_line = look.opacity_line;
+                     }
+                  }
+               } else {
+                  Deck_Look* to = is_title_kind ? &waiting_title_look : is_text_kind ? &waiting_text_look : &waiting_bare_look;
+                  if (slide != 0) {
+                     to = is_title_kind ? &slide->title_look : &slide->boxes[slide->box_count - 1].look;
+                  }
+                  if (!to->has_opacity) {
+                     to->has_opacity = 1;
+                     to->opacity = look.opacity;
+                     to->opacity_line = look.opacity_line;
+                  }
                }
             }
             continue;
@@ -903,6 +975,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          if (is_title) {
             // What waited for a picture waited on the slide before.
             MemoryZeroStruct(&waiting_picture_place);
+            MemoryZeroStruct(&waiting_picture_look);
          }
          last_picture_passed_over = 0;
 
@@ -938,6 +1011,11 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             bare_look->has_align = 1;
             bare_look->align = waiting_bare_look.align;
             bare_look->align_line = waiting_bare_look.align_line;
+         }
+         if (waiting_bare_look.has_opacity && !bare_look->has_opacity) {
+            bare_look->has_opacity = 1;
+            bare_look->opacity = waiting_bare_look.opacity;
+            bare_look->opacity_line = waiting_bare_look.opacity_line;
          }
          if (waiting_bare_place.is_set && !bare_place->is_set) {
             *bare_place = waiting_bare_place;
@@ -975,6 +1053,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          if (last_picture_passed_over) {
             // What waited for it is passed over with it.
             MemoryZeroStruct(&waiting_picture_place);
+            MemoryZeroStruct(&waiting_picture_look);
          }
          if (slide->picture_count < DECK_MAX_PICTURES) {
             Deck_Picture* picture = &slide->pictures[slide->picture_count];
@@ -1023,12 +1102,19 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             } else {
                picture->path = PushStr8F(arena, "%S\\%S", deck->folder, image_path);
             }
+            picture->is_sound = (!is_shape && Video_NameIsSound(image_path));
             // What waited for a picture: an @place line above the
             // slide's first, or right above this one.
             if (waiting_picture_place.is_set) {
                picture->place = waiting_picture_place;
                MemoryZeroStruct(&waiting_picture_place);
             }
+            if (waiting_picture_look.has_opacity) {
+               picture->has_opacity = 1;
+               picture->opacity = waiting_picture_look.opacity;
+               picture->opacity_line = waiting_picture_look.opacity_line;
+            }
+            MemoryZeroStruct(&waiting_picture_look);
          }
       } else {
          Deck_Item* item = PushArray(arena, Deck_Item, 1);

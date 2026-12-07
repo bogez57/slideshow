@@ -810,6 +810,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (picture->place.has_line) {
             _Edit_PieceLinesAdd(lines, text, picture->place.line.min, none);
          }
+         if (picture->has_opacity) {
+            _Edit_PieceLinesAdd(lines, text, picture->opacity_line.min, none);
+         }
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box* block = &slide->boxes[idx];
          Deck_Item* item = block->first_item;
@@ -842,6 +845,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (block->look.has_align) {
             _Edit_PieceLinesAdd(lines, text, block->look.align_line.min, none);
          }
+         if (block->look.has_opacity) {
+            _Edit_PieceLinesAdd(lines, text, block->look.opacity_line.min, none);
+         }
       } else if (kind == Deck_PlaceKind_Title && slide->title.size != 0) {
          // The title's line starts the slide: a --- in its place goes on doing
          // that, with no title.
@@ -858,6 +864,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          }
          if (slide->title_look.has_align) {
             _Edit_PieceLinesAdd(lines, text, slide->title_look.align_line.min, none);
+         }
+         if (slide->title_look.has_opacity) {
+            _Edit_PieceLinesAdd(lines, text, slide->title_look.opacity_line.min, none);
          }
       }
    }
@@ -1436,7 +1445,8 @@ _Edit_DropPicture(App_State* app_state, String8 path) {
       if (!Copy_IsCopyingTo(app_state, in_folder)) {
          Copy_Start(app_state, path, in_folder);
          app_state->quit_warned_copy = 0;
-         StateOp_App_Notice(app_state->op_list)->notice = Str8Lit("Copying the video into the deck's folder. It plays from where it is meanwhile.");
+         StateOp_App_Notice(app_state->op_list)->notice = Video_NameIsSound(name) ? Str8Lit("Copying the sound into the deck's folder. It plays from where it is meanwhile.")
+                                                                                  : Str8Lit("Copying the video into the deck's folder. It plays from where it is meanwhile.");
       }
       _Edit_PutPicture(app_state, name, 0);
       ScratchEnd(scratch);
@@ -3857,17 +3867,18 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             items[count].keys = menu_slide->video_loop ? Str8Lit("on") : Str8Lit("off");
             items[count].value = Edit_VideoWord_Loop;
             items[count].kind = _Edit_MenuItem_VideoWord;
-            items[count].name = Str8Lit("Video: play again at its end");
+            // The slide's @video line: for its sounds as well.
+            items[count].name = menu_picture->is_sound ? Str8Lit("Sound: play again at its end") : Str8Lit("Video: play again at its end");
             count += 1;
             items[count].keys = menu_slide->video_mute ? Str8Lit("on") : Str8Lit("off");
             items[count].value = Edit_VideoWord_Mute;
             items[count].kind = _Edit_MenuItem_VideoWord;
-            items[count].name = Str8Lit("Video: no sound");
+            items[count].name = menu_picture->is_sound ? Str8Lit("Sound: silent") : Str8Lit("Video: no sound");
             count += 1;
             items[count].keys = menu_slide->video_manual ? Str8Lit("on") : Str8Lit("off");
             items[count].value = Edit_VideoWord_Manual;
             items[count].kind = _Edit_MenuItem_VideoWord;
-            items[count].name = Str8Lit("Video: wait to be started");
+            items[count].name = menu_picture->is_sound ? Str8Lit("Sound: wait to be started") : Str8Lit("Video: wait to be started");
             count += 1;
          }
       }
@@ -3880,7 +3891,7 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          if (g_edit_view.clip_count != 0) {
             _Edit_MenuAdd(_Edit_MenuItem_Paste, "Paste", "Ctrl+V");
          }
-         _Edit_MenuAdd(_Edit_MenuItem_AddPicture, "Add a picture or video...", "");
+         _Edit_MenuAdd(_Edit_MenuItem_AddPicture, "Add a picture, video or sound...", "");
          _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Rect, "Add a rectangle", "");
          _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Oval, "Add an oval", "");
          _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Line, "Add a line", "");
@@ -4109,43 +4120,46 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          case _Edit_MenuItem_LineKind: StateOp_Edit_SetLineKind(ops)->kind = (Edit_LineKind)item->value; break;
          case _Edit_MenuItem_AddPicture: {
             // bgz's shell: the system's window, which does not return until
-            // it is answered. It lists every file: a picture or a video is
-            // what can be taken. Put as one dropped on the window is - into
-            // the deck's folder too - with its top left where the menu was
-            // opened.
+            // it is answered. It lists every file: a picture, a video or a
+            // sound is what can be taken. Put as one dropped on the window
+            // is - into the deck's folder too - with its top left where the
+            // menu was opened. A sound's box is low: a line of its name and
+            // its controls.
             Temp    pick_scratch = ScratchBegin(0, 0);
             String8 folder = (app_state->deck != 0) ? FR_WholePath(pick_scratch.arena, app_state->deck->folder) : Str8Zero();
-            String8 picked_file = ShPickFile(ops->arena, Str8Lit("Add a picture or video"), folder, Str8Zero());
+            String8 picked_file = ShPickFile(ops->arena, Str8Lit("Add a picture, video or sound"), folder, Str8Zero());
             if (picked_file.size != 0 && (Image_NameIsImage(picked_file) || Video_NameIsVideo(picked_file))) {
                Edit_DropPictureOpParams* drop = StateOp_Edit_DropPicture(ops);
                Vec2F32                   page_dim = Dim2F32(g_edit_view.page);
+               F32                       place_w = Video_NameIsSound(picked_file) ? 0.32f : _EDIT_MENU_PICTURE_W;
+               F32                       place_h = Video_NameIsSound(picked_file) ? 0.12f : _EDIT_MENU_PICTURE_H;
                drop->path = picked_file;
                if (page_dim.x > 0 && page_dim.y > 0) {
                   F32 place_x = (g_edit_view.menu_pos.x - g_edit_view.page.min.x) / page_dim.x;
                   F32 place_y = (g_edit_view.menu_pos.y - g_edit_view.page.min.y) / page_dim.y;
                   if (!g_edit_view.is_board) {
                      // All of it on the page.
-                     place_x = Clamp(0.0f, place_x, 1.0f - _EDIT_MENU_PICTURE_W);
-                     place_y = Clamp(0.0f, place_y, 1.0f - _EDIT_MENU_PICTURE_H);
+                     place_x = Clamp(0.0f, place_x, 1.0f - place_w);
+                     place_y = Clamp(0.0f, place_y, 1.0f - place_h);
                   }
                   drop->has_place = 1;
-                  drop->place = R2F32P(place_x, place_y, place_x + _EDIT_MENU_PICTURE_W, place_y + _EDIT_MENU_PICTURE_H);
+                  drop->place = R2F32P(place_x, place_y, place_x + place_w, place_y + place_h);
                }
             } else if (picked_file.size != 0) {
-               StateOp_App_Notice(ops)->notice = Str8Lit("That file is not a picture or a video the program can show");
+               StateOp_App_Notice(ops)->notice = Str8Lit("That file is not a picture, video or sound the program can play");
             }
             ScratchEnd(pick_scratch);
          } break;
          case _Edit_MenuItem_ReplacePicture: {
             Temp    pick_scratch = ScratchBegin(0, 0);
             String8 folder = (app_state->deck != 0) ? FR_WholePath(pick_scratch.arena, app_state->deck->folder) : Str8Zero();
-            String8 picked_file = ShPickFile(ops->arena, Str8Lit("Replace with a picture or video"), folder, Str8Zero());
+            String8 picked_file = ShPickFile(ops->arena, Str8Lit("Replace with a picture, video or sound"), folder, Str8Zero());
             if (picked_file.size != 0 && (Image_NameIsImage(picked_file) || Video_NameIsVideo(picked_file))) {
                Edit_ReplacePictureOpParams* replace = StateOp_Edit_ReplacePicture(ops);
                replace->idx = g_edit_view.menu_idx;
                replace->path = picked_file;
             } else if (picked_file.size != 0) {
-               StateOp_App_Notice(ops)->notice = Str8Lit("That file is not a picture or a video the program can show");
+               StateOp_App_Notice(ops)->notice = Str8Lit("That file is not a picture, video or sound the program can play");
             }
             ScratchEnd(pick_scratch);
          } break;

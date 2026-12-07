@@ -679,7 +679,7 @@ _Place_Begin(const App_State* app_state, View_Box* from, U32 corner, Vec2F32 pos
    drag->idx = idx;
    {
       Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
-      drag->keeps_shape = (kind == Deck_PlaceKind_Picture && !(idx < slide->picture_count && slide->pictures[idx].is_shape));
+      drag->keeps_shape = (kind == Deck_PlaceKind_Picture && !(idx < slide->picture_count && (slide->pictures[idx].is_shape || slide->pictures[idx].is_sound)));
    }
    drag->corner = corner;
    drag->slide_idx = app_state->slide_idx;

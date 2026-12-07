@@ -14,6 +14,7 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 - `View_ScaleFromDim`, `View_PageRectFromRect`: where the page goes in a rect, and how large.
 - `View_DrawImageFit`: a picture as large as fits, its shape kept.
 - A shape (an `@shape` line, deck.h) is drawn by `_View_DrawShape` where its place is, or in the middle of the page with none: a rect, an oval (a rect with round ends: a circle in a square place), filled or an outline, or a line or an arrow from one side or corner of its place to the other, as round dots close together. It takes no room from the words or the other pictures, and is in the stack below as a picture is.
+- A sound file (deck's `is_sound`) is drawn by `_View_DrawSound` only when there is a hit list - the edit screen's slide - as a box with the file's name at its top, where its place is, or at the page's bottom left with none (several with none, one above another). The edit screen puts the sound's controls along the box's bottom. It takes no room from the words or the pictures. Presenting, in the presenter and on the small slides, nothing of it is drawn.
 - `VIEW_MARGIN_X`, `VIEW_MARGIN_TOP`, `VIEW_MARGIN_BOTTOM`: the page's margins.
 
 ## Used by
