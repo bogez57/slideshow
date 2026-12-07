@@ -39,3 +39,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 ## Words with a look of their own
 
 - `{red:words}`, `{1.5:words}`, `{red 1.5:words}` inside a paragraph or a bullet: a colour and a size for those words alone. `Deck_SpanOpenAt` reads the opening mark; view draws it, look writes it.
+
+## Links
+
+- `[words](address)` inside a paragraph, a bullet, a heading or a title: words that open a web address or a file when clicked. `Deck_LinkOpenAt` reads one from its `[`: where its words end and its address. Nothing of it is kept on the deck: view finds it in the words as it draws them, and app_state.c's `App_OpenLink` opens the address.

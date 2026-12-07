@@ -92,14 +92,15 @@ _View_DrawMissingPicture(const Text_Fonts* fonts, View_Colors* colors, String8 p
    }
 }
 
-// Where View_DrawImageFit draws the image in rect. Nothing of a rect - all
-// zero - for an image or a rect with no size.
+// Where something of size, in pixels, goes in rect as large as fits with
+// its shape kept, in the middle. Nothing of a rect - all zero - for a size
+// or a rect with none.
 PRIVATE Rng2F32
-_View_FitRect(Image_Image* image, Rng2F32 rect) {
+_View_FitSize(Vec2F32 size, Rng2F32 rect) {
    Rng2F32 result = {0};
    Vec2F32 rect_dim = Dim2F32(rect);
-   F32     image_w = (F32)image->size.x;
-   F32     image_h = (F32)image->size.y;
+   F32     image_w = size.x;
+   F32     image_h = size.y;
 
    if (rect_dim.x > 0 && rect_dim.y > 0 && image_w > 0 && image_h > 0) {
       F32 scale = Min(rect_dim.x / image_w, rect_dim.y / image_h);
@@ -112,31 +113,83 @@ _View_FitRect(Image_Image* image, Rng2F32 rect) {
    return result;
 }
 
+// Where View_DrawImageFit draws the image in rect.
+PRIVATE Rng2F32
+_View_FitRect(Image_Image* image, Rng2F32 rect) {
+   return _View_FitSize(V2F32((F32)image->size.x, (F32)image->size.y), rect);
+}
+
+//- bgz: a picture's @crop and @rotate (deck.h)
+
+// The part of the picture's image it shows, in the image's own pixels.
+PRIVATE Rng2F32
+_View_PictureSrc(Deck_Picture* picture) {
+   F32     w = (F32)picture->image.size.x;
+   F32     h = (F32)picture->image.size.y;
+   Rng2F32 crop = picture->has_crop ? picture->crop : R2F32P(0, 0, 1, 1);
+   return R2F32P(crop.min.x * w, crop.min.y * h, crop.max.x * w, crop.max.y * h);
+}
+
+PRIVATE U32
+_View_PictureTurns(Deck_Picture* picture) {
+   return picture->has_turns ? (picture->turns & 3) : 0;
+}
+
+// How large it is as it is shown, in the image's pixels: that part, turned.
+PRIVATE Vec2F32
+_View_PictureSize(Deck_Picture* picture) {
+   Vec2F32 size = Dim2F32(_View_PictureSrc(picture));
+   if (_View_PictureTurns(picture) & 1) {
+      size = V2F32(size.y, size.x);
+   }
+   return size;
+}
+
+// The picture, as it is shown, as large as fits in rect: where it went.
+PRIVATE Rng2F32
+_View_DrawPictureFit(Deck_Picture* picture, Rng2F32 rect, F32 alpha) {
+   Rng2F32 fit = _View_FitSize(_View_PictureSize(picture), rect);
+   if (fit.max.x > fit.min.x) {
+      R_Rect2DInst* inst = Core_D_Img(fit, _View_PictureSrc(picture), picture->image.texture, V4F32(1, 1, 1, alpha));
+      inst->uv_turns = (F32)_View_PictureTurns(picture);
+   }
+   return fit;
+}
+
+// The picture, as it is shown, filling rect with its shape kept: what does
+// not fit, at the sides or at the top and bottom, is left out - an equal
+// part at each, so which of the image's sides that is only swaps with an
+// odd number of turns.
+PRIVATE void
+_View_DrawPictureFill(Deck_Picture* picture, Rng2F32 rect, F32 alpha) {
+   Vec2F32 rect_dim = Dim2F32(rect);
+   Vec2F32 size = _View_PictureSize(picture);
+   if (rect_dim.x > 0 && rect_dim.y > 0 && size.x > 0 && size.y > 0) {
+      F32 scale = Max(rect_dim.x / size.x, rect_dim.y / size.y);
+      // The part of each way that shows, as it is shown, then as the image has it.
+      F32 part_x = rect_dim.x / (size.x * scale);
+      F32 part_y = rect_dim.y / (size.y * scale);
+      if (_View_PictureTurns(picture) & 1) {
+         F32 swap = part_x;
+         part_x = part_y;
+         part_y = swap;
+      }
+      Rng2F32 src = _View_PictureSrc(picture);
+      Vec2F32 src_dim = Dim2F32(src);
+      F32     cut_x = src_dim.x * (1.0f - part_x) * 0.5f;
+      F32     cut_y = src_dim.y * (1.0f - part_y) * 0.5f;
+      src = R2F32P(src.min.x + cut_x, src.min.y + cut_y, src.max.x - cut_x, src.max.y - cut_y);
+      R_Rect2DInst* inst = Core_D_Img(rect, src, picture->image.texture, V4F32(1, 1, 1, alpha));
+      inst->uv_turns = (F32)_View_PictureTurns(picture);
+   }
+}
+
 void
 View_DrawImageFit(Image_Image* image, Rng2F32 rect, F32 alpha) {
    Rng2F32 fit = _View_FitRect(image, rect);
    if (fit.max.x > fit.min.x) {
       // The source rect is in the image's own pixels.
       Core_D_Img(fit, R2F32P(0, 0, (F32)image->size.x, (F32)image->size.y), image->texture, V4F32(1, 1, 1, alpha));
-   }
-}
-
-// The image filling rect with its shape kept: what does not fit, at the
-// sides or at the top and bottom, is left out.
-PRIVATE void
-_View_DrawImageFill(Image_Image* image, Rng2F32 rect, F32 alpha) {
-   Vec2F32 rect_dim = Dim2F32(rect);
-   F32     image_w = (F32)image->size.x;
-   F32     image_h = (F32)image->size.y;
-
-   if (rect_dim.x > 0 && rect_dim.y > 0 && image_w > 0 && image_h > 0) {
-      // The part of the image, in its own pixels, that has rect's shape.
-      F32 scale = Max(rect_dim.x / image_w, rect_dim.y / image_h);
-      F32 src_w = rect_dim.x / scale;
-      F32 src_h = rect_dim.y / scale;
-      F32 src_x = (image_w - src_w) * 0.5f;
-      F32 src_y = (image_h - src_h) * 0.5f;
-      Core_D_Img(rect, R2F32P(src_x, src_y, src_x + src_w, src_y + src_h), image->texture, V4F32(1, 1, 1, alpha));
    }
 }
 
@@ -178,6 +231,43 @@ _View_PushRun(Arena* arena, _View_RunsOf* runs_of, FNT_Tag font, F32 px, String8
       SLLQueuePush(runs_of->hits->first_run, runs_of->hits->last_run, run);
       runs_of->hits->run_count += 1;
    }
+}
+
+// A piece of a link's words, drawn at rect: one more piece of the link
+// pushed last on the same line makes that one longer. address is a part of
+// text. Nothing with runs_of 0, or no hits to add to.
+PRIVATE void
+_View_PushLink(_View_RunsOf* runs_of, String8 text, String8 address, Rng2F32 rect) {
+   if (runs_of == 0 || runs_of->hits == 0) {
+      return;
+   }
+   View_HitList* hits = runs_of->hits;
+   U64           start = runs_of->text_pos + (U64)(address.str - text.str);
+   View_Link*    last = (hits->link_count != 0) ? &hits->links[hits->link_count - 1] : 0;
+   if (last != 0 && last->address_range.min == start && last->rect.min.y == rect.min.y) {
+      last->rect.max.x = Max(last->rect.max.x, rect.max.x);
+   } else if (hits->link_count < VIEW_MAX_LINKS) {
+      View_Link* link = &hits->links[hits->link_count];
+      hits->link_count += 1;
+      MemoryZeroStruct(link);
+      link->rect = rect;
+      link->address_range = R1U64(start, start + address.size);
+      if (address.size <= VIEW_LINK_ADDRESS_MAX) {
+         MemoryCopy(link->address, address.str, address.size);
+         link->address_size = address.size;
+      }
+   }
+}
+
+S64
+View_LinkAt(View_Link* links, U64 link_count, Vec2F32 pos) {
+   S64 result = -1;
+   for (U64 i = 0; i < link_count && result < 0; i += 1) {
+      if (Contains2F32(links[i].rect, pos)) {
+         result = (S64)i;
+      }
+   }
+   return result;
 }
 
 // How far across the room it has a line's left end is, as a part of what
@@ -232,6 +322,11 @@ _View_Lines(Arena* arena, FNT_Tag font, F32 px, String8 text, F32 x, F32 y, F32 
 //                      Deck_SpanOpenAt). A line with larger words in it is
 //                      as tall as they need. In a title or a heading too,
 //                      whose words are bold without marks
+//    [these](address)  a link (deck.h's Deck_LinkOpenAt): in the theme's
+//                      accent colour, unless they have one of their own,
+//                      and underlined, across the spaces between its
+//                      words. Where they are drawn goes in View_HitList's
+//                      links
 //
 // The marks themselves are not drawn. One with no partner later in the line
 // is not a mark: it is drawn as written.
@@ -255,6 +350,8 @@ struct _View_Piece {
    B32          has_color;     // a colour of their own ({red:...})
    Vec4F32      color;
    F32          scale;         // a size of their own, as a part of the line's. 1: the line's
+   U32          link_span;     // a link's words: which [...](...) it is in, counted from 1. 0: none
+   String8      link_address;  // a part of the item's own text
 };
 
 typedef struct _View_PieceList _View_PieceList;
@@ -311,6 +408,10 @@ _View_PiecesFromText(Arena* arena, const Text_Fonts* fonts, F32 px, String8 text
    // The {...:words} the letters are in, if any.
    B32       in_span = 0;
    Deck_Span span = {0};
+   // The [words](address) the letters are in, if any.
+   U32       link_span = 0;
+   B32       in_link = 0;
+   Deck_Link link = {0};
 
    // One past the end is gone through too, as a space: it ends the last
    // piece.
@@ -319,10 +420,19 @@ _View_PiecesFromText(Arena* arena, const Text_Fonts* fonts, F32 px, String8 text
       U32       new_style = style;
       B32       new_in_span = in_span;
       Deck_Span new_span = span;
+      B32       new_in_link = in_link;
       U64       skip = 0; // the length of a mark here. 0: a letter or a space
 
       if (i < text.size) {
-         if (c == '`') {
+         if (in_link && i == link.words_end) {
+            // The ](address) after its words.
+            new_in_link = 0;
+            skip = link.end - i;
+         } else if (c == '[' && !(style & _View_Style_Code) && !in_link) {
+            skip = Deck_LinkOpenAt(text, i, &link);
+            new_in_link = (skip != 0);
+            link_span += new_in_link;
+         } else if (c == '`') {
             if (style & _View_Style_Code) {
                new_style &= ~_View_Style_Code;
                skip = 1;
@@ -359,6 +469,8 @@ _View_PiecesFromText(Arena* arena, const Text_Fonts* fonts, F32 px, String8 text
          piece->has_color = in_span && span.has_color;
          piece->color = span.color;
          piece->scale = (in_span && span.has_size) ? span.size : 1.0f;
+         piece->link_span = in_link ? link_span : 0;
+         piece->link_address = in_link ? link.address : Str8Zero();
          piece->width = Text_Width(_View_FontFromStyle(fonts, style), _View_PxFromStyle(style, px) * piece->scale, piece->text);
          SLLQueuePush(result.first, result.last, piece);
          in_piece = 0;
@@ -370,6 +482,7 @@ _View_PiecesFromText(Arena* arena, const Text_Fonts* fonts, F32 px, String8 text
          style = new_style;
          in_span = new_in_span;
          span = new_span;
+         in_link = new_in_link;
          i += skip;
       } else {
          if (is_space) {
@@ -457,6 +570,7 @@ _View_RichLinesOf(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, F3
             // The space between two words of one piece of code is code too:
             // the box goes on under it, one box under them all.
             F32 box_x = piece_x;
+            F32 prev_end_x = piece_x;
             if (prev != 0) {
                F32 gap_w = space_width * (F32)piece->spaces_before;
                piece_x += gap_w;
@@ -471,10 +585,23 @@ _View_RichLinesOf(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, F3
             if (piece->code_span != 0) {
                Core_D_Rect(R2F32P(box_x, box_top, piece_x + piece->width, box_bottom), R2F32P(0, 0, 1, 1), box_color);
             }
-            Text_Draw(font, piece_px, V2F32(piece_x + piece->pad_before, piece_y),
-                      piece->has_color ? _View_Faded(piece->color, alpha) : color, piece->text);
+            Vec4F32 piece_color = piece->has_color   ? _View_Faded(piece->color, alpha)
+                                  : piece->link_span ? _View_Faded(colors->accent, alpha)
+                                                     : color;
+            Text_Draw(font, piece_px, V2F32(piece_x + piece->pad_before, piece_y), piece_color, piece->text);
+            F32 letters_w = Text_Width(font, piece_px, piece->text);
+            if (piece->link_span != 0) {
+               // From the end of the piece before, when that is of the same
+               // link: under the space between its words too.
+               B32 goes_on = (prev != 0 && prev->link_span == piece->link_span);
+               F32 line_x = goes_on ? prev_end_x : piece_x + piece->pad_before;
+               F32 line_end_x = piece_x + piece->pad_before + letters_w;
+               F32 thick = Max(1.0f, (F32)(S32)(piece_px * 0.06f));
+               F32 line_y = (F32)(S32)(y + baseline + thick * 1.5f);
+               Core_D_Rect(R2F32P(line_x, line_y, line_end_x, line_y + thick), R2F32P(0, 0, 1, 1), piece_color);
+               _View_PushLink(runs_of, text, piece->link_address, R2F32P(line_x, y, line_end_x, y + this_line_height));
+            }
             if (runs_of != 0 && runs_of->hits != 0) {
-               F32 letters_w = Text_Width(font, piece_px, piece->text);
                _View_PushRun(arena, runs_of, font, piece_px, text, piece->text, piece_x + piece->pad_before, y, letters_w);
                // As tall as the line, not as its own font.
                runs_of->hits->last_run->rect.max.y = y + this_line_height;
@@ -500,13 +627,14 @@ _View_RichLines(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, F32 
    return _View_RichLinesOf(arena, fonts, colors, px, text, x, y, max_width, color, alpha, do_draw, centered, widest_out, runs_of, 0);
 }
 
-// 1 if the text may have words with a look of their own in it ({red:...}):
-// a title or a heading is then drawn a piece at a time, as a paragraph is.
+// 1 if the text may have words with a look of their own in it ({red:...}),
+// or a link: a title or a heading is then drawn a piece at a time, as a
+// paragraph is.
 PRIVATE B32
 _View_MayHaveSpans(String8 text) {
    B32 result = 0;
    for (U64 i = 0; i < text.size && !result; i += 1) {
-      result = (text.str[i] == '{');
+      result = (text.str[i] == '{' || text.str[i] == '[');
    }
    return result;
 }
@@ -525,6 +653,7 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
    F32 y = rect.min.y;
 
    _View_RunsOf runs_of = {hits, Deck_PlaceKind_Text, box_idx, 0};
+   U64          first_link = (hits != 0) ? hits->link_count : 0;
 
    // A colour of the block's own (@color) is the colour of all its words,
    // headings too - and of what is drawn from the words' colour, a code
@@ -640,6 +769,20 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
          }
          _View_PushHit(arena, hits, Intersect2F32(hit_rect, shown), item->text_range);
       }
+   }
+
+   // Its links as far as they show: none under its room.
+   if (hits != 0) {
+      U64 kept = first_link;
+      for (U64 i = first_link; i < hits->link_count; i += 1) {
+         Rng2F32 link_rect = Intersect2F32(hits->links[i].rect, shown);
+         if (link_rect.max.x > link_rect.min.x && link_rect.max.y > link_rect.min.y) {
+            hits->links[kept] = hits->links[i];
+            hits->links[kept].rect = link_rect;
+            kept += 1;
+         }
+      }
+      hits->link_count = kept;
    }
 
    return y;
@@ -833,9 +976,10 @@ _View_DrawSound(const Text_Fonts* fonts, View_Colors* colors, Deck_Picture* soun
 // box that says it is missing.
 PRIVATE F32
 _View_AspectOf(Deck_Picture* picture) {
-   F32 result = 4.0f / 3.0f;
-   if (Image_IsLoaded(&picture->image) && picture->image.size.x > 0 && picture->image.size.y > 0) {
-      result = (F32)picture->image.size.x / (F32)picture->image.size.y;
+   F32     result = 4.0f / 3.0f;
+   Vec2F32 size = _View_PictureSize(picture);
+   if (Image_IsLoaded(&picture->image) && size.x > 0 && size.y > 0) {
+      result = size.x / size.y;
    }
    return result;
 }
@@ -1046,7 +1190,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    if (behind_idx != max_U64) {
       Deck_Picture* picture = &slide->pictures[behind_idx];
       if (Image_IsLoaded(&picture->image)) {
-         _View_DrawImageFill(&picture->image, page, alpha * (picture->has_opacity ? picture->opacity : 1.0f));
+         _View_DrawPictureFill(picture, page, alpha * (picture->has_opacity ? picture->opacity : 1.0f));
          Core_D_Rect(page, R2F32P(0, 0, 1, 1), _View_Faded(colors.background, _VIEW_BEHIND_SCRIM * alpha));
       } else if (picture->load_failed) {
          _View_DrawMissingPicture(fonts, &colors, picture->path, page, scale, alpha);
@@ -1206,17 +1350,16 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
          // line, not in the middle of its half's height: its room is cut down
          // to the picture's own height, from the top. (The grid does that for
          // several.)
-         if (!is_placed && shared_count == 1 && slide->item_count != 0 && is_loaded && picture->image.size.x > 0 &&
-             picture->image.size.y > 0) {
+         Vec2F32 shown_size = _View_PictureSize(picture); // its @crop and @rotate's
+         if (!is_placed && shared_count == 1 && slide->item_count != 0 && is_loaded && shown_size.x > 0 && shown_size.y > 0) {
             Vec2F32 room_dim = Dim2F32(room);
-            F32     fit = Min(room_dim.x / (F32)picture->image.size.x, room_dim.y / (F32)picture->image.size.y);
-            room.max.y = room.min.y + (F32)picture->image.size.y * fit;
+            F32     fit = Min(room_dim.x / shown_size.x, room_dim.y / shown_size.y);
+            room.max.y = room.min.y + shown_size.y * fit;
          }
 
          Rng2F32 drawn = room;
          if (is_loaded) {
-            View_DrawImageFit(&picture->image, room, picture_alpha);
-            drawn = _View_FitRect(&picture->image, room);
+            drawn = _View_DrawPictureFit(picture, room, picture_alpha);
          } else if (picture->load_failed) {
             // In the page, for the one picture that would fill the window.
             if (!has_text && !is_placed && beside_count == 1) {

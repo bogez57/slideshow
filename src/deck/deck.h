@@ -148,7 +148,19 @@
 //                       is right under it, or under its @place line; else
 //                       the one whose line is the last above it. The edit
 //                       screen writes these from the right-click menu
-//    @note Say this     a note for whoever presents, on the slide it is in: not
+//    @crop picture 0.1 0 0.8 1
+//                       the part of a picture or video that is shown: its
+//                       left, top, width and height, each as a part of the
+//                       picture's own width or height, as the file has it.
+//                       The rest is left out, and what is left keeps its
+//                       shape. Which picture: as for @opacity picture.
+//                       "picture" can be left out
+//    @rotate picture 90 a picture or video turned clockwise by 90, 180 or
+//                       270 degrees (-90 is 270), after its @crop. Which
+//                       picture: as for @opacity picture. "picture" can be
+//                       left out. The edit screen writes both from the
+//                       right-click menu
+//    @note Say this    a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
 //    **words**          in a paragraph or a bullet: drawn bold
@@ -158,6 +170,15 @@
 //                       a size, as a part of the line's, and {red 1.5:words}
 //                       both. Anything else between { and : is not a mark,
 //                       and is drawn as written (Deck_SpanOpenAt)
+//    [words](address)   in a paragraph, a bullet, a heading or a title: a
+//                       link. The words are drawn in the theme's accent
+//                       colour, underlined, and a click on them while
+//                       presenting opens the address - a web address
+//                       (https://..., www...., mailto:...) in the browser,
+//                       or a file or folder, found from the text file's
+//                       folder as a picture is, in the program the system
+//                       has for it. On the edit screen, Ctrl+click opens it
+//                       (Deck_LinkOpenAt)
 //    (an empty line)    a little more room before what follows
 //
 // What is over what, where a slide's pieces overlap: the order of their
@@ -223,6 +244,9 @@ struct Deck_Place {
 
 // The smallest a placed thing can be, as a part of the page.
 #define DECK_PLACE_MIN 0.04f
+
+// The least of a picture's width or height an @crop line leaves.
+#define DECK_CROP_MIN 0.02f
 
 // How the words of a title, or of a block of the body, look where the
 // deck's text says so: from @size and @color lines. Without them, the size
@@ -368,6 +392,19 @@ struct Deck_Picture {
    F32     opacity;
    Rng1U64 opacity_line;
 
+   // From its @crop line: the part of the file's picture that is shown, in
+   // parts of its width and height - 0,0 its top left, 1,1 its bottom right
+   // - as the file has it, before it is turned.
+   B32     has_crop;
+   Rng2F32 crop;
+   Rng1U64 crop_line;
+
+   // From its @rotate line: how many quarter turns clockwise it is drawn
+   // turned by, 0 to 3.
+   B32     has_turns;
+   U32     turns;
+   Rng1U64 turns_line;
+
    // For one of a deck's spares only: when it lost its slide.
    U64 spared_us;
 };
@@ -506,6 +543,18 @@ struct Deck_Span {
 // what it says, or 0 if there is none there: not a {, nothing or something
 // other than a colour and a size before the :, or no } after it on the line.
 U64 Deck_SpanOpenAt(String8 text, U64 at, Deck_Span* span_out);
+
+// A link inside a line: "[these words](https://...)".
+typedef struct Deck_Link Deck_Link;
+struct Deck_Link {
+   U64     words_end; // where the ] after its words is, in the text asked about
+   U64     end;       // one past the ) after its address
+   String8 address;   // a part of the text asked about. Can be empty: one being written
+};
+// 1 - how long the [ that opens a link is - if one starts at text[at], with
+// what it is: a [ that is not after a !, some words with no [ or ] in them,
+// a ] and then ( right after it, and a ) later on the line. 0 if not.
+U64 Deck_LinkOpenAt(String8 text, U64 at, Deck_Link* link_out);
 
 // Never 0. A folder that is missing, or has no images in it, gives a deck
 // with no slides.

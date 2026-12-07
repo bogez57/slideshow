@@ -24,7 +24,8 @@
 //
 // The show can be run from it. Its keys are the presentation's: every key
 // pressed in it is handed to the main window, and so is its wheel. Its mouse
-// is its own: a click on the next slide or on Next goes on, on Previous back,
+// is its own: a click on a link of the slide showing opens it (App_OpenLink),
+// on the next slide or on Next goes on, on Previous back,
 // on a small slide along the bottom to that slide, and on the clock or the
 // two buttons under it stops the clock, starts it again, or sets it to 00:00.
 //
@@ -40,6 +41,12 @@
 
 // When the window's last UI build began, for its animations. 0: none yet.
 PRIVATE U64 _presenter_ui_last_frame_us;
+
+// The links of the slide showing, as it was last drawn here, and which
+// slide that was: boxes over them open them (_Presenter_Build).
+PRIVATE View_Link _presenter_links[VIEW_MAX_LINKS];
+PRIVATE U64       _presenter_link_count;
+PRIVATE U64       _presenter_links_slide_idx;
 
 void
 Presenter_OpenWindow(Presenter_Window* window) {
@@ -126,11 +133,16 @@ _Presenter_DrawSlide(UI_Box* box, void* user_data) {
    }
    Core_D_Rect(s->rect, R2F32P(0, 0, 1, 1), View_ColorsFromTheme(deck->theme).background);
    if (s->keeps_scroll) {
+      // The slide showing: with its links kept.
+      View_HitList hits = {0};
       Caret_BeforeDrawOf(app_state, s->slide_idx);
-   }
-   View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, 0);
-   if (s->keeps_scroll) {
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, &hits);
       Caret_AfterDrawOf(app_state, s->slide_idx);
+      MemoryCopyArray(_presenter_links, hits.links);
+      _presenter_link_count = hits.link_count;
+      _presenter_links_slide_idx = s->slide_idx;
+   } else {
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, 0);
    }
    if (s->bar > 0) {
       Core_D_Rect(R2F32P(s->rect.min.x, s->rect.max.y - s->bar, s->rect.max.x, s->rect.max.y), R2F32P(0, 0, 1, 1), box->border_color);
@@ -263,6 +275,18 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
       F32     slide_h = Min(slide_w * VIEW_PAGE_H / VIEW_PAGE_W, Dim2F32(left).y * 0.66f);
       Rng2F32 slide_rect = View_PageRectFromRect(R2F32P(left.min.x, left.min.y, left.max.x, left.min.y + slide_h));
       slide_rect = R2F32P(left.min.x, left.min.y, left.min.x + Dim2F32(slide_rect).x, left.min.y + Dim2F32(slide_rect).y);
+      // Its links, over it: a click opens one. The slide's box takes no
+      // clicks.
+      if (_presenter_links_slide_idx == slide_idx) {
+         for (U64 i = 0; i < _presenter_link_count; i += 1) {
+            UI_Box* link_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, _presenter_links[i].rect, "###presenter link %llu", (unsigned long long)i);
+            link_box->hover_cursor = WM_Cursor_HandPoint;
+            if (UI_SignalFromBox(link_box).f & UI_SignalFlag_LeftPressed) {
+               StateOp_App_OpenLink(ops)->address =
+                   PushStr8Copy(ops->arena, Str8(_presenter_links[i].address, _presenter_links[i].address_size));
+            }
+         }
+      }
       _Presenter_BuildSlide(app_state, slide_idx, slide_rect, 0, 0, "###presenter slide")->keeps_scroll = 1;
 
       //- bgz: its notes, under it

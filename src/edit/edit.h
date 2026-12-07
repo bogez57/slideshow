@@ -46,6 +46,11 @@ struct Edit_View {
    U64      box_count;
    Rng2F32  page;
 
+   // The preview's links, as far as the window shows them (View_HitList's
+   // links): Ctrl+click on one opens it.
+   View_Link links[VIEW_MAX_LINKS];
+   U64       link_count;
+
    // A board showing (an @canvas slide, deck.h): the slide in the preview
    // has no edge, and the window is moved about over it. is_board and
    // board are this frame's, as page is: board is the part of the window
@@ -164,6 +169,28 @@ struct Edit_View {
    B32            opacity_put;
    B32            opacity_had;
    F32            opacity_was;
+
+   // Crop mode, which the menu's "Crop..." starts (edit.c, "crop mode"),
+   // for the crop_idx-th picture of slide crop_slide_idx, while the text is
+   // as it was then (crop_edit_count). The picture is drawn whole, its
+   // @crop off, at crop_full - in parts of the page: where all of it is
+   // with the part it shows now where that is - and crop_keep is the part
+   // of it to keep, in parts of it as shown (turned). crop_held: what the
+   // mouse holds - 1 to 8 a side or a corner, 9 the part kept, 0 nothing -
+   // with crop_keep and the mouse as they were when it took hold.
+   // crop_put, crop_was: the picture's own place and crop, while it is
+   // drawn whole (_Edit_PutCrop).
+   B32          crop_open;
+   U64          crop_idx;
+   U64          crop_slide_idx;
+   U64          crop_edit_count;
+   Rng2F32      crop_full;
+   Rng2F32      crop_keep;
+   U32          crop_held;
+   Rng2F32      crop_held_keep;
+   Vec2F32      crop_held_mouse;
+   B32          crop_put;
+   Deck_Picture crop_was;
 
    // The pieces copied whole, on clip_arena, and the text put on the
    // system's clipboard for them: Ctrl+V pastes them as pieces while the

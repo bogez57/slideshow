@@ -135,7 +135,11 @@
 //                     of it, it deleted, it made a board
 //    bold, code       Ctrl+B and Ctrl+E: ** or ` around what is selected.
 //                     Ctrl+B in insert mode only: else it is vim's
-//    size, colour     Ctrl+] and Ctrl+[ make the words the cursor is in
+//    a link           Ctrl+K in insert mode, or "Make a link" on the menu of
+//                     words selected: [words]() with the cursor in the (),
+//                     for the address. Ctrl+click on a link's words on the
+//                     slide opens it
+//    size, colour    Ctrl+] and Ctrl+[ make the words the cursor is in
 //                     larger and smaller, and the Format panel's @size and
 //                     @color lines have the rest to click (look\look.c)
 //    open             Ctrl+O: the open screen (open\open.c). Or drop a folder
@@ -165,6 +169,7 @@ enum {
    _Edit_FormatAction_Size,     // nothing by itself: the row has smaller, larger and usual to click (look\look.c)
    _Edit_FormatAction_Color,    // nothing by itself: the row has the colours to click
    _Edit_FormatAction_Align,    // nothing by itself: the row has the sides to click
+   _Edit_FormatAction_Link,     // the selection made a link (_Edit_MakeLink)
 };
 
 PRIVATE _Edit_FormatRow _edit_format_rows[] = {
@@ -178,6 +183,7 @@ PRIVATE _Edit_FormatRow _edit_format_rows[] = {
     {Str8LitComp("Any other line"), Str8LitComp("a paragraph. An empty line adds room"), Str8LitComp("Text"), 0, 4},
     {Str8LitComp("**bold**"), Str8LitComp("bold words. Select some first, or Ctrl+B"), Str8LitComp("**"), 0, 0, _Edit_FormatAction_Wrap},
     {Str8LitComp("`code`"), Str8LitComp("words as code. Select some first, or Ctrl+E"), Str8LitComp("`"), 0, 0, _Edit_FormatAction_Wrap},
+    {Str8LitComp("[words](address)"), Str8LitComp("a link: a web address or a file. Select words first, or Ctrl+K"), Str8LitComp(""), 0, 0, _Edit_FormatAction_Link},
     {Str8LitComp("@note Say this"), Str8LitComp("a note to yourself. N shows notes while presenting"), Str8LitComp("@note Say this"), 6, 14},
     {Str8LitComp("@box"), Str8LitComp("another block of words on the slide, to drag on its own"), Str8LitComp("@box\nText"), 5, 9},
     {Str8LitComp("@video loop"), Str8LitComp("how the slide's video plays: loop, mute, manual"), Str8LitComp("@video loop"), 7, 11},
@@ -813,6 +819,12 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (picture->has_opacity) {
             _Edit_PieceLinesAdd(lines, text, picture->opacity_line.min, none);
          }
+         if (picture->has_crop) {
+            _Edit_PieceLinesAdd(lines, text, picture->crop_line.min, none);
+         }
+         if (picture->has_turns) {
+            _Edit_PieceLinesAdd(lines, text, picture->turns_line.min, none);
+         }
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box* block = &slide->boxes[idx];
          Deck_Item* item = block->first_item;
@@ -1076,6 +1088,14 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
          piece.is_picture = 1;
          if (slide->pictures[idx].has_opacity) {
             Str8ListPush(arena, &lines, PushStr8F(arena, "@opacity picture %.0f\n", slide->pictures[idx].opacity * 100.0f));
+         }
+         if (slide->pictures[idx].has_crop) {
+            Rng2F32 crop = slide->pictures[idx].crop;
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@crop picture %.3f %.3f %.3f %.3f\n", crop.min.x, crop.min.y,
+                                                  crop.max.x - crop.min.x, crop.max.y - crop.min.y));
+         }
+         if (slide->pictures[idx].has_turns && slide->pictures[idx].turns != 0) {
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@rotate picture %u\n", slide->pictures[idx].turns * 90));
          }
          Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, slide->pictures[idx].range.min));
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
@@ -1495,7 +1515,7 @@ Edit_PreviewHitAt(Vec2F32 pos) {
    return result;
 }
 
-// Bold and code are for words: 0, with a notice, when the cursor is on a
+// Bold, code and links are for words: 0, with a notice, when the cursor is on a
 // picture's line or an @ line, where the marks would be part of a file's
 // name or of a setting - a picture that can no longer be found.
 PRIVATE B32
@@ -1510,7 +1530,7 @@ _Edit_CanWrap(const App_State* app_state) {
    B32 is_setting = (line_start < text.size && text.str[line_start] == '@');
    B32 result = !(is_picture || is_setting);
    if (!result) {
-      StateOp_App_Notice(app_state->op_list)->notice = Str8Lit("Bold and code are for words, not for a picture's line or an @ line");
+      StateOp_App_Notice(app_state->op_list)->notice = Str8Lit("Bold, code and links are for words, not for a picture's line or an @ line");
    }
    return result;
 }
@@ -1697,6 +1717,41 @@ Edit_Wrap(App_State* app_state, StateOp_List* ops, Edit_WrapOpParams* params) {
    }
 }
 STATE_OP(Edit_Wrap)
+
+// The words selected made a link, "[words]()", with the cursor between the
+// ( and ) for its address to be typed. With none selected, "[link]()". One
+// step to undo. For ops only.
+PRIVATE void
+_Edit_MakeLink(App_State* app_state) {
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0 || !_Edit_CanWrap(app_state)) {
+      return;
+   }
+   String8 text = Editor_Text(editor);
+   U64     start = Min(Min(editor->cursor, editor->mark), text.size);
+   U64     end = Min(Max(editor->cursor, editor->mark), text.size);
+   for (U64 i = start; i < end; i += 1) {
+      if (text.str[i] == '\n' || text.str[i] == '[' || text.str[i] == ']') {
+         StateOp_App_Notice(app_state->op_list)->notice = Str8Lit("A link is some words on one line, with no [ or ] in them");
+         return;
+      }
+   }
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 words = (start != end) ? Str8Substr(text, R1U64(start, end)) : Str8Lit("link");
+   String8 link = PushStr8F(scratch.arena, "[%S]()", words);
+   Editor_ReplaceRange(editor, start, end, link);
+   Editor_SetCursor(editor, start + link.size - 1);
+   Vim_StartTyping(app_state);
+   editor->last_input_us = NowTimeUS();
+   ScratchEnd(scratch);
+}
+
+void
+Edit_MakeLink(App_State* app_state, StateOp_List* ops) {
+   UnusedVariable(ops);
+   _Edit_MakeLink(app_state);
+}
+STATE_OP_NO_PARAMS(Edit_MakeLink)
 
 void
 Edit_Save(App_State* app_state, StateOp_List* ops) {
@@ -2548,6 +2603,8 @@ Edit_FormatRow(App_State* app_state, StateOp_List* ops, Edit_FormatRowOpParams* 
    } else if (row->action == _Edit_FormatAction_Size || row->action == _Edit_FormatAction_Color ||
               row->action == _Edit_FormatAction_Align) {
       // The row's own click does nothing: what is in it is what is clicked.
+   } else if (row->action == _Edit_FormatAction_Link) {
+      _Edit_MakeLink(app_state);
    } else if (row->action == _Edit_FormatAction_Wrap && !_Edit_CanWrap(app_state)) {
       // Said by the notice.
    } else if (row->action == _Edit_FormatAction_Wrap) {
@@ -3295,6 +3352,11 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_E)) {
       StateOp_Edit_Wrap(ops)->is_code = 1;
    }
+   // A link of what is selected: while typing only too, Ctrl+K being a
+   // step of vim's in its other modes.
+   if (app_state->vim.mode == Vim_Mode_Insert && Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_K)) {
+      StateOp_Edit_MakeLink(ops);
+   }
 
    // The words the cursor is in, larger and smaller (look\look.c) - and
    // with Ctrl and the wheel, those the mouse is over, or those picked.
@@ -3696,6 +3758,7 @@ _Edit_LayoutPreview(const App_State* app_state, Rng2F32 page, F32 ui) {
    g_edit_view.hit_count = 0;
    g_edit_view.run_count = 0;
    g_edit_view.box_count = 0;
+   g_edit_view.link_count = 0;
    if (Dim2F32(page).x <= 0 || app_state->slide_idx >= deck->slide_count) {
       return;
    }
@@ -3736,6 +3799,14 @@ _Edit_LayoutPreview(const App_State* app_state, Rng2F32 page, F32 ui) {
    MemoryCopyArray(g_edit_view.boxes, hits.boxes);
    g_edit_view.box_count = hits.box_count;
    g_edit_view.page = hits.page;
+   for (U64 i = 0; i < hits.link_count; i += 1) {
+      Rng2F32 link_rect = Intersect2F32(hits.links[i].rect, g_edit_view.board);
+      if (link_rect.max.x > link_rect.min.x && link_rect.max.y > link_rect.min.y) {
+         g_edit_view.links[g_edit_view.link_count] = hits.links[i];
+         g_edit_view.links[g_edit_view.link_count].rect = link_rect;
+         g_edit_view.link_count += 1;
+      }
+   }
 
    F32 grow = 4.0f * ui;
    for (View_Hit* hit = hits.first; hit != 0; hit = hit->next) {
@@ -3811,6 +3882,7 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_AddShape,  // with value: a Deck_ShapeKind, where the menu was opened
    _Edit_MenuItem_ShapeChange, // with value: an Edit_ShapeChange of the shape picked
    _Edit_MenuItem_Opacity,     // the opacity slider, for the piece the menu is on
+   _Edit_MenuItem_Link,        // the words selected made a link
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -3935,6 +4007,7 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
       _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       _Edit_MenuAdd(_Edit_MenuItem_Bold, "Bold", "Ctrl+B");
       _Edit_MenuAdd(_Edit_MenuItem_Code, "Code", "Ctrl+E");
+      _Edit_MenuAdd(_Edit_MenuItem_Link, "Make a link", "Ctrl+K");
       _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       _Edit_MenuAdd(_Edit_MenuItem_Larger, "Larger", "Ctrl+]");
       _Edit_MenuAdd(_Edit_MenuItem_Smaller, "Smaller", "Ctrl+[");
@@ -4333,6 +4406,7 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          case _Edit_MenuItem_Layout: StateOp_Edit_SetLayout(ops)->layout = (Deck_Layout)item->value; break;
          case _Edit_MenuItem_Bold: StateOp_Edit_Wrap(ops)->is_code = 0; break;
          case _Edit_MenuItem_Code: StateOp_Edit_Wrap(ops)->is_code = 1; break;
+         case _Edit_MenuItem_Link: StateOp_Edit_MakeLink(ops); break;
          case _Edit_MenuItem_Larger:
          case _Edit_MenuItem_Smaller:
          case _Edit_MenuItem_UsualSize: {
@@ -4672,6 +4746,22 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
    //- bgz: the opacity slider and the right-click menu, over everything else here
    _Edit_BuildOpacity(app_state, layout, interactive);
    _Edit_BuildMenu(app_state, layout, interactive);
+
+   //- bgz: with Ctrl down, the slide's links, over its pieces: a click on one
+   // opens it, where Ctrl+click would otherwise pick the piece. Without Ctrl
+   // a click on a link's words is a click on words.
+   if (interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.is_drawing &&
+       g_place_view.drag.state == Place_DragState_None && (Core_WM_GetModifiers() & WM_Modifier_Ctrl) &&
+       g_edit_view.hits_edit_count == app_state->parsed_edit_count) {
+      for (U64 i = 0; i < g_edit_view.link_count; i += 1) {
+         View_Link* link = &g_edit_view.links[i];
+         UI_Box*    link_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, link->rect, "###edit link %llu", (unsigned long long)i);
+         link_box->hover_cursor = WM_Cursor_HandPoint;
+         if (UI_SignalFromBox(link_box).f & UI_SignalFlag_LeftPressed) {
+            StateOp_App_OpenLink(ops)->address = PushStr8Copy(ops->arena, Str8(link->address, link->address_size));
+         }
+      }
+   }
 
    //- bgz: the slide's notes, under it
    _Edit_BuildNotes(app_state, layout, interactive);

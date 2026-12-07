@@ -113,6 +113,43 @@ App_OpenPath(App_State* app_state, StateOp_List* ops, App_OpenPathOpParams* para
 STATE_OP(App_OpenPath)
 
 void
+App_OpenLink(App_State* app_state, StateOp_List* ops, App_OpenLinkOpParams* params) {
+   String8 address = Str8SkipChopWhitespace(params->address);
+   if (address.size == 0) {
+      StateOp_App_Notice(ops)->notice = Str8Lit("That link has no address yet: it goes between its ( and )");
+      return;
+   }
+   Temp scratch = ScratchBegin(0, 0);
+   B32  is_web = 0;
+   for (U64 i = 0; i + 3 <= address.size && !is_web; i += 1) {
+      is_web = MemoryMatch(address.str + i, "://", 3);
+   }
+   is_web |= Str8Match(Str8Prefix(address, 7), Str8Lit("mailto:"), StringMatchFlag_CaseInsensitive);
+   String8 target = address;
+   if (!is_web && Str8Match(Str8Prefix(address, 4), Str8Lit("www."), StringMatchFlag_CaseInsensitive)) {
+      target = PushStr8F(scratch.arena, "https://%S", address);
+   } else if (!is_web) {
+      // A file or a folder: from the deck's, as a picture's path is.
+      B32 is_whole = ((address.size >= 2 && address.str[1] == ':') || address.str[0] == '\\' || address.str[0] == '/');
+      if (!is_whole && app_state->deck != 0 && app_state->deck->folder.size != 0) {
+         target = PushStr8F(scratch.arena, "%S\\%S", FR_WholePath(scratch.arena, app_state->deck->folder), address);
+      } else {
+         target = PushStr8Copy(scratch.arena, address);
+      }
+      for (U64 i = 0; i < target.size; i += 1) {
+         if (target.str[i] == '/') {
+            target.str[i] = '\\';
+         }
+      }
+   }
+   if (!ShOpen(target)) {
+      StateOp_App_Notice(ops)->notice = Str8Lit("Could not open that link: no such file, or nothing to open it with");
+   }
+   ScratchEnd(scratch);
+}
+STATE_OP(App_OpenLink)
+
+void
 App_GoToSlide(App_State* app_state, StateOp_List* ops, App_GoToSlideOpParams* params) {
    UnusedVariable(ops);
    U64 slide_count = app_state->deck->slide_count;

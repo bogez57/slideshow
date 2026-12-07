@@ -269,15 +269,17 @@ Deck_PictureLineAt(String8 text, U64 at) {
    return result;
 }
 
-// Whether the line after the one that ends at at is a picture's: past @opacity
-// lines on the way, and @place lines too with skips_place - those are about
-// the picture under them as well.
+// Whether the line after the one that ends at at is a picture's: past
+// @opacity, @crop and @rotate lines on the way, and @place lines too with
+// skips_place - those are about the picture under them as well.
 PRIVATE B32
 _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
    for (;;) {
       while (at < text.size && (text.str[at] == ' ' || text.str[at] == '\t')) at += 1;
       String8 rest = Str8Skip(text, at);
       B32     is_about = (Str8Match(Str8Prefix(rest, 8), Str8Lit("@opacity"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(Str8Prefix(rest, 5), Str8Lit("@crop"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(Str8Prefix(rest, 7), Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive) ||
                       (skips_place && Str8Match(Str8Prefix(rest, 6), Str8Lit("@place"), StringMatchFlag_CaseInsensitive)));
       if (!is_about) {
          break;
@@ -413,6 +415,33 @@ Deck_SpanOpenAt(String8 text, U64 at, Deck_Span* span_out) {
    return result;
 }
 
+U64
+Deck_LinkOpenAt(String8 text, U64 at, Deck_Link* link_out) {
+   Deck_Link link = {0};
+   U64       result = 0;
+   if (at < text.size && text.str[at] == '[' && !(at > 0 && text.str[at - 1] == '!')) {
+      U64 close = at + 1;
+      while (close < text.size && text.str[close] != ']' && text.str[close] != '[' && text.str[close] != '\n') {
+         close += 1;
+      }
+      B32 is_good = (close < text.size && text.str[close] == ']' && close > at + 1 && close + 1 < text.size && text.str[close + 1] == '(');
+      U64 end = close + 2;
+      while (is_good && end < text.size && text.str[end] != ')' && text.str[end] != '\n') {
+         end += 1;
+      }
+      if (is_good && end < text.size && text.str[end] == ')') {
+         link.words_end = close;
+         link.end = end + 1;
+         link.address = Str8Substr(text, R1U64(close + 2, end));
+         result = 1;
+      }
+   }
+   if (link_out != 0) {
+      *link_out = link;
+   }
+   return result;
+}
+
 PRIVATE B32
 _Deck_TakeNumber(String8* string, F32* number_out) {
    U64 i = 0;
@@ -456,7 +485,8 @@ _Deck_TakeNumber(String8* string, F32* number_out) {
 PRIVATE B32
 _Deck_IsAboutWord(String8 word) {
    String8 words[] = {Str8Lit("@place"), Str8Lit("@size"), Str8Lit("@color"), Str8Lit("@colour"),
-                      Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video"), Str8Lit("@opacity")};
+                      Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video"), Str8Lit("@opacity"),
+                      Str8Lit("@crop"), Str8Lit("@rotate")};
    B32 result = 0;
    for (U64 i = 0; i < ArrayCount(words) && !result; i += 1) {
       result = Str8Match(word, words[i], StringMatchFlag_CaseInsensitive);
@@ -510,8 +540,9 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
    // which can be a few lines on in a slide that has started already.
    Deck_Place waiting_places[Deck_PlaceKind_COUNT] = {0};
    Deck_Place waiting_picture_place = {0};
-   // An @opacity picture line above a picture's line: its opacity fields.
-   Deck_Look waiting_picture_look = {0};
+   // @opacity picture, @crop and @rotate lines above a picture's line:
+   // their fields, for it.
+   Deck_Picture waiting_picture_look = {0};
    // And for @size and @color lines: the title's, and the first block's.
    Deck_Look waiting_title_look = {0};
    Deck_Look waiting_text_look = {0};
@@ -827,7 +858,9 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                   // it is that picture's. Else the picture's last above it.
                   if (_Deck_PictureLineIsNext(text, pos, 1)) {
                      if (!waiting_picture_look.has_opacity) {
-                        waiting_picture_look = look;
+                        waiting_picture_look.has_opacity = 1;
+                        waiting_picture_look.opacity = look.opacity;
+                        waiting_picture_look.opacity_line = look.opacity_line;
                      }
                   } else if (slide != 0 && slide->picture_count != 0 && !last_picture_passed_over) {
                      Deck_Picture* picture = &slide->pictures[slide->picture_count - 1];
@@ -848,6 +881,64 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                      to->opacity_line = look.opacity_line;
                   }
                }
+            }
+            continue;
+         }
+         B32 is_crop = Str8Match(word, Str8Lit("@crop"), StringMatchFlag_CaseInsensitive);
+         B32 is_rotate = Str8Match(word, Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive);
+         if (is_crop || is_rotate) {
+            // A picture's (or a video's) only, "picture" said or not: four
+            // numbers, or the degrees. A line that is not that does nothing.
+            // Whose: as for @opacity picture. The first of each a picture has
+            // is the one that counts.
+            String8 value = name;
+            U64     kind_end = 0;
+            while (kind_end < name.size && name.str[kind_end] != ' ' && name.str[kind_end] != '\t') kind_end += 1;
+            String8 kind_name = Str8Prefix(name, kind_end);
+            if (Str8Match(kind_name, Str8Lit("picture"), StringMatchFlag_CaseInsensitive) ||
+                Str8Match(kind_name, Str8Lit("video"), StringMatchFlag_CaseInsensitive)) {
+               value = _Deck_Trim(Str8Skip(name, kind_end));
+            }
+            Deck_Picture got = {0};
+            if (is_crop) {
+               F32 x = 0, y = 0, w = 0, h = 0;
+               if (_Deck_TakeNumber(&value, &x) && _Deck_TakeNumber(&value, &y) && _Deck_TakeNumber(&value, &w) &&
+                   _Deck_TakeNumber(&value, &h) && _Deck_Trim(value).size == 0) {
+                  // Some of it always: at least a few hundredths each way.
+                  x = Clamp(0.0f, x, 1.0f - DECK_CROP_MIN);
+                  y = Clamp(0.0f, y, 1.0f - DECK_CROP_MIN);
+                  w = Clamp(DECK_CROP_MIN, w, 1.0f - x);
+                  h = Clamp(DECK_CROP_MIN, h, 1.0f - y);
+                  got.has_crop = 1;
+                  got.crop = R2F32P(x, y, x + w, y + h);
+                  got.crop_line = line_range;
+               }
+            } else {
+               F32 degrees = 0;
+               if (_Deck_TakeNumber(&value, &degrees) && _Deck_Trim(value).size == 0) {
+                  S32 steps = (S32)(degrees / 90.0f);
+                  if ((F32)steps * 90.0f == degrees) {
+                     got.has_turns = 1;
+                     got.turns = (U32)(((steps % 4) + 4) % 4);
+                     got.turns_line = line_range;
+                  }
+               }
+            }
+            Deck_Picture* to = 0;
+            if (_Deck_PictureLineIsNext(text, pos, 1)) {
+               to = &waiting_picture_look;
+            } else if (slide != 0 && slide->picture_count != 0 && !last_picture_passed_over) {
+               to = &slide->pictures[slide->picture_count - 1];
+            }
+            if (to != 0 && got.has_crop && !to->has_crop) {
+               to->has_crop = 1;
+               to->crop = got.crop;
+               to->crop_line = got.crop_line;
+            }
+            if (to != 0 && got.has_turns && !to->has_turns) {
+               to->has_turns = 1;
+               to->turns = got.turns;
+               to->turns_line = got.turns_line;
             }
             continue;
          }
@@ -1113,6 +1204,16 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                picture->has_opacity = 1;
                picture->opacity = waiting_picture_look.opacity;
                picture->opacity_line = waiting_picture_look.opacity_line;
+            }
+            if (waiting_picture_look.has_crop) {
+               picture->has_crop = 1;
+               picture->crop = waiting_picture_look.crop;
+               picture->crop_line = waiting_picture_look.crop_line;
+            }
+            if (waiting_picture_look.has_turns) {
+               picture->has_turns = 1;
+               picture->turns = waiting_picture_look.turns;
+               picture->turns_line = waiting_picture_look.turns_line;
             }
             MemoryZeroStruct(&waiting_picture_look);
          }

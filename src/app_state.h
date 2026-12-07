@@ -187,6 +187,17 @@ struct App_OpenPathOpParams {
 };
 App_OpenPathOpParams* StateOp_App_OpenPath(StateOp_List* ops);
 
+// Opens a link's address (deck.h's Deck_Link) outside the program, with
+// bgz's shell: a web address in the browser, anything else as a file or a
+// folder, found from the deck's folder unless it is a whole path. Says so
+// with a notice when nothing could be opened. address must last until the
+// op has run: a copy on ops->arena does.
+typedef struct App_OpenLinkOpParams App_OpenLinkOpParams;
+struct App_OpenLinkOpParams {
+   String8 address;
+};
+App_OpenLinkOpParams* StateOp_App_OpenLink(StateOp_List* ops);
+
 // Presenting: shows the slide at slide_idx - the last one, if there are not
 // that many - fading from the one that was showing.
 typedef struct App_GoToSlideOpParams App_GoToSlideOpParams;

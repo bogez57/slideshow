@@ -117,6 +117,23 @@ struct View_Run {
    U64            idx;        // which block
 };
 
+// Where a link's words (deck.h's Deck_Link) were drawn - a piece for each
+// line they are on - and what it opens: a copy of its address, so it can be
+// opened when the text it is from has changed or gone. One with a longer
+// address than fits here has none, and opens nothing.
+#define VIEW_MAX_LINKS        24
+#define VIEW_LINK_ADDRESS_MAX 512
+typedef struct View_Link View_Link;
+struct View_Link {
+   Rng2F32 rect;
+   Rng1U64 address_range; // where the address is in the deck's text
+   U8      address[VIEW_LINK_ADDRESS_MAX];
+   U64     address_size;
+};
+
+// Which of links pos is on, or -1.
+S64 View_LinkAt(View_Link* links, U64 link_count, Vec2F32 pos);
+
 typedef struct View_HitList View_HitList;
 struct View_HitList {
    View_Hit* first;
@@ -134,6 +151,11 @@ struct View_HitList {
    U64      box_count;
    Rng2F32  page; // the page the slide was drawn on
 
+   // The slide's links, as far as they show: a block's words under its
+   // room have none. Past VIEW_MAX_LINKS, the rest are drawn and not here.
+   View_Link links[VIEW_MAX_LINKS];
+   U64       link_count;
+
    // Set by the caller before the call: the scroll bars are only put on the
    // boxes, not drawn - the caller has bars of its own there (the edit
    // screen's, UI scroll bars).
@@ -149,8 +171,8 @@ struct View_HitList {
 // with its file's name in it.
 //
 // hits, if not 0, is given a hit for the title, for each line of the body
-// and for each picture, on arena, the boxes of what can be moved, and the
-// runs of letters.
+// and for each picture, on arena, the boxes of what can be moved, the runs
+// of letters, and the links.
 //
 // theme is the deck's, for the colours. The slide's own layout
 // (slide->layout) says where its picture and words go, and its @place lines

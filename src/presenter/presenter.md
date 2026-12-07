@@ -9,13 +9,13 @@ In `App_State`, changed by ops only:
 - `presenter_open`: there should be the window. Set by app_state.c's `App_TogglePresenter` (V) and `App_ClosePresenter` (the window's own close, and the edit screen coming back).
 - `presenter_started_us`, `presenter_paused_us`: its clock, from 00:00 when the window opens, changed by the ops below.
 
-Not app state: the window itself, a `Presenter_Window` (presenter.h) of main.c's - the OS window, its renderer handle and its own `UI_State` - which main.c opens and closes to match `presenter_open`, between frames. presenter.c's own `_presenter_ui_last_frame_us`: when its UI was last built, for its animations.
+Not app state: the window itself, a `Presenter_Window` (presenter.h) of main.c's - the OS window, its renderer handle and its own `UI_State` - which main.c opens and closes to match `presenter_open`, between frames. presenter.c's own `_presenter_ui_last_frame_us`: when its UI was last built, for its animations. `_presenter_links`, `_presenter_link_count`, `_presenter_links_slide_idx`: the links of the slide showing as it was last drawn there (view's `View_Link`), which the next build puts clickable boxes over.
 
 ## Functions and ops
 
 - `Presenter_OpenWindow`, `Presenter_CloseWindow`: open the window and show it drawn, and close it. Between frames only, from main.c's loop: not ops.
 - `Presenter_Input`: takes the window's events off the frame's.
-- `Presenter_Draw`: builds and draws the window, in its own frame after the main window's. Its clicks push ops, run at the start of the next frame: `App_GoToSlide` for a slide, slide_video's `SlideVideo_ToggleSlide` for the video's button, and its own for the clock.
+- `Presenter_Draw`: builds and draws the window, in its own frame after the main window's. Its clicks push ops, run at the start of the next frame: `App_GoToSlide` for a slide, `App_OpenLink` for a link on the slide showing, slide_video's `SlideVideo_ToggleSlide` for the video's button, and its own for the clock.
 - Ops: `Presenter_ToggleClock`, `Presenter_ResetClock`.
 
 ## Used by

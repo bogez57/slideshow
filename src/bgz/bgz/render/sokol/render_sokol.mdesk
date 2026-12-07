@@ -6,7 +6,7 @@ struct CPU2Vertex
   float4 src_rect_px     : TEX;
   float4 color           : COLOR;
   float4 corner_radii_px : CRAD;
-  float4 style_params    : STY; // x: border_thickness_px, y: softness_px, z: omit_texture, w: unused
+  float4 style_params    : STY; // x: border_thickness_px, y: softness_px, z: omit_texture, w: uv_turns
   uint vertex_id         : SV_VertexID;
 };
 
@@ -63,8 +63,16 @@ Vertex2Pixel vs_main(CPU2Vertex input) {
 			float2(src_p1.x, src_p1.y), // id 3: bottom-right
 		};
 
+		// Turned: each corner of the rect shows the corner of src that many
+		// quarter turns back round from it. ring: the vertex ids clockwise from
+		// the top-left; ring_at: where each id is in it.
+		static const uint ring[4]    = {0, 2, 3, 1};
+		static const uint ring_at[4] = {0, 3, 1, 2};
+		uint turns  = ((uint)(input.style_params.w + 0.5)) & 3;
+		uint src_id = ring[(ring_at[input.vertex_id] + 4 - turns) & 3];
+
 		output.texcoord_pct = (texture_t2d_size_px.x > 0 && texture_t2d_size_px.y > 0)
-					? (src_verts_px[input.vertex_id] / texture_t2d_size_px)
+					? (src_verts_px[src_id] / texture_t2d_size_px)
 					: float2(0,0);
 	}
 

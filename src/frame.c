@@ -66,6 +66,12 @@ struct FR_State {
 
    // Counts the frames, for the op history (state_ops\state_ops.h).
    U64 frame_idx;
+
+   // Presenting: the links of the slide showing, as it was last drawn, and
+   // which slide that was - what a click on one opens (_FR_PresentInput).
+   View_Link links[VIEW_MAX_LINKS];
+   U64       link_count;
+   U64       links_slide_idx;
 };
 
 PRIVATE FR_State _frame_state;
@@ -449,6 +455,8 @@ FR_SyncDeck(App_State* app_state) {
 //    next slide       Right, Down, Space, Return, Page Down, left click, wheel down
 //    previous slide   Left, Up, Backspace, Page Up, right click, wheel up
 //    first / last     Home / End
+//    a link           a left click on its words opens it, and is not the
+//                     next slide
 //    play / pause     P
 //    fullscreen       F, F11 or Alt+Return. Esc leaves it
 //    slide number     I
@@ -545,6 +553,24 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
    if (edit_pressed && app_state->editor != 0) {
       StateOp_App_StartEditing(ops);
       return;
+   }
+
+   //- bgz: a link on the slide (deck.h's Deck_Link): a click on it opens
+   // it, and is not the next slide. The links are where the slide was last
+   // drawn; the mouse is asked, as a press says nothing of where it was.
+   S64 link_idx = (frame->links_slide_idx == app_state->slide_idx)
+                      ? View_LinkAt(frame->links, frame->link_count, Core_WM_MouseFromWindow(window))
+                      : -1;
+   if (link_idx >= 0) {
+      WM_Event* next_event = 0;
+      for (WM_Event* event = events->first; event != 0; event = next_event) {
+         next_event = event->next;
+         if (event->kind == WM_EventKind_Press && event->key == WM_Key_LeftMouseButton && event->window.u64[0] == window.u64[0]) {
+            View_Link* link = &frame->links[link_idx];
+            StateOp_App_OpenLink(ops)->address = PushStr8Copy(ops->arena, Str8(link->address, link->address_size));
+            Core_WM_EatEvent(events, event);
+         }
+      }
    }
 
    //- bgz: which slide
@@ -702,6 +728,9 @@ _FR_DrawSlide(UI_Box* box, void* user_data) {
       View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], window_rect,
                      fade_t, &hits);
       Caret_PresentAfterDraw(app_state, &hits);
+      MemoryCopyArray(_frame_state.links, hits.links);
+      _frame_state.link_count = hits.link_count;
+      _frame_state.links_slide_idx = app_state->slide_idx;
    }
 }
 
@@ -773,6 +802,7 @@ _FR_BuildPresentation(const App_State* app_state, Vec2F32 window_dim) {
           {Str8Lit("Left, Up, Backspace, right click"), Str8Lit("Previous slide")},
           {Str8Lit("Mouse wheel"), Str8Lit("Next and previous slide")},
           {Str8Lit("Home, End"), Str8Lit("First and last slide")},
+          {Str8Lit("Click a link"), Str8Lit("Open it")},
           {Str8Lit("P"), Str8Lit("Play and pause")},
           {Str8Lit("F, F11, Alt+Enter"), Str8Lit("Fullscreen")},
           {Str8Lit("I"), Str8Lit("Slide number")},
@@ -958,6 +988,15 @@ _FR_BuildPresentation(const App_State* app_state, Vec2F32 window_dim) {
       // a short one that has ended while the others play on.
       if (!SlideVideo_SlideIsPlaying(deck, app_state->slide_idx) || key_was_recent) {
          SlideVideo_BuildStripLook(app_state, video, View_PageRectFromRect(R2F32P(0, 0, window_dim.x, window_dim.y)), FR_UIScale(window_dim), 0, 0);
+      }
+   }
+
+   //- bgz: its links, under the overlays: only for the hand over them. A
+   // click on one is read with the keys (_FR_PresentInput).
+   if (_frame_state.links_slide_idx == app_state->slide_idx) {
+      for (U64 i = 0; i < _frame_state.link_count; i += 1) {
+         UI_Box* link_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, _frame_state.links[i].rect, "###present link %llu", (unsigned long long)i);
+         link_box->hover_cursor = WM_Cursor_HandPoint;
       }
    }
 
