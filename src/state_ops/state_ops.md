@@ -12,25 +12,30 @@ The frame runs the queue twice, as the editor's does: at its start, for what the
 
 What is not app state is written with no op, by its own layer: frame.c's `_frame_state` (the fade's clock, the wheel's left-over, the log's file), and a layer's view - `g_edit_view` (the preview as laid out, the panel's lists), `g_caret_view` (scrolls, a scroll bar held), `g_place_view` (a drag), open.c's `_open_view` (its rows) - as the editor project's frame state and views are. A view's value that a slide is drawn with is put on the slide only while it is drawn (`Caret_BeforeDraw`, `Place_PutDrag`).
 
-Where the ops are, each layer's `.md` naming its own: app_state.c (the notice, quitting, the overlays, playing, opening a deck, going to a slide), open, presenter, slide_video, edit (the text, the cursor and the edit screen's panels), caret, place and look.
+Where the ops are, each layer's `.md` naming its own: app_state.c (the notice, quitting, the overlays, fullscreen, the presenter's window, playing, opening a deck, going to a slide), open, presenter, slide_video, vim (every key in the text: typing, taking out, moving the cursor, undo, vim's commands), edit (the edit screen's panels and the mouse in the text), caret, place and look.
 
 A function that changes the text or app state and is not an op is an op's helper, called from ops only: `FR_OpenPath`, `FR_SyncDeck`, `Caret_Click`, `Edit_PutLineFor`, `Edit_TakeOutLine`, `Copy_Start`, the editor layer's `Editor_` functions. The const pointer does not reach through `editor` and `deck`, so that much is by rule, not by the compiler.
 
-Not ops: main.c makes the `App_State` at the start, and its loop opens and closes the presenter's window (`Presenter_Toggle`) and turns fullscreen on and off between frames, from flags ops set. A slide's pictures are loaded when it is first drawn (`Deck_LoadSlide`).
+Windows are not app state: app state says whether there should be a presenter's window (`presenter_open`) and whether the main window is fullscreen (`fullscreen`), set by ops, and main.c's loop opens and closes the actual window and sets fullscreen to match, between frames, as the editor project's main.c does with its windows. Not ops: main.c makes the `App_State` at the start, and a slide's pictures are loaded when it is first drawn (`Deck_LoadSlide`).
+
+The op history: every op that has run is kept, with the frame it ran in, its number, when it began and how long it took, and whether another op pushed it. F9, on any screen, writes it to the log's file and the console, a line for each frame and a row for each op, oldest first (frame.c). It is the ops themselves, left on the queue's arena after they run, so it is kept until that arena has grown past its reserve (8 MB) and then dropped all at once; the numbers go on counting, and the print says how many were dropped.
+
 ## State
 
-- The queue, a `StateOp_List`: made in `_EntryPoint` (main.c), and `App_State`'s `op_list` points at it. Its arena holds the ops and their params until they have run.
+- The queue, a `StateOp_List`: made in `_EntryPoint` (main.c), and `App_State`'s `op_list` points at it. Its arena holds the ops and their params, until they have run and long after, as the history.
+- The history, state_ops.c's own: its first and last op, how many it has, and how many ops have run in all. Written by `StateOp_ProcessList` only, beside `App_State` and not in it.
 
 ## Functions
 
 - `StateOp_Init`: zeroes a `StateOp_List` and gives it its arena.
-- `StateOp_PushRaw`: queues a function with zeroed params of a size. The pushers `STATE_OP` makes call it.
-- `StateOp_ProcessList`: runs the queue in push order, including ops pushed while it runs, then empties it and its arena.
+- `StateOp_PushRaw`: queues a function with zeroed params of a size, marked as pushed by an op if one is running. The pushers `STATE_OP` makes call it.
+- `StateOp_ProcessList`: runs the queue in push order, including ops pushed while it runs, stamps each with the frame (frame.c counts them) and its timing and adds it to the history, then empties the queue - and the arena and history, once the arena is past its reserve.
+- `StateOp_HistoryText`: the history as text, the newest so many or all of it.
 - `STATE_OP`, `STATE_OP_NO_PARAMS`: under an op's function, make its pusher.
 - `PRIVATE`: `static`, for a layer's own functions and variables, which start with `_`.
 
 ## Used by
 
 - main.c: `StateOp_Init` at startup.
-- frame.c: `_FR_UpdateAppState` calls `StateOp_ProcessList`.
+- frame.c: `_FR_UpdateAppState` calls `StateOp_ProcessList` with the frame's number; F9 prints `StateOp_HistoryText`.
 - app_state.c: its ops. Every layer that shows a notice, quits or asks for fullscreen pushes them.

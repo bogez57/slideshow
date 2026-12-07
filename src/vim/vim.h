@@ -52,17 +52,17 @@ void Vim_EditorOpened(App_State* app_state);
 void Vim_StartTyping(App_State* app_state);
 void Vim_AfterTextMouse(App_State* app_state);
 
-////////////////////////////////
-//~ bgz: state ops (vim.c)
-
 // The keys and typing in the text: what is left of the frame's events after
 // the edit screen's own keys. Vim's keys first, by the mode, and the rest
-// is the editor's (Editor_Input).
-typedef struct Vim_KeyInputOpParams Vim_KeyInputOpParams;
-struct Vim_KeyInputOpParams {
-   Editor_Box box;
-};
-Vim_KeyInputOpParams* StateOp_Vim_KeyInput(StateOp_List* ops);
+// are the editor's. Nothing is changed here: each key pushes an op of
+// vim.c's - typing, taking out, moving the cursor, undo, or a command of
+// vim's - and the events it takes are eaten. box: the text's, for the rows
+// it is wrapped into. escaped: Vim_Escape was pushed this frame, before
+// this, so the keys after it are read in command mode.
+void Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B32 escaped);
+
+////////////////////////////////
+//~ bgz: state ops (vim.c)
 
 // Esc: insert and visual mode back to command mode, and the start of a
 // command dropped.

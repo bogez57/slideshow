@@ -29,42 +29,42 @@
 // two buttons under it stops the clock, starts it again, or sets it to 00:00.
 //
 // It is built with the UI layer, as the main window's screens are, with a
-// UI_State of its own (app_state->presenter_ui_state) and its own events:
+// UI_State of its own (Presenter_Window's ui_state) and its own events:
 // Presenter_Draw builds it, lays it out and draws it, in its own frame after the
 // main window's. What a click asks for is a state op, run at the start of the
 // next frame: a slide gone to (App_GoToSlide) fades as the others do.
+//
+// Whether it is open is app state (presenter_open), set by ops
+// (App_TogglePresenter, App_ClosePresenter). The window itself is main.c's,
+// which opens and closes it to match, between frames.
 
 // When the window's last UI build began, for its animations. 0: none yet.
 PRIVATE U64 _presenter_ui_last_frame_us;
 
 void
-Presenter_Toggle(App_State* app_state) {
-   if (app_state->presenter_open) {
-      Core_R_WindowUnequip(app_state->presenter_window, app_state->presenter_window_eqp);
-      Core_WM_WindowClose(app_state->presenter_window);
-      MemoryZeroStruct(&app_state->presenter_window);
-      MemoryZeroStruct(&app_state->presenter_window_eqp);
-      app_state->presenter_open = 0;
-   } else {
-      if (app_state->presenter_ui_state == 0) {
-         app_state->presenter_ui_state = UI_StateAlloc();
-      }
-      app_state->presenter_window =
-          Core_WM_WindowOpen(R2F32P(0, 0, 1100, 620), WM_WindowFlag_UseDefaultPosition, Str8Lit("Slideshow - presenter"));
-      app_state->presenter_window_eqp = Core_R_WindowEquip(app_state->presenter_window);
-      // Open before it is shown, so that the repaint showing it asks for
-      // draws it too.
-      app_state->presenter_open = 1;
-      app_state->presenter_started_us = NowTimeUS();
-      app_state->presenter_paused_us = 0;
-      _presenter_ui_last_frame_us = 0;
-      Core_WM_WindowFirstPaint(app_state->presenter_window);
+Presenter_OpenWindow(Presenter_Window* window) {
+   if (window->ui_state == 0) {
+      window->ui_state = UI_StateAlloc();
    }
+   window->os_window = Core_WM_WindowOpen(R2F32P(0, 0, 1100, 620), WM_WindowFlag_UseDefaultPosition, Str8Lit("Slideshow - presenter"));
+   window->eqp = Core_R_WindowEquip(window->os_window);
+   _presenter_ui_last_frame_us = 0;
+   // Filled in before it is shown, so that the repaint showing it asks for
+   // draws it too.
+   Core_WM_WindowFirstPaint(window->os_window);
 }
 
 void
-Presenter_Input(const App_State* app_state) {
-   if (!app_state->presenter_open) {
+Presenter_CloseWindow(Presenter_Window* window) {
+   Core_R_WindowUnequip(window->os_window, window->eqp);
+   Core_WM_WindowClose(window->os_window);
+   MemoryZeroStruct(&window->os_window);
+   MemoryZeroStruct(&window->eqp);
+}
+
+void
+Presenter_Input(const App_State* app_state, const Presenter_Window* window) {
+   if (window->os_window.u64[0] == 0) {
       return;
    }
    WM_EventList* events = app_state->events;
@@ -72,7 +72,7 @@ Presenter_Input(const App_State* app_state) {
    WM_Event* next_event = 0;
    for (WM_Event* event = events->first; event != 0; event = next_event) {
       next_event = event->next;
-      if (event->window.u64[0] != app_state->presenter_window.u64[0]) {
+      if (event->window.u64[0] != window->os_window.u64[0]) {
          continue;
       }
 
@@ -82,7 +82,7 @@ Presenter_Input(const App_State* app_state) {
                       ((event->kind == WM_EventKind_Press || event->kind == WM_EventKind_Release) && is_mouse_button));
       if (event->kind == WM_EventKind_WindowClose) {
          // Only this window: the program goes on.
-         StateOp_App_TogglePresenter(app_state->op_list);
+         StateOp_App_ClosePresenter(app_state->op_list);
          Core_WM_EatEvent(events, event);
       } else if (event->kind == WM_EventKind_Press && !is_mouse_button) {
          // A key: as if pressed in the main window.
@@ -514,10 +514,10 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
 }
 
 void
-Presenter_Draw(const App_State* app_state) {
-   Vec2F32 window_dim = Dim2F32(Core_WM_ClientRectFromWindow(app_state->presenter_window));
+Presenter_Draw(const App_State* app_state, const Presenter_Window* window) {
+   Vec2F32 window_dim = Dim2F32(Core_WM_ClientRectFromWindow(window->os_window));
 
-   FR_BeginUIBuild(app_state, app_state->presenter_ui_state, app_state->presenter_window, &_presenter_ui_last_frame_us);
+   FR_BeginUIBuild(app_state, window->ui_state, window->os_window, &_presenter_ui_last_frame_us);
    // What is shown is text as it is - a note, a title - never a box's key.
    UI_FlagsAdd(UI_BoxFlag_DisableIDString) UI_ColorTag(Str8Lit("presenter")) {
       _Presenter_Build(app_state, window_dim);
@@ -526,9 +526,9 @@ Presenter_Draw(const App_State* app_state) {
 
    D_Bucket* bucket = Core_D_BucketMake();
    Core_D_BucketScope(bucket) {
-      FR_DrawUITree(app_state->presenter_ui_state);
+      FR_DrawUITree(window->ui_state);
    }
-   Core_D_SubmitBucket(app_state->presenter_window, app_state->presenter_window_eqp, bucket);
+   Core_D_SubmitBucket(window->os_window, window->eqp, bucket);
 
    // The main window's UI is the one the next frame starts from.
    UI_SelectState(app_state->ui_state);

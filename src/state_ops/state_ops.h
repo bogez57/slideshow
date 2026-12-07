@@ -49,17 +49,36 @@ typedef struct StateOp StateOp;
 struct StateOp {
    StateOp*      next;
    StateOp_Proc* proc;
-   char*         name;   // the op's function's, to read in a debugger
+   char*         name;   // the op's function's: what the history shows
    void*         params; // on the list's arena, zeroed when pushed. 0: the op takes none
+
+   // Pushed by another op as it ran, not by the input or the UI.
+   B32 pushed_by_op;
+
+   // Set when it runs, for the history: the frame it ran in, its place among
+   // every op run so far, when it began and how long it took. Its own time
+   // only: the ops it pushes run after it.
+   U64 frame_idx;
+   U64 seq;
+   U64 time_us;
+   U64 duration_us;
+
+   // The next op in the history. Not next: that is the queue, which an op
+   // is still in while it runs.
+   StateOp* history_next;
 };
 
 // The queue. There is one, made in _EntryPoint (main.c): App_State's op_list.
-// Its arena holds the ops and their params until they have run.
+// Its arena holds the ops and their params, and keeps them after they have
+// run, for the history, until it has grown past its reserve: then the queue
+// is emptied of them all at once, and so is the history.
 struct StateOp_List {
    Arena*   arena;
    StateOp* first;
    StateOp* last;
    U64      count;
+
+   B32 inside_op; // an op is running: what is pushed now is pushed_by_op
 };
 
 void StateOp_Init(StateOp_List* ops);
@@ -69,8 +88,22 @@ void StateOp_Init(StateOp_List* ops);
 void* StateOp_PushRaw(StateOp_List* ops, StateOp_Proc* proc, char* name, U64 params_size);
 
 // Runs the ops in the order they were pushed, those pushed by an op as it
-// runs too, and empties the queue. Called by _FR_UpdateAppState only.
-void StateOp_ProcessList(App_State* app_state, StateOp_List* ops);
+// runs too, adds each to the history, and empties the queue. frame_idx: the
+// frame's, from FrameWork. Called by _FR_UpdateAppState only.
+void StateOp_ProcessList(App_State* app_state, StateOp_List* ops, U64 frame_idx);
+
+////////////////////////////////
+//~ bgz: op history
+//
+// Every op that has run, oldest first, as the editor project keeps it: the
+// ops themselves, linked through history_next, with their params still on
+// the queue's arena. Written by StateOp_ProcessList only, beside App_State
+// and not in it: keeping it is no change to app state.
+
+// The history as text, oldest first, under a line for each frame: each op's
+// number, how long it took and its name, with -> before one another op
+// pushed. max_rows: only the newest that many, 0 for all. On arena.
+String8 StateOp_HistoryText(Arena* arena, U64 max_rows);
 
 // Under an op's function: its pusher, StateOp_<Name>(ops). The function
 // between is what the queue calls, with the params as it keeps them.

@@ -4,6 +4,8 @@ The edit screen's keys in the text, as the editor project's vim has them: comman
 
 In insert mode the keys and typing are the editor's own. In command and visual mode vim's keys come first, and the editor has what is left: undo and redo, select all, copy, cut and paste, with Ctrl.
 
+Every key in the text is a state op of its own. `Vim_Input` reads the keys and pushes them, changing nothing; the op works out where the cursor goes when it runs, from the text as the ops before it left it. So the op history shows each key: what was typed, taken out, moved or undone.
+
 A click on the preview's slide, or on a line of the Format panel, is insert mode: what it puts the cursor in, or selects, is there to be typed.
 
 ## State
@@ -18,11 +20,13 @@ On the editor, set whenever the mode is: `block_cursor` and `selects_lines` (edi
 
 - `Vim_ModeName`, `Vim_ModeTag`: the mode's name and its colour's tag, for the status line.
 - `Vim_WantsEsc`: whether Esc is vim's this press.
+- `Vim_Input`: the text's keys, from what is left of the frame's events: vim's by the mode, then the editor's. An op for each, the events taken eaten. It follows the mode and the start of a command along as the ops it has pushed will leave them, so that the letter of the i that began insert mode is not typed and dd done in one frame is still dd.
 - For ops only: `Vim_EditorOpened` (a deck's text opened: command mode), `Vim_StartTyping` (insert mode), `Vim_AfterTextMouse` (the mouse in the text: a drag in command mode is visual mode, a click in visual mode leaves it).
-- Ops other layers push: `Vim_KeyInput` (the text's keys and typing, from what is left of the frame's events: vim's by the mode, then `Editor_Input`), `Vim_Escape` (back to command mode).
+- Ops, pushed by `Vim_Input`: `Vim_InsertText` (typed text, a paste, Return, Tab and Shift+Tab), `Vim_DeleteText` (Backspace, Delete, a word of either with Ctrl, Ctrl+X), `Vim_MoveCursor` (the editor's moves, an `Editor_Move`, and vim's: h l j k w b 0 End gg G), `Vim_Undo` (Ctrl+Z, and redo: Ctrl+Shift+Z, Ctrl+Y), `Vim_Command` (vim's modes and commands: i a A o v V, x D Y p P, and d x c y on a selection), `Vim_TypeCommand` (a key of gg, dd, dj, dk, yy, yj, yk, which runs when it is whole). Each ends the same way: something selected in command mode is visual mode, and the cursor is kept on a character.
+- An op other layers push: `Vim_Escape` (back to command mode).
 
 ## Used by
 
-- edit: its keys in the text, Esc, the mouse in the text, the status line, and insert mode for what a click puts in the text.
+- edit: its keys in the text (`Vim_Input`), Esc, the mouse in the text, the status line, and insert mode for what a click puts in the text.
 - caret: insert mode for a click in the slide's words.
 - frame.c: command mode when a deck's text opens.

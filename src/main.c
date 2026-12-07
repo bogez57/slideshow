@@ -123,6 +123,12 @@ PRIVATE App_State* _repaint_app_state = 0;
 // does nothing - see _Main_RepaintFrame.
 PRIVATE B32 _frame_running = 0;
 
+// The actual windows that app state only says there should be, made to
+// match it by the main loop between frames: the presenter's window
+// (presenter_open), and the main window's fullscreen as it was last set.
+PRIVATE Presenter_Window _presenter_window;
+PRIVATE B32              _fullscreen_set;
+
 PRIVATE void
 _Main_RunFrame(App_State* app_state) {
    _frame_running = 1;
@@ -130,16 +136,16 @@ _Main_RunFrame(App_State* app_state) {
    Core_R_BeginFrame();
    Core_R_WindowBeginFrame(app_state->window, app_state->window_eqp);
 
-   FrameWork(app_state);
+   FrameWork(app_state, &_presenter_window);
 
    Core_R_WindowEndFrame(app_state->window, app_state->window_eqp);
 
    // The presenter's window, if it is open: a frame of its own, with what
    // FrameWork left showing.
-   if (app_state->presenter_open) {
-      Core_R_WindowBeginFrame(app_state->presenter_window, app_state->presenter_window_eqp);
-      Presenter_Draw(app_state);
-      Core_R_WindowEndFrame(app_state->presenter_window, app_state->presenter_window_eqp);
+   if (_presenter_window.os_window.u64[0] != 0) {
+      Core_R_WindowBeginFrame(_presenter_window.os_window, _presenter_window.eqp);
+      Presenter_Draw(app_state, &_presenter_window);
+      Core_R_WindowEndFrame(_presenter_window.os_window, _presenter_window.eqp);
    }
    Core_R_EndFrame();
 
@@ -267,20 +273,24 @@ _EntryPoint(CmdLine* cmdline) {
       events = Core_WM_GetEvents(app_state.frame_arena, 0);
       _Main_RunFrame(&app_state);
 
+      // The windows made to match what the frame's ops left in app state.
+      //
       // Between frames, not from inside one: the change of size makes Windows
       // ask for a repaint before the call returns, and _Main_RepaintFrame
       // does nothing while a frame is running - the window would show the
       // frame drawn for its old size, stretched, until the next one.
-      if (app_state.toggle_fullscreen) {
-         app_state.toggle_fullscreen = 0;
-         Core_WM_WindowSetFullscreen(app_state.window, !Core_WM_WindowIsFullscreen(app_state.window));
+      if (app_state.fullscreen != _fullscreen_set) {
+         _fullscreen_set = app_state.fullscreen;
+         Core_WM_WindowSetFullscreen(app_state.window, _fullscreen_set);
       }
 
       // Also between frames: a window is not opened or closed while one of
       // its frames is being drawn.
-      if (app_state.toggle_presenter) {
-         app_state.toggle_presenter = 0;
-         Presenter_Toggle(&app_state);
+      B32 presenter_is_open = (_presenter_window.os_window.u64[0] != 0);
+      if (app_state.presenter_open && !presenter_is_open) {
+         Presenter_OpenWindow(&_presenter_window);
+      } else if (!app_state.presenter_open && presenter_is_open) {
+         Presenter_CloseWindow(&_presenter_window);
       }
 
       ArenaClear(app_state.frame_arena);
@@ -288,8 +298,8 @@ _EntryPoint(CmdLine* cmdline) {
 
    _repaint_app_state = 0;
 
-   if (app_state.presenter_open) {
-      Presenter_Toggle(&app_state);
+   if (_presenter_window.os_window.u64[0] != 0) {
+      Presenter_CloseWindow(&_presenter_window);
    }
    Copy_CancelAll(&app_state);
    Audio_Shutdown();

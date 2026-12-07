@@ -63,6 +63,9 @@ struct FR_State {
    // The log's file, and how much has been written to it.
    File log_file;
    U64  log_file_off;
+
+   // Counts the frames, for the op history (state_ops\state_ops.h).
+   U64 frame_idx;
 };
 
 PRIVATE FR_State _frame_state;
@@ -189,6 +192,20 @@ FR_WriteLogs(LogScopeResult logs) {
       }
    }
 
+   ScratchEnd(scratch);
+}
+
+// F9: the op history (state_ops\state_ops.h), to the log's file and the
+// console as it is, its columns kept: not a line of the log each.
+PRIVATE void
+_FR_PrintOpHistory(void) {
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 text = StateOp_HistoryText(scratch.arena, 0);
+   if (!FileMatch(_frame_state.log_file, FileZero())) {
+      _frame_state.log_file_off +=
+          FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + text.size), text.str);
+   }
+   printf("%.*s", Str8VArg(text));
    ScratchEnd(scratch);
 }
 
@@ -502,7 +519,7 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
    }
 
    //- bgz: fullscreen, the edit screen and quit
-   B32 is_fullscreen = Core_WM_WindowIsFullscreen(window);
+   B32 is_fullscreen = app_state->fullscreen;
    B32 fullscreen_pressed = 0;
    fullscreen_pressed |= Core_WM_KeyPress(events, window, 0, WM_Key_F);
    fullscreen_pressed |= Core_WM_KeyPress(events, window, 0, WM_Key_F11);
@@ -1412,7 +1429,7 @@ _FR_BeginText(Vec2F32 window_dim) {
 // the input. What it returns is the app state for the code after it to read.
 PRIVATE const App_State*
 _FR_UpdateAppState(App_State* app_state, StateOp_List* ops, B32 is_after_input) {
-   StateOp_ProcessList(app_state, ops);
+   StateOp_ProcessList(app_state, ops, _frame_state.frame_idx);
 
    // The deck, made again from the text if an op changed it - or something
    // else wrote the file - and on the edit screen the slide the cursor is on.
@@ -1433,10 +1450,12 @@ _FR_UpdateAppState(App_State* app_state, StateOp_List* ops, B32 is_after_input) 
 }
 
 void
-FrameWork(App_State* rw_app_state) {
+FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
    // The one handle here that app state can be changed through: only
    // _FR_UpdateAppState is given it. Everything else reads app_state.
    StateOp_List* ops = rw_app_state->op_list;
+
+   _frame_state.frame_idx += 1;
 
    // What is logged this frame is gathered, and written at the frame's end.
    LogSelect(rw_app_state->log);
@@ -1458,15 +1477,20 @@ FrameWork(App_State* rw_app_state) {
 
    // The presenter's window is for presenting: it goes when the text comes
    // back. Its keys are made the main window's before anything reads them.
-   Presenter_Input(app_state);
+   Presenter_Input(app_state, presenter_window);
    if (app_state->presenter_open && app_state->is_editing) {
-      StateOp_App_TogglePresenter(ops);
+      StateOp_App_ClosePresenter(ops);
    }
 
    // The open screen is over either screen, and while it is up the input is
    // all its own.
    if (!app_state->show_open && Core_WM_KeyPress(app_state->events, app_state->window, WM_Modifier_Ctrl, WM_Key_O)) {
       StateOp_Open_Show(ops);
+   }
+
+   // On every screen. What is up to here: this frame's input is not in it.
+   if (Core_WM_KeyPress(app_state->events, app_state->window, 0, WM_Key_F9)) {
+      _FR_PrintOpHistory();
    }
 
    // Input can change which screen is up, so that is asked again for drawing.

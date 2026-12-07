@@ -532,9 +532,19 @@ Editor_SetCursor(Editor_Editor* editor, U64 pos) {
    editor->scroll_to_cursor = 1;
 }
 
-// Removes the selection, or with none, from the cursor to pos.
-PRIVATE void
-_Editor_Delete(Editor_Editor* editor, U64 pos) {
+void
+Editor_Delete(Editor_Editor* editor, Editor_Move move) {
+   U64 pos = editor->cursor;
+   if (move == Editor_Move_CharLeft) {
+      pos = Editor_PrevChar(editor, editor->cursor);
+   } else if (move == Editor_Move_CharRight) {
+      pos = Editor_NextChar(editor, editor->cursor);
+   } else if (move == Editor_Move_WordLeft) {
+      pos = _Editor_WordLeft(editor, editor->cursor);
+   } else if (move == Editor_Move_WordRight) {
+      pos = _Editor_WordRight(editor, editor->cursor);
+   }
+
    U64 start = Editor_SelectionMin(editor);
    U64 end = Editor_SelectionMax(editor);
    if (start == end) {
@@ -566,11 +576,8 @@ _Editor_BulletPrefixSize(Editor_Editor* editor, U64 line_start, U64 line_end) {
    return result;
 }
 
-// Return. On a bullet it starts the next bullet, at the same level - and on
-// a bullet with nothing in it, takes the bullet away instead, which is how a
-// list is left.
-PRIVATE void
-_Editor_Newline(Editor_Editor* editor) {
+void
+Editor_Newline(Editor_Editor* editor) {
    B32 handled = 0;
 
    if (editor->cursor == editor->mark) {
@@ -617,15 +624,13 @@ _Editor_Newline(Editor_Editor* editor) {
    }
 }
 
-// Tab and Shift+Tab. On a bullet they move it a level in or out, wherever in
-// the line the cursor is. Elsewhere Tab types two spaces.
-PRIVATE void
-_Editor_Tab(Editor_Editor* editor, B32 is_shift) {
+void
+Editor_Indent(Editor_Editor* editor, B32 is_out) {
    U64 line_start = Editor_LineStart(editor, editor->cursor);
    U64 line_end = Editor_LineEnd(editor, editor->cursor);
    B32 is_bullet = (_Editor_BulletPrefixSize(editor, line_start, line_end) != 0);
 
-   if (is_shift) {
+   if (is_out) {
       U64 spaces = 0;
       while (spaces < 2 && line_start + spaces < line_end && editor->text[line_start + spaces] == ' ') spaces += 1;
       if (spaces != 0) {
@@ -832,181 +837,84 @@ Editor_Wheel(Editor_Editor* editor, Editor_Box box, F32 notches) {
 }
 
 void
-Editor_Input(Editor_Editor* editor, Arena* arena, WM_EventList* events, Editor_Box box) {
+Editor_MoveCursor(Editor_Editor* editor, Arena* arena, Editor_Box box, Editor_Move move, B32 is_selecting) {
    _Editor_Metrics metrics = _Editor_MetricsFromBox(box);
-   B32         had_input = 0;
+   Editor_RowArray rows = _Editor_Layout(arena, editor, metrics.columns);
+   B32             has_selection = (editor->cursor != editor->mark);
 
-   WM_Event* next_event = 0;
-   for (WM_Event* event = events->first; event != 0; event = next_event) {
-      next_event = event->next;
-      B32 used = 0;
+   switch (move) {
+   case Editor_Move_CharLeft: {
+      _Editor_MoveTo(editor, (has_selection && !is_selecting) ? Editor_SelectionMin(editor) : Editor_PrevChar(editor, editor->cursor), is_selecting);
+      editor->want_column = -1;
+   } break;
 
-      // The rows are laid out again for each event: the one before it may
-      // have changed the text.
-      Editor_RowArray rows = _Editor_Layout(arena, editor, metrics.columns);
+   case Editor_Move_CharRight: {
+      _Editor_MoveTo(editor, (has_selection && !is_selecting) ? Editor_SelectionMax(editor) : Editor_NextChar(editor, editor->cursor), is_selecting);
+      editor->want_column = -1;
+   } break;
 
-      B32 is_ctrl = !!(event->modifiers & WM_Modifier_Ctrl);
-      B32 is_shift = !!(event->modifiers & WM_Modifier_Shift);
-      B32 is_alt = !!(event->modifiers & WM_Modifier_Alt);
+   case Editor_Move_WordLeft: {
+      _Editor_MoveTo(editor, _Editor_WordLeft(editor, editor->cursor), is_selecting);
+      editor->want_column = -1;
+   } break;
 
-      if (event->kind == WM_EventKind_Text) {
-         // Return comes as text too, and is handled as a key below. Ctrl with
-         // Alt is AltGr, which types characters on some keyboards.
-         U32 c = event->character;
-         if (c >= 32 && c != 127 && (!is_ctrl || is_alt)) {
-            U8  utf8[4];
-            U64 size = 0;
-            if (c < 0x80) {
-               utf8[0] = (U8)c;
-               size = 1;
-            } else if (c < 0x800) {
-               utf8[0] = (U8)(0xC0 | (c >> 6));
-               utf8[1] = (U8)(0x80 | (c & 0x3F));
-               size = 2;
-            } else if (c < 0xD800 || (c >= 0xE000 && c < 0x10000)) {
-               utf8[0] = (U8)(0xE0 | (c >> 12));
-               utf8[1] = (U8)(0x80 | ((c >> 6) & 0x3F));
-               utf8[2] = (U8)(0x80 | (c & 0x3F));
-               size = 3;
-            }
-            // Half of a pair that makes a character outside the first 65536
-            // (an emoji) is dropped: the font here would not draw it.
-            if (size != 0) {
-               Editor_Insert(editor, Str8(utf8, size), Editor_EditKind_Type);
-            }
-         }
-         used = 1;
-      } else if (event->kind == WM_EventKind_Press) {
-         used = 1;
-         switch (event->key) {
-         case WM_Key_Left: {
-            if (!is_shift && !is_ctrl && editor->cursor != editor->mark) {
-               _Editor_MoveTo(editor, Editor_SelectionMin(editor), 0);
-            } else {
-               _Editor_MoveTo(editor, is_ctrl ? _Editor_WordLeft(editor, editor->cursor) : Editor_PrevChar(editor, editor->cursor), is_shift);
-            }
-            editor->want_column = -1;
-         } break;
+   case Editor_Move_WordRight: {
+      _Editor_MoveTo(editor, _Editor_WordRight(editor, editor->cursor), is_selecting);
+      editor->want_column = -1;
+   } break;
 
-         case WM_Key_Right: {
-            if (!is_shift && !is_ctrl && editor->cursor != editor->mark) {
-               _Editor_MoveTo(editor, Editor_SelectionMax(editor), 0);
-            } else {
-               _Editor_MoveTo(editor, is_ctrl ? _Editor_WordRight(editor, editor->cursor) : Editor_NextChar(editor, editor->cursor), is_shift);
-            }
-            editor->want_column = -1;
-         } break;
+   case Editor_Move_RowUp: {
+      _Editor_MoveRows(editor, rows, -1, is_selecting);
+   } break;
 
-         case WM_Key_Up: {
-            _Editor_MoveRows(editor, rows, -1, is_shift);
-         } break;
+   case Editor_Move_RowDown: {
+      _Editor_MoveRows(editor, rows, +1, is_selecting);
+   } break;
 
-         case WM_Key_Down: {
-            _Editor_MoveRows(editor, rows, +1, is_shift);
-         } break;
+   case Editor_Move_PageUp: {
+      _Editor_MoveRows(editor, rows, -(S64)metrics.rows_visible, is_selecting);
+   } break;
 
-         case WM_Key_PageUp: {
-            _Editor_MoveRows(editor, rows, -(S64)metrics.rows_visible, is_shift);
-         } break;
+   case Editor_Move_PageDown: {
+      _Editor_MoveRows(editor, rows, +(S64)metrics.rows_visible, is_selecting);
+   } break;
 
-         case WM_Key_PageDown: {
-            _Editor_MoveRows(editor, rows, +(S64)metrics.rows_visible, is_shift);
-         } break;
+   case Editor_Move_RowStart: {
+      _Editor_MoveTo(editor, rows.v[_Editor_RowFromPos(rows, editor->cursor)].start, is_selecting);
+      editor->want_column = -1;
+   } break;
 
-         case WM_Key_Home: {
-            U64 pos = 0;
-            if (!is_ctrl) {
-               pos = rows.v[_Editor_RowFromPos(rows, editor->cursor)].start;
-            }
-            _Editor_MoveTo(editor, pos, is_shift);
-            editor->want_column = -1;
-         } break;
+   case Editor_Move_RowEnd: {
+      // Past any column the row has, which is its last position.
+      _Editor_MoveTo(editor, _Editor_PosFromRowColumn(editor, rows.v[_Editor_RowFromPos(rows, editor->cursor)], max_U64), is_selecting);
+      editor->want_column = -1;
+   } break;
 
-         case WM_Key_End: {
-            U64 pos = editor->size;
-            if (!is_ctrl) {
-               // Past any column the row has, which is its last position.
-               pos = _Editor_PosFromRowColumn(editor, rows.v[_Editor_RowFromPos(rows, editor->cursor)], max_U64);
-            }
-            _Editor_MoveTo(editor, pos, is_shift);
-            editor->want_column = -1;
-         } break;
+   case Editor_Move_TextStart: {
+      _Editor_MoveTo(editor, 0, is_selecting);
+      editor->want_column = -1;
+   } break;
 
-         case WM_Key_Backspace: {
-            _Editor_Delete(editor, is_ctrl ? _Editor_WordLeft(editor, editor->cursor) : Editor_PrevChar(editor, editor->cursor));
-         } break;
+   case Editor_Move_TextEnd: {
+      _Editor_MoveTo(editor, editor->size, is_selecting);
+      editor->want_column = -1;
+   } break;
 
-         case WM_Key_Delete: {
-            _Editor_Delete(editor, is_ctrl ? _Editor_WordRight(editor, editor->cursor) : Editor_NextChar(editor, editor->cursor));
-         } break;
-
-         case WM_Key_Return: {
-            _Editor_Newline(editor);
-         } break;
-
-         case WM_Key_Tab: {
-            _Editor_Tab(editor, is_shift);
-         } break;
-
-         default: {
-            used = 0;
-            if (is_ctrl && !is_alt) {
-               used = 1;
-               switch (event->key) {
-               case WM_Key_A: {
-                  editor->mark = 0;
-                  editor->cursor = editor->size;
-               } break;
-
-               case WM_Key_C:
-               case WM_Key_X: {
-                  U64 start = Editor_SelectionMin(editor);
-                  U64 end = Editor_SelectionMax(editor);
-                  if (start != end) {
-                     Core_WM_SetClipboardText(Str8(editor->text + start, end - start));
-                     if (event->key == WM_Key_X) {
-                        Editor_Insert(editor, Str8Zero(), Editor_EditKind_Other);
-                     }
-                  }
-               } break;
-
-               case WM_Key_V: {
-                  String8 text = Editor_CleanText(arena, Core_WM_GetClipboardText(arena));
-                  if (text.size != 0) {
-                     Editor_Insert(editor, text, Editor_EditKind_Other);
-                  }
-               } break;
-
-               case WM_Key_Z: {
-                  if (is_shift) {
-                     _Editor_StepHistory(editor, editor->redo, &editor->redo_count, editor->undo, &editor->undo_count);
-                  } else {
-                     _Editor_StepHistory(editor, editor->undo, &editor->undo_count, editor->redo, &editor->redo_count);
-                  }
-               } break;
-
-               case WM_Key_Y: {
-                  _Editor_StepHistory(editor, editor->redo, &editor->redo_count, editor->undo, &editor->undo_count);
-               } break;
-
-               default: {
-                  used = 0;
-               } break;
-               }
-            }
-         } break;
-         }
-      }
-
-      if (used) {
-         Core_WM_EatEvent(events, event);
-         had_input = 1;
-      }
+   case Editor_Move_SelectAll: {
+      editor->mark = 0;
+      editor->cursor = editor->size;
+   } break;
    }
+}
 
-   if (had_input) {
-      editor->last_input_us = NowTimeUS();
-   }
+void
+Editor_Undo(Editor_Editor* editor) {
+   _Editor_StepHistory(editor, editor->undo, &editor->undo_count, editor->redo, &editor->redo_count);
+}
+
+void
+Editor_Redo(Editor_Editor* editor) {
+   _Editor_StepHistory(editor, editor->redo, &editor->redo_count, editor->undo, &editor->undo_count);
 }
 
 ////////////////////////////////

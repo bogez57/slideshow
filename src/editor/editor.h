@@ -97,8 +97,8 @@ struct Editor_RowArray {
    U64     count;
 };
 
-// Where the text is drawn and how big. The same one is given to Editor_Input,
-// the mouse's calls and Editor_Draw in a frame.
+// Where the text is drawn and how big. The same one is given to
+// Editor_MoveCursor, the mouse's calls and Editor_Draw in a frame.
 typedef struct Editor_Box Editor_Box;
 struct Editor_Box {
    Rng2F32 rect;
@@ -172,10 +172,48 @@ String8 Editor_CleanText(Arena* arena, String8 string);
 // Called with editor->undo_count before the first of them.
 void Editor_JoinUndoSince(Editor_Editor* editor, U64 undo_count_before);
 
-// Keys and typing. Events it uses are eaten, so what the caller wants for
-// itself (its own shortcuts) it takes first. arena is for the frame: the row
-// layout and the clipboard's text go on it.
-void Editor_Input(Editor_Editor* editor, Arena* arena, WM_EventList* events, Editor_Box box);
+// Where the editor's keys move the cursor to: a character or a word either
+// way, a row of the box up or down or a box of rows, the start or end of
+// the cursor's row or of the text - or all of the text selected.
+typedef enum Editor_Move {
+   Editor_Move_CharLeft,
+   Editor_Move_CharRight,
+   Editor_Move_WordLeft,
+   Editor_Move_WordRight,
+   Editor_Move_RowUp,
+   Editor_Move_RowDown,
+   Editor_Move_PageUp,
+   Editor_Move_PageDown,
+   Editor_Move_RowStart,
+   Editor_Move_RowEnd,
+   Editor_Move_TextStart,
+   Editor_Move_TextEnd,
+   Editor_Move_SelectAll,
+} Editor_Move;
+
+// The editor's keys, one change each, for whatever reads the keys: they
+// are not read here. arena is for the frame: the rows laid out in box go on
+// it.
+//
+// Editor_MoveCursor: the cursor moved, the mark taken along unless
+// is_selecting. A character left or right with something selected and not
+// is_selecting goes to that end of it instead.
+// Editor_Delete: what is selected taken out - or with nothing selected,
+// from the cursor to where the move goes: a character or a word either way.
+// Editor_Newline: Return. On a bullet it starts the next bullet, at the same
+// level - and on a bullet with nothing in it, takes the bullet away instead,
+// which is how a list is left.
+// Editor_Indent: Tab, and Shift+Tab (is_out). On a bullet they move it a
+// level in or out, wherever in the line the cursor is. Elsewhere Tab types
+// two spaces, and Shift+Tab takes up to two from the line's start.
+// Editor_Undo, Editor_Redo: a step back or on in the history. Nothing with
+// none to go to.
+void Editor_MoveCursor(Editor_Editor* editor, Arena* arena, Editor_Box box, Editor_Move move, B32 is_selecting);
+void Editor_Delete(Editor_Editor* editor, Editor_Move move);
+void Editor_Newline(Editor_Editor* editor);
+void Editor_Indent(Editor_Editor* editor, B32 is_out);
+void Editor_Undo(Editor_Editor* editor);
+void Editor_Redo(Editor_Editor* editor);
 
 // The mouse, as the caller's box over the text has it (the edit screen's UI
 // box): a press at pos puts the cursor at the nearest gap between letters

@@ -14,8 +14,8 @@
 
 // Everything between the renderer's begin and end of a frame (main.c): this
 // frame's input, then the screen that is up. It runs the queue of state ops
-// (_FR_UpdateAppState).
-void FrameWork(App_State* rw_app_state);
+// (_FR_UpdateAppState). presenter_window: main.c's, for its events.
+void FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window);
 
 // Opens the deck at path - a folder, an image or a text file - in place of
 // the one that is open, and remembers it as the deck opened last. Refused,
@@ -85,7 +85,7 @@ void FR_EndBuildClip(void);
 //- bgz: a window's UI build (frame.c)
 //
 // Each window has a UI_State of its own: the main window's is
-// app_state->ui_state, the presenter's app_state->presenter_ui_state.
+// app_state->ui_state, the presenter's its Presenter_Window's ui_state.
 // FR_BeginUIBuild selects ui_state and begins its build with this frame's
 // events of that window - the slideshow's theme, icons and fonts, and
 // last_frame_us for its animations - until UI_EndBuild. FR_DrawUITree draws

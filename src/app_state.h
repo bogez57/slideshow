@@ -54,22 +54,16 @@ struct App_State {
 
    // The presenter's window (presenter\presenter.c): a second window, for the
    // screen only whoever presents sees, with the slide, the one after it,
-   // the notes and how long it has been. Opened and closed by the main loop
-   // between frames, when a frame sets toggle_presenter.
-   B32       toggle_presenter;
-   B32       presenter_open;
-   WM_Window presenter_window;
-   R_Handle  presenter_window_eqp;
-   U64       presenter_started_us; // what its clock counts from
-   U64       presenter_paused_us; // when its clock was stopped. 0: it runs
+   // the notes and how long it has been. presenter_open says there is one:
+   // the window itself is main.c's, which opens and closes it to match,
+   // between frames.
+   B32 presenter_open;
+   U64 presenter_started_us; // what its clock counts from
+   U64 presenter_paused_us; // when its clock was stopped. 0: it runs
 
-   // Its UI layer, a UI_State of its own: built in Presenter_Draw, after the
-   // main window's frame, with its own events. Made the first time it opens.
-   UI_State* presenter_ui_state;
-
-   // Set by a frame that wants fullscreen turned on or off. The main loop
-   // does it between frames - see _EntryPoint (main.c).
-   B32 toggle_fullscreen;
+   // The main window is fullscreen. main.c makes the window so, between
+   // frames.
+   B32 fullscreen;
 
    Deck_Deck* deck;
    U64        slide_idx;        // the slide showing
@@ -171,10 +165,11 @@ void StateOp_App_ToggleInfo(StateOp_List* ops);
 void StateOp_App_ToggleNotes(StateOp_List* ops);
 void StateOp_App_ToggleHelp(StateOp_List* ops);
 
-// Asks the main loop for fullscreen turned on or off, and for the
-// presenter's window opened or closed: it does both between frames (main.c).
+// Fullscreen on or off, and the presenter's window opened or closed - its
+// clock from 00:00 when it opens. The windows follow between frames (main.c).
 void StateOp_App_ToggleFullscreen(StateOp_List* ops);
 void StateOp_App_TogglePresenter(StateOp_List* ops);
+void StateOp_App_ClosePresenter(StateOp_List* ops);
 
 // Presenting: the deck moving on by itself, started and stopped.
 void StateOp_App_TogglePlaying(StateOp_List* ops);

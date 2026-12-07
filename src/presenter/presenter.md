@@ -4,21 +4,21 @@ The presenter's window: a second window for whoever presents, with the slide sho
 
 ## State
 
-In `App_State`:
+In `App_State`, changed by ops only:
 
-- `toggle_presenter`: a frame asked for the window to be opened or closed (`App_TogglePresenter`), which the main loop does between frames.
-- `presenter_open`, `presenter_window`, `presenter_window_eqp`: the window.
-- `presenter_started_us`, `presenter_paused_us`: its clock, changed by the ops below.
-- `presenter_ui_state`, `presenter_ui_last_frame_us`: its own UI state.
+- `presenter_open`: there should be the window. Set by app_state.c's `App_TogglePresenter` (V) and `App_ClosePresenter` (the window's own close, and the edit screen coming back).
+- `presenter_started_us`, `presenter_paused_us`: its clock, from 00:00 when the window opens, changed by the ops below.
+
+Not app state: the window itself, a `Presenter_Window` (presenter.h) of main.c's - the OS window, its renderer handle and its own `UI_State` - which main.c opens and closes to match `presenter_open`, between frames. presenter.c's own `_presenter_ui_last_frame_us`: when its UI was last built, for its animations.
 
 ## Functions and ops
 
-- `Presenter_Toggle`: opens or closes the window. Between frames only, from the main loop: not an op.
+- `Presenter_OpenWindow`, `Presenter_CloseWindow`: open the window and show it drawn, and close it. Between frames only, from main.c's loop: not ops.
 - `Presenter_Input`: takes the window's events off the frame's.
 - `Presenter_Draw`: builds and draws the window, in its own frame after the main window's. Its clicks push ops, run at the start of the next frame: `App_GoToSlide` for a slide, slide_video's `SlideVideo_ToggleSlide` for the video's button, and its own for the clock.
 - Ops: `Presenter_ToggleClock`, `Presenter_ResetClock`.
 
 ## Used by
 
-- main.c: toggles it between frames, draws it, and closes it at the end.
-- frame.c: its input, while presenting.
+- main.c: keeps the window, opens and closes it to match app state, draws it, and closes it at the end.
+- frame.c: its input, handed main.c's window.

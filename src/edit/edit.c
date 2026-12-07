@@ -2951,8 +2951,8 @@ _Edit_BoardInput(const App_State* app_state) {
 //~ bgz: input
 //
 // The keys. Nothing is changed here: each key pushes its op, in the order
-// the keys are taken - the screen's own first, then the editor's, by an op
-// that reads what is left of the frame's events.
+// the keys are taken - the screen's own first, then the text's, from what
+// is left of the frame's events (Vim_Input).
 
 void
 Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
@@ -2996,7 +2996,7 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    Complete_Input(app_state, ops);
 
    //- bgz: the screen's own keys, taken before the editor sees them
-   B32 is_fullscreen = Core_WM_WindowIsFullscreen(window);
+   B32 is_fullscreen = app_state->fullscreen;
    if (Core_WM_KeyPress(events, window, 0, WM_Key_F11) ||
        Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_Return)) {
       StateOp_App_ToggleFullscreen(ops);
@@ -3005,12 +3005,14 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    // vim's insert or visual mode, back to command mode (vim\vim.c), then
    // what is selected - the words, and the box in the preview around the
    // piece the cursor is in - then fullscreen.
+   B32 vim_escaped = 0;
    if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
       B32 has_selection = (editor->mark != editor->cursor);
       if (app_state->show_pictures) {
          StateOp_Edit_ClosePictures(ops);
       } else if (Vim_WantsEsc(app_state)) {
          StateOp_Vim_Escape(ops);
+         vim_escaped = 1;
       } else if (has_selection || !g_caret_view.focus_hidden) {
          StateOp_Edit_Deselect(ops);
       } else if (is_fullscreen) {
@@ -3157,10 +3159,8 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    }
 
    //- bgz: everything else is the text's: vim's keys by the mode it is in,
-   // then the editor's (vim\vim.c)
-   if (events->first != 0) {
-      StateOp_Vim_KeyInput(ops)->box = layout.editor_box;
-   }
+   // then the editor's, an op each (vim\vim.c)
+   Vim_Input(app_state, ops, layout.editor_box, vim_escaped);
 
    if (present_pressed) {
       StateOp_Edit_Present(ops);

@@ -408,306 +408,388 @@ _Vim_Paste(App_State* app_state, B32 in_line) {
 
 ////////////////////////////////
 //~ bgz: state ops
+//
+// Each key in the text is an op of its own, pushed by Vim_Input: typing,
+// taking out, moving the cursor, undo and redo - the editor's keys, and
+// vim's moves among them - and vim's own commands and modes. Each says what
+// to do, not where: where the cursor goes is worked out when it runs, from
+// the text as the ops before it have left it.
 
-PRIVATE S64
-_Vim_Step(B32 is_shift, B32 is_ctrl, S64 bare, S64 with_shift, S64 with_ctrl) {
-   // Ctrl first: with both held it is the larger step.
-   S64 result = is_ctrl ? with_ctrl : is_shift ? with_shift : bare;
-   return result;
+// What follows every key: in command mode, something selected with the
+// editor's keys (Ctrl+A) is visual mode, and the cursor is kept on a
+// character. The cursor does not blink for a moment after.
+PRIVATE void
+_Vim_AfterKey(App_State* app_state) {
+   Editor_Editor* editor = app_state->editor;
+   if (app_state->vim.mode == Vim_Mode_Command && editor->cursor != editor->mark) {
+      _Vim_SetMode(app_state, Vim_Mode_Visual, 0);
+   }
+   _Vim_KeepOnChar(app_state);
+   editor->last_input_us = NowTimeUS();
 }
 
-// A key press in command or visual mode. Returns whether it was vim's.
-PRIVATE B32
-_Vim_Press(App_State* app_state, WM_Event* event) {
-   Vim_State*     vim = &app_state->vim;
-   Editor_Editor* editor = app_state->editor;
-   B32            is_ctrl = !!(event->modifiers & WM_Modifier_Ctrl);
-   B32            is_shift = !!(event->modifiers & WM_Modifier_Shift);
-   B32            is_visual = (vim->mode == Vim_Mode_Visual);
-   B32            used = 1;
+//- bgz: typing
 
+typedef enum Vim_InsertKind {
+   Vim_InsertKind_Typed,   // text, typed: joins the typing before it, to undo
+   Vim_InsertKind_Pasted,  // text, from the clipboard: a step of its own
+   Vim_InsertKind_Newline, // Return (Editor_Newline)
+   Vim_InsertKind_Indent,  // Tab (Editor_Indent)
+   Vim_InsertKind_Outdent, // Shift+Tab
+} Vim_InsertKind;
+
+typedef struct Vim_InsertTextOpParams Vim_InsertTextOpParams;
+struct Vim_InsertTextOpParams {
+   Vim_InsertKind kind;
+   String8        text; // typed and pasted: on the queue's arena
+};
+
+// Put where the selection is, or at the cursor.
+void
+Vim_InsertText(App_State* app_state, StateOp_List* ops, Vim_InsertTextOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+
+   switch (params->kind) {
+   case Vim_InsertKind_Typed: {
+      Editor_Insert(editor, params->text, Editor_EditKind_Type);
+   } break;
+   case Vim_InsertKind_Pasted: {
+      Editor_Insert(editor, params->text, Editor_EditKind_Other);
+   } break;
+   case Vim_InsertKind_Newline: {
+      Editor_Newline(editor);
+   } break;
+   case Vim_InsertKind_Indent: {
+      Editor_Indent(editor, 0);
+   } break;
+   case Vim_InsertKind_Outdent: {
+      Editor_Indent(editor, 1);
+   } break;
+   }
+   _Vim_AfterKey(app_state);
+}
+STATE_OP(Vim_InsertText)
+
+//- bgz: taking out
+
+typedef struct Vim_DeleteTextOpParams Vim_DeleteTextOpParams;
+struct Vim_DeleteTextOpParams {
+   Editor_Move move;           // a character or a word, either way
+   B32         selection_only; // Ctrl+X: what is selected, and nothing with nothing selected
+};
+
+// What is selected - or with nothing selected, from the cursor to where move
+// goes (Editor_Delete).
+void
+Vim_DeleteText(App_State* app_state, StateOp_List* ops, Vim_DeleteTextOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+
+   if (params->selection_only) {
+      // A step of its own to undo, as typing over a selection is.
+      if (editor->cursor != editor->mark) {
+         Editor_Insert(editor, Str8Zero(), Editor_EditKind_Other);
+      }
+   } else {
+      Editor_Delete(editor, params->move);
+   }
+   _Vim_AfterKey(app_state);
+}
+STATE_OP(Vim_DeleteText)
+
+//- bgz: moving the cursor
+
+// Vim's moves, as the keys at the top of this file have them. None: the
+// editor's own, editor_move.
+typedef enum Vim_Motion {
+   Vim_Motion_None,
+   Vim_Motion_CharLeft,  // h: within the line
+   Vim_Motion_CharRight, // l
+   Vim_Motion_Lines,     // j k: count lines, down or up
+   Vim_Motion_WordNext,  // w: count words on
+   Vim_Motion_WordPrev,  // b
+   Vim_Motion_LineStart, // 0
+   Vim_Motion_LineLast,  // End: the line's last character - in visual mode, its end
+   Vim_Motion_FirstLine, // gg
+   Vim_Motion_LastLine,  // G
+} Vim_Motion;
+
+typedef struct Vim_MoveCursorOpParams Vim_MoveCursorOpParams;
+struct Vim_MoveCursorOpParams {
+   Vim_Motion  motion;
+   S64         count;
+   Editor_Move editor_move;  // with Vim_Motion_None
+   B32         is_selecting; // with Vim_Motion_None: Shift, the mark left where it is
+   Editor_Box  box;          // with Vim_Motion_None: for the rows the text is wrapped into
+};
+
+void
+Vim_MoveCursor(App_State* app_state, StateOp_List* ops, Vim_MoveCursorOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+
+   B32 is_visual = (app_state->vim.mode == Vim_Mode_Visual);
    U64 line_start = Editor_LineStart(editor, editor->cursor);
    U64 line_end = Editor_LineEnd(editor, editor->cursor);
 
-   // A key that Ctrl makes the editor's, or the edit screen's, and no step
-   // of vim's.
-   B32 is_step_key = (event->key == WM_Key_J || event->key == WM_Key_K || event->key == WM_Key_W || event->key == WM_Key_B);
-   if (is_ctrl && !is_step_key) {
-      // But not its keys that change the text.
-      B32 changes_text = (event->key == WM_Key_Backspace || event->key == WM_Key_Delete || event->key == WM_Key_Return ||
-                          event->key == WM_Key_Tab);
-      return changes_text;
-   }
+   switch (params->motion) {
+   case Vim_Motion_None: {
+      Editor_MoveCursor(editor, app_state->frame_arena, params->box, params->editor_move, params->is_selecting);
+   } break;
 
-   switch (event->key) {
-   case WM_Key_H:
-   case WM_Key_Left: {
+   case Vim_Motion_CharLeft: {
       if (editor->cursor > line_start) {
          _Vim_MoveTo(app_state, Editor_PrevChar(editor, editor->cursor));
       }
    } break;
 
-   case WM_Key_L:
-   case WM_Key_Right: {
+   case Vim_Motion_CharRight: {
       U64 stop = is_visual ? line_end : _Vim_LineLastChar(editor, editor->cursor);
       if (editor->cursor < stop) {
          _Vim_MoveTo(app_state, Editor_NextChar(editor, editor->cursor));
       }
    } break;
 
-   case WM_Key_J:
-   case WM_Key_Down: {
-      _Vim_MoveLines(app_state, +_Vim_Step(is_shift, is_ctrl, 1, _VIM_LINES_SHIFT, _VIM_LINES_CTRL));
+   case Vim_Motion_Lines: {
+      _Vim_MoveLines(app_state, params->count);
    } break;
 
-   case WM_Key_K:
-   case WM_Key_Up: {
-      _Vim_MoveLines(app_state, -_Vim_Step(is_shift, is_ctrl, 1, _VIM_LINES_SHIFT, _VIM_LINES_CTRL));
-   } break;
-
-   case WM_Key_PageDown: {
-      _Vim_MoveLines(app_state, +_VIM_LINES_CTRL);
-   } break;
-
-   case WM_Key_PageUp: {
-      _Vim_MoveLines(app_state, -_VIM_LINES_CTRL);
-   } break;
-
-   case WM_Key_W: {
-      S64 steps = _Vim_Step(is_shift, is_ctrl, 1, _VIM_WORDS_SHIFT, _VIM_WORDS_CTRL);
+   case Vim_Motion_WordNext: {
       U64 pos = editor->cursor;
-      for (S64 i = 0; i < steps; i += 1) pos = _Vim_NextWordStart(editor, pos);
+      for (S64 i = 0; i < params->count; i += 1) pos = _Vim_NextWordStart(editor, pos);
       _Vim_MoveTo(app_state, pos);
    } break;
 
-   case WM_Key_B: {
-      S64 steps = _Vim_Step(is_shift, is_ctrl, 1, _VIM_WORDS_SHIFT, _VIM_WORDS_CTRL);
+   case Vim_Motion_WordPrev: {
       U64 pos = editor->cursor;
-      for (S64 i = 0; i < steps; i += 1) pos = _Vim_PrevWordStart(editor, pos);
+      for (S64 i = 0; i < params->count; i += 1) pos = _Vim_PrevWordStart(editor, pos);
       _Vim_MoveTo(app_state, pos);
    } break;
 
-   case WM_Key_0:
-   case WM_Key_Home: {
-      // Shift+0 is a ), which is no key of vim's.
-      if (!is_shift || event->key == WM_Key_Home) {
-         _Vim_MoveTo(app_state, line_start);
-      }
+   case Vim_Motion_LineStart: {
+      _Vim_MoveTo(app_state, line_start);
    } break;
 
-   case WM_Key_End: {
+   case Vim_Motion_LineLast: {
       _Vim_MoveTo(app_state, is_visual ? line_end : _Vim_LineLastChar(editor, editor->cursor));
    } break;
 
-   case WM_Key_G: {
-      // G is the last line. A g alone is the start of gg: typing's (Vim_KeyInput).
-      if (is_shift) {
-         _Vim_MoveTo(app_state, Editor_LineStart(editor, editor->size));
-      }
+   case Vim_Motion_FirstLine: {
+      _Vim_MoveTo(app_state, 0);
    } break;
 
-   case WM_Key_V: {
-      if (is_shift) {
-         _Vim_SetMode(app_state, Vim_Mode_Visual, 1);
-      } else if (is_visual) {
-         Editor_SetCursor(editor, editor->cursor);
-         _Vim_SetMode(app_state, Vim_Mode_Command, 0);
-      } else {
-         _Vim_SetMode(app_state, Vim_Mode_Visual, 0);
-      }
+   case Vim_Motion_LastLine: {
+      _Vim_MoveTo(app_state, Editor_LineStart(editor, editor->size));
+   } break;
+   }
+   _Vim_AfterKey(app_state);
+}
+STATE_OP(Vim_MoveCursor)
+
+//- bgz: undo and redo
+
+typedef struct Vim_UndoOpParams Vim_UndoOpParams;
+struct Vim_UndoOpParams {
+   B32 is_redo;
+};
+
+void
+Vim_Undo(App_State* app_state, StateOp_List* ops, Vim_UndoOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+
+   if (params->is_redo) {
+      Editor_Redo(editor);
+   } else {
+      Editor_Undo(editor);
+   }
+   _Vim_AfterKey(app_state);
+}
+STATE_OP(Vim_Undo)
+
+//- bgz: vim's commands and modes
+
+typedef enum Vim_CommandKind {
+   Vim_CommandKind_Visual,          // v
+   Vim_CommandKind_VisualLines,     // V
+   Vim_CommandKind_LeaveVisual,     // v in visual mode
+   Vim_CommandKind_InsertHere,      // i
+   Vim_CommandKind_InsertAfter,     // a
+   Vim_CommandKind_InsertLineEnd,   // A
+   Vim_CommandKind_OpenLine,        // o
+   Vim_CommandKind_CutSelection,    // d x, in visual mode
+   Vim_CommandKind_ChangeSelection, // c, in visual mode
+   Vim_CommandKind_CopySelection,   // y, in visual mode
+   Vim_CommandKind_DeleteChar,      // x
+   Vim_CommandKind_CutToLineEnd,    // D
+   Vim_CommandKind_CopyToLineEnd,   // Y
+   Vim_CommandKind_Paste,           // p
+   Vim_CommandKind_PasteInLine,     // P
+} Vim_CommandKind;
+
+typedef struct Vim_CommandOpParams Vim_CommandOpParams;
+struct Vim_CommandOpParams {
+   Vim_CommandKind kind;
+};
+
+void
+Vim_Command(App_State* app_state, StateOp_List* ops, Vim_CommandOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+
+   B32 is_visual = (app_state->vim.mode == Vim_Mode_Visual);
+   U64 line_end = Editor_LineEnd(editor, editor->cursor);
+
+   switch (params->kind) {
+   case Vim_CommandKind_Visual: {
+      _Vim_SetMode(app_state, Vim_Mode_Visual, 0);
    } break;
 
-   case WM_Key_I: {
+   case Vim_CommandKind_VisualLines: {
+      _Vim_SetMode(app_state, Vim_Mode_Visual, 1);
+   } break;
+
+   case Vim_CommandKind_LeaveVisual: {
+      Editor_SetCursor(editor, editor->cursor);
+      _Vim_SetMode(app_state, Vim_Mode_Command, 0);
+   } break;
+
+   case Vim_CommandKind_InsertHere: {
       Editor_SetCursor(editor, editor->cursor);
       _Vim_SetMode(app_state, Vim_Mode_Insert, 0);
    } break;
 
-   case WM_Key_A: {
-      // After the character the cursor is on - or with Shift, the line's last.
-      U64 pos = is_shift ? line_end : editor->cursor;
-      if (!is_shift && !is_visual && pos < line_end) {
+   case Vim_CommandKind_InsertAfter: {
+      // After the character the cursor is on.
+      U64 pos = editor->cursor;
+      if (!is_visual && pos < line_end) {
          pos = Editor_NextChar(editor, pos);
       }
       Editor_SetCursor(editor, pos);
       _Vim_SetMode(app_state, Vim_Mode_Insert, 0);
    } break;
 
-   case WM_Key_O: {
+   case Vim_CommandKind_InsertLineEnd: {
+      Editor_SetCursor(editor, line_end);
+      _Vim_SetMode(app_state, Vim_Mode_Insert, 0);
+   } break;
+
+   case Vim_CommandKind_OpenLine: {
       Editor_ReplaceRange(editor, line_end, line_end, Str8Lit("\n"));
       _Vim_SetMode(app_state, Vim_Mode_Insert, 0);
    } break;
 
-   case WM_Key_X:
-   case WM_Key_D:
-   case WM_Key_C: {
-      if (is_visual) {
-         U64 pos = _Vim_Selection(app_state, 1);
-         Editor_SetCursor(editor, pos);
-         _Vim_SetMode(app_state, (event->key == WM_Key_C) ? Vim_Mode_Insert : Vim_Mode_Command, 0);
-      } else if (event->key == WM_Key_X) {
-         // Not the \n: x on a line with nothing in it does not join lines.
-         if (editor->cursor < line_end) {
-            U64 at = editor->cursor;
-            Editor_ReplaceRange(editor, at, Editor_NextChar(editor, at), Str8Zero());
-            // What came after it is under the cursor now - or it was the
-            // line's last, and the cursor steps back.
-            Editor_SetCursor(editor, Min(at, _Vim_LineLastChar(editor, at)));
-         }
-      } else if (event->key == WM_Key_D && is_shift) {
-         _Vim_ToLineEnd(app_state, 1);
-      }
-      // A d alone is the start of dd, dj, dk: typing's (Vim_KeyInput). A c
-      // alone is nothing.
+   case Vim_CommandKind_CutSelection:
+   case Vim_CommandKind_ChangeSelection: {
+      U64 pos = _Vim_Selection(app_state, 1);
+      Editor_SetCursor(editor, pos);
+      _Vim_SetMode(app_state, (params->kind == Vim_CommandKind_ChangeSelection) ? Vim_Mode_Insert : Vim_Mode_Command, 0);
    } break;
 
-   case WM_Key_Y: {
-      if (is_visual) {
-         U64 pos = _Vim_Selection(app_state, 0);
-         Editor_SetCursor(editor, pos);
-         _Vim_SetMode(app_state, Vim_Mode_Command, 0);
-      } else if (is_shift) {
-         _Vim_ToLineEnd(app_state, 0);
-      }
-      // A y alone is the start of yy, yj, yk.
+   case Vim_CommandKind_CopySelection: {
+      U64 pos = _Vim_Selection(app_state, 0);
+      Editor_SetCursor(editor, pos);
+      _Vim_SetMode(app_state, Vim_Mode_Command, 0);
    } break;
 
-   case WM_Key_P: {
-      if (!is_visual) {
-         _Vim_Paste(app_state, is_shift);
+   case Vim_CommandKind_DeleteChar: {
+      // Not the \n: x on a line with nothing in it does not join lines.
+      if (editor->cursor < line_end) {
+         U64 at = editor->cursor;
+         Editor_ReplaceRange(editor, at, Editor_NextChar(editor, at), Str8Zero());
+         // What came after it is under the cursor now - or it was the
+         // line's last, and the cursor steps back.
+         Editor_SetCursor(editor, Min(at, _Vim_LineLastChar(editor, at)));
       }
    } break;
 
-   // The editor's keys that change the text: not in these modes.
-   case WM_Key_Backspace:
-   case WM_Key_Delete:
-   case WM_Key_Return:
-   case WM_Key_Tab: {
+   case Vim_CommandKind_CutToLineEnd: {
+      _Vim_ToLineEnd(app_state, 1);
    } break;
 
-   default: {
-      used = 0;
+   case Vim_CommandKind_CopyToLineEnd: {
+      _Vim_ToLineEnd(app_state, 0);
+   } break;
+
+   case Vim_CommandKind_Paste: {
+      _Vim_Paste(app_state, 0);
+   } break;
+
+   case Vim_CommandKind_PasteInLine: {
+      _Vim_Paste(app_state, 1);
    } break;
    }
-
-   return used;
+   _Vim_AfterKey(app_state);
 }
+STATE_OP(Vim_Command)
+
+//- bgz: commands of more than one key
+
+typedef struct Vim_TypeCommandOpParams Vim_TypeCommandOpParams;
+struct Vim_TypeCommandOpParams {
+   U32 character; // 0: the start of a command typed so far is dropped
+};
 
 // Something typed in command mode: the start of a command of more than one
-// key, or the rest of one.
-PRIVATE void
-_Vim_Typed(App_State* app_state, U32 character) {
+// key, or the rest of one, which then runs: gg, dd, dj, dk, yy, yj, yk.
+void
+Vim_TypeCommand(App_State* app_state, StateOp_List* ops, Vim_TypeCommandOpParams* params) {
+   UnusedVariable(ops);
    Vim_State* vim = &app_state->vim;
-
-   B32 starts_command = (character == 'd' || character == 'y' || character == 'g');
-   if (vim->pending_size == 0 && !starts_command) {
+   if (app_state->editor == 0) {
       return;
    }
-   if (vim->pending_size == ArrayCount(vim->pending) || character > 127) {
+   if (params->character == 0) {
+      vim->pending_size = 0;
+      return;
+   }
+   if (vim->pending_size == ArrayCount(vim->pending) || params->character > 127) {
       vim->pending_size = 0;
       return;
    }
 
-   vim->pending[vim->pending_size] = (U8)character;
+   vim->pending[vim->pending_size] = (U8)params->character;
    vim->pending_size += 1;
    String8 command = Str8(vim->pending, vim->pending_size);
-   if (command.size == 1) {
-      return;
+   if (command.size >= 2) {
+      // Run if it is one, and dropped whole if it is not: its last key is
+      // not tried again by itself.
+      vim->pending_size = 0;
+      if (Str8Match(command, Str8Lit("gg"), 0)) {
+         _Vim_MoveTo(app_state, 0);
+      } else if (Str8Match(command, Str8Lit("dd"), 0)) {
+         _Vim_Lines(app_state, 0, 1);
+      } else if (Str8Match(command, Str8Lit("dj"), 0)) {
+         _Vim_Lines(app_state, +1, 1);
+      } else if (Str8Match(command, Str8Lit("dk"), 0)) {
+         _Vim_Lines(app_state, -1, 1);
+      } else if (Str8Match(command, Str8Lit("yy"), 0)) {
+         _Vim_Lines(app_state, 0, 0);
+      } else if (Str8Match(command, Str8Lit("yj"), 0)) {
+         _Vim_Lines(app_state, +1, 0);
+      } else if (Str8Match(command, Str8Lit("yk"), 0)) {
+         _Vim_Lines(app_state, -1, 0);
+      }
    }
-
-   // Run if it is one, and dropped whole if it is not: its last key is not
-   // tried again by itself.
-   vim->pending_size = 0;
-   if (Str8Match(command, Str8Lit("gg"), 0)) {
-      _Vim_MoveTo(app_state, 0);
-   } else if (Str8Match(command, Str8Lit("dd"), 0)) {
-      _Vim_Lines(app_state, 0, 1);
-   } else if (Str8Match(command, Str8Lit("dj"), 0)) {
-      _Vim_Lines(app_state, +1, 1);
-   } else if (Str8Match(command, Str8Lit("dk"), 0)) {
-      _Vim_Lines(app_state, -1, 1);
-   } else if (Str8Match(command, Str8Lit("yy"), 0)) {
-      _Vim_Lines(app_state, 0, 0);
-   } else if (Str8Match(command, Str8Lit("yj"), 0)) {
-      _Vim_Lines(app_state, +1, 0);
-   } else if (Str8Match(command, Str8Lit("yk"), 0)) {
-      _Vim_Lines(app_state, -1, 0);
-   }
+   _Vim_AfterKey(app_state);
 }
-
-void
-Vim_KeyInput(App_State* app_state, StateOp_List* ops, Vim_KeyInputOpParams* params) {
-   UnusedVariable(ops);
-   Editor_Editor* editor = app_state->editor;
-   if (editor == 0) {
-      return;
-   }
-   Vim_State* vim = &app_state->vim;
-
-   U64 cursor_before = editor->cursor;
-   U64 mark_before = editor->mark;
-   U64 edit_count_before = editor->edit_count;
-   B32 had_input = 0;
-
-   // The key that began insert mode types its letter after it, in the same
-   // frame: that letter is not for the text.
-   B32 drops_text = 0;
-
-   WM_Event* next_event = 0;
-   for (WM_Event* event = app_state->events->first; event != 0; event = next_event) {
-      next_event = event->next;
-      B32 used = 0;
-      B32 is_ctrl = !!(event->modifiers & WM_Modifier_Ctrl);
-      B32 is_alt = !!(event->modifiers & WM_Modifier_Alt);
-
-      if (event->kind == WM_EventKind_WindowLoseFocus) {
-         vim->pending_size = 0;
-      }
-
-      if (vim->mode == Vim_Mode_Insert) {
-         used = (drops_text && event->kind == WM_EventKind_Text);
-      } else if (event->kind == WM_EventKind_Text) {
-         // Nothing is typed into the text in these modes.
-         used = 1;
-         if (vim->mode == Vim_Mode_Command && !is_ctrl && !is_alt) {
-            _Vim_Typed(app_state, event->character);
-         }
-      } else if (event->kind == WM_EventKind_Press && !is_alt && event->key < WM_Key_LeftMouseButton) {
-         if (vim->pending_size != 0 && !is_ctrl) {
-            // The rest of a command is read as it is typed, and its key
-            // does nothing of its own: the j of dj does not move the cursor.
-            used = 1;
-         } else {
-            vim->pending_size = 0;
-            used = _Vim_Press(app_state, event);
-            drops_text |= (used && vim->mode == Vim_Mode_Insert);
-         }
-      }
-
-      if (used) {
-         Core_WM_EatEvent(app_state->events, event);
-         had_input = 1;
-      }
-   }
-
-   //- bgz: the rest is the editor's: all of it in insert mode, and in the
-   // others what vim has no use for (undo, copy, paste)
-   Editor_Input(editor, app_state->frame_arena, app_state->events, params->box);
-
-   // Only if something happened, since it may move the cursor: pieces of the slide stay picked for as long
-   // as the cursor is where it was (edit\edit.h).
-   B32 changed = (editor->cursor != cursor_before || editor->mark != mark_before || editor->edit_count != edit_count_before);
-   if (changed || had_input) {
-      if (vim->mode == Vim_Mode_Command && editor->cursor != editor->mark) {
-         // Something selected with the editor's keys (Ctrl+A).
-         _Vim_SetMode(app_state, Vim_Mode_Visual, 0);
-      }
-      _Vim_KeepOnChar(app_state);
-   }
-   if (had_input) {
-      editor->last_input_us = NowTimeUS();
-   }
-}
-STATE_OP(Vim_KeyInput)
+STATE_OP(Vim_TypeCommand)
 
 void
 Vim_Escape(App_State* app_state, StateOp_List* ops) {
@@ -735,3 +817,406 @@ Vim_Escape(App_State* app_state, StateOp_List* ops) {
    vim->pending_size = 0;
 }
 STATE_OP_NO_PARAMS(Vim_Escape)
+
+////////////////////////////////
+//~ bgz: input
+//
+// The keys read, and an op pushed for each. Nothing is changed here. The
+// mode and the start of a command are followed along as the ops pushed so
+// far will leave them, so that each key in a frame is read as the one
+// before it leaves things: the letter of the i that began insert mode is not
+// typed, the second d of dd finishes it.
+
+PRIVATE S64
+_Vim_Step(B32 is_shift, B32 is_ctrl, S64 bare, S64 with_shift, S64 with_ctrl) {
+   // Ctrl first: with both held it is the larger step.
+   S64 result = is_ctrl ? with_ctrl : is_shift ? with_shift : bare;
+   return result;
+}
+
+PRIVATE void
+_Vim_PushMotion(StateOp_List* ops, Vim_Motion motion, S64 count) {
+   Vim_MoveCursorOpParams* move = StateOp_Vim_MoveCursor(ops);
+   move->motion = motion;
+   move->count = count;
+}
+
+PRIVATE void
+_Vim_PushEditorMove(StateOp_List* ops, Editor_Box box, Editor_Move editor_move, B32 is_selecting) {
+   Vim_MoveCursorOpParams* move = StateOp_Vim_MoveCursor(ops);
+   move->motion = Vim_Motion_None;
+   move->editor_move = editor_move;
+   move->is_selecting = is_selecting;
+   move->box = box;
+}
+
+PRIVATE void
+_Vim_PushCommand(StateOp_List* ops, Vim_CommandKind kind) {
+   StateOp_Vim_Command(ops)->kind = kind;
+}
+
+// A key press in command or visual mode, mode as the ops pushed so far will
+// leave it - and as this key's will. Returns whether it was vim's.
+PRIVATE B32
+_Vim_InputPress(StateOp_List* ops, WM_Event* event, Vim_Mode* mode) {
+   B32 is_ctrl = !!(event->modifiers & WM_Modifier_Ctrl);
+   B32 is_shift = !!(event->modifiers & WM_Modifier_Shift);
+   B32 is_visual = (*mode == Vim_Mode_Visual);
+   B32 used = 1;
+
+   // A key that Ctrl makes the editor's, or the edit screen's, and no step
+   // of vim's.
+   B32 is_step_key = (event->key == WM_Key_J || event->key == WM_Key_K || event->key == WM_Key_W || event->key == WM_Key_B);
+   if (is_ctrl && !is_step_key) {
+      // But not its keys that change the text.
+      B32 changes_text = (event->key == WM_Key_Backspace || event->key == WM_Key_Delete || event->key == WM_Key_Return ||
+                          event->key == WM_Key_Tab);
+      return changes_text;
+   }
+
+   switch (event->key) {
+   case WM_Key_H:
+   case WM_Key_Left: {
+      _Vim_PushMotion(ops, Vim_Motion_CharLeft, 1);
+   } break;
+
+   case WM_Key_L:
+   case WM_Key_Right: {
+      _Vim_PushMotion(ops, Vim_Motion_CharRight, 1);
+   } break;
+
+   case WM_Key_J:
+   case WM_Key_Down: {
+      _Vim_PushMotion(ops, Vim_Motion_Lines, +_Vim_Step(is_shift, is_ctrl, 1, _VIM_LINES_SHIFT, _VIM_LINES_CTRL));
+   } break;
+
+   case WM_Key_K:
+   case WM_Key_Up: {
+      _Vim_PushMotion(ops, Vim_Motion_Lines, -_Vim_Step(is_shift, is_ctrl, 1, _VIM_LINES_SHIFT, _VIM_LINES_CTRL));
+   } break;
+
+   case WM_Key_PageDown: {
+      _Vim_PushMotion(ops, Vim_Motion_Lines, +_VIM_LINES_CTRL);
+   } break;
+
+   case WM_Key_PageUp: {
+      _Vim_PushMotion(ops, Vim_Motion_Lines, -_VIM_LINES_CTRL);
+   } break;
+
+   case WM_Key_W: {
+      _Vim_PushMotion(ops, Vim_Motion_WordNext, _Vim_Step(is_shift, is_ctrl, 1, _VIM_WORDS_SHIFT, _VIM_WORDS_CTRL));
+   } break;
+
+   case WM_Key_B: {
+      _Vim_PushMotion(ops, Vim_Motion_WordPrev, _Vim_Step(is_shift, is_ctrl, 1, _VIM_WORDS_SHIFT, _VIM_WORDS_CTRL));
+   } break;
+
+   case WM_Key_0:
+   case WM_Key_Home: {
+      // Shift+0 is a ), which is no key of vim's.
+      if (!is_shift || event->key == WM_Key_Home) {
+         _Vim_PushMotion(ops, Vim_Motion_LineStart, 1);
+      }
+   } break;
+
+   case WM_Key_End: {
+      _Vim_PushMotion(ops, Vim_Motion_LineLast, 1);
+   } break;
+
+   case WM_Key_G: {
+      // G is the last line. A g alone is the start of gg: typed (Vim_TypeCommand).
+      if (is_shift) {
+         _Vim_PushMotion(ops, Vim_Motion_LastLine, 1);
+      }
+   } break;
+
+   case WM_Key_V: {
+      if (is_shift) {
+         _Vim_PushCommand(ops, Vim_CommandKind_VisualLines);
+         *mode = Vim_Mode_Visual;
+      } else if (is_visual) {
+         _Vim_PushCommand(ops, Vim_CommandKind_LeaveVisual);
+         *mode = Vim_Mode_Command;
+      } else {
+         _Vim_PushCommand(ops, Vim_CommandKind_Visual);
+         *mode = Vim_Mode_Visual;
+      }
+   } break;
+
+   case WM_Key_I: {
+      _Vim_PushCommand(ops, Vim_CommandKind_InsertHere);
+      *mode = Vim_Mode_Insert;
+   } break;
+
+   case WM_Key_A: {
+      _Vim_PushCommand(ops, is_shift ? Vim_CommandKind_InsertLineEnd : Vim_CommandKind_InsertAfter);
+      *mode = Vim_Mode_Insert;
+   } break;
+
+   case WM_Key_O: {
+      _Vim_PushCommand(ops, Vim_CommandKind_OpenLine);
+      *mode = Vim_Mode_Insert;
+   } break;
+
+   case WM_Key_X:
+   case WM_Key_D:
+   case WM_Key_C: {
+      if (is_visual) {
+         B32 is_change = (event->key == WM_Key_C);
+         _Vim_PushCommand(ops, is_change ? Vim_CommandKind_ChangeSelection : Vim_CommandKind_CutSelection);
+         *mode = is_change ? Vim_Mode_Insert : Vim_Mode_Command;
+      } else if (event->key == WM_Key_X) {
+         _Vim_PushCommand(ops, Vim_CommandKind_DeleteChar);
+      } else if (event->key == WM_Key_D && is_shift) {
+         _Vim_PushCommand(ops, Vim_CommandKind_CutToLineEnd);
+      }
+      // A d alone is the start of dd, dj, dk: typed (Vim_TypeCommand). A c
+      // alone is nothing.
+   } break;
+
+   case WM_Key_Y: {
+      if (is_visual) {
+         _Vim_PushCommand(ops, Vim_CommandKind_CopySelection);
+         *mode = Vim_Mode_Command;
+      } else if (is_shift) {
+         _Vim_PushCommand(ops, Vim_CommandKind_CopyToLineEnd);
+      }
+      // A y alone is the start of yy, yj, yk.
+   } break;
+
+   case WM_Key_P: {
+      if (!is_visual) {
+         _Vim_PushCommand(ops, is_shift ? Vim_CommandKind_PasteInLine : Vim_CommandKind_Paste);
+      }
+   } break;
+
+   // The editor's keys that change the text: not in these modes.
+   case WM_Key_Backspace:
+   case WM_Key_Delete:
+   case WM_Key_Return:
+   case WM_Key_Tab: {
+   } break;
+
+   default: {
+      used = 0;
+   } break;
+   }
+
+   return used;
+}
+
+// The editor's keys: what vim has left - all of it in insert mode, and in the
+// others what vim has no use for (undo, copy, paste).
+PRIVATE void
+_Vim_InputEditorKeys(const App_State* app_state, StateOp_List* ops, Editor_Box box) {
+   WM_EventList*  events = app_state->events;
+   Editor_Editor* editor = app_state->editor;
+
+   WM_Event* next_event = 0;
+   for (WM_Event* event = events->first; event != 0; event = next_event) {
+      next_event = event->next;
+      B32 used = 0;
+
+      B32 is_ctrl = !!(event->modifiers & WM_Modifier_Ctrl);
+      B32 is_shift = !!(event->modifiers & WM_Modifier_Shift);
+      B32 is_alt = !!(event->modifiers & WM_Modifier_Alt);
+
+      if (event->kind == WM_EventKind_Text) {
+         // Return comes as text too, and is handled as a key below. Ctrl with
+         // Alt is AltGr, which types characters on some keyboards.
+         U32 c = event->character;
+         if (c >= 32 && c != 127 && (!is_ctrl || is_alt)) {
+            U8  utf8[4];
+            U64 size = 0;
+            if (c < 0x80) {
+               utf8[0] = (U8)c;
+               size = 1;
+            } else if (c < 0x800) {
+               utf8[0] = (U8)(0xC0 | (c >> 6));
+               utf8[1] = (U8)(0x80 | (c & 0x3F));
+               size = 2;
+            } else if (c < 0xD800 || (c >= 0xE000 && c < 0x10000)) {
+               utf8[0] = (U8)(0xE0 | (c >> 12));
+               utf8[1] = (U8)(0x80 | ((c >> 6) & 0x3F));
+               utf8[2] = (U8)(0x80 | (c & 0x3F));
+               size = 3;
+            }
+            // Half of a pair that makes a character outside the first 65536
+            // (an emoji) is dropped: the font here would not draw it.
+            if (size != 0) {
+               Vim_InsertTextOpParams* insert = StateOp_Vim_InsertText(ops);
+               insert->kind = Vim_InsertKind_Typed;
+               insert->text = PushStr8Copy(ops->arena, Str8(utf8, size));
+            }
+         }
+         used = 1;
+      } else if (event->kind == WM_EventKind_Press) {
+         used = 1;
+         switch (event->key) {
+         case WM_Key_Left: {
+            _Vim_PushEditorMove(ops, box, is_ctrl ? Editor_Move_WordLeft : Editor_Move_CharLeft, is_shift);
+         } break;
+
+         case WM_Key_Right: {
+            _Vim_PushEditorMove(ops, box, is_ctrl ? Editor_Move_WordRight : Editor_Move_CharRight, is_shift);
+         } break;
+
+         case WM_Key_Up: {
+            _Vim_PushEditorMove(ops, box, Editor_Move_RowUp, is_shift);
+         } break;
+
+         case WM_Key_Down: {
+            _Vim_PushEditorMove(ops, box, Editor_Move_RowDown, is_shift);
+         } break;
+
+         case WM_Key_PageUp: {
+            _Vim_PushEditorMove(ops, box, Editor_Move_PageUp, is_shift);
+         } break;
+
+         case WM_Key_PageDown: {
+            _Vim_PushEditorMove(ops, box, Editor_Move_PageDown, is_shift);
+         } break;
+
+         case WM_Key_Home: {
+            _Vim_PushEditorMove(ops, box, is_ctrl ? Editor_Move_TextStart : Editor_Move_RowStart, is_shift);
+         } break;
+
+         case WM_Key_End: {
+            _Vim_PushEditorMove(ops, box, is_ctrl ? Editor_Move_TextEnd : Editor_Move_RowEnd, is_shift);
+         } break;
+
+         case WM_Key_Backspace: {
+            StateOp_Vim_DeleteText(ops)->move = is_ctrl ? Editor_Move_WordLeft : Editor_Move_CharLeft;
+         } break;
+
+         case WM_Key_Delete: {
+            StateOp_Vim_DeleteText(ops)->move = is_ctrl ? Editor_Move_WordRight : Editor_Move_CharRight;
+         } break;
+
+         case WM_Key_Return: {
+            StateOp_Vim_InsertText(ops)->kind = Vim_InsertKind_Newline;
+         } break;
+
+         case WM_Key_Tab: {
+            StateOp_Vim_InsertText(ops)->kind = is_shift ? Vim_InsertKind_Outdent : Vim_InsertKind_Indent;
+         } break;
+
+         default: {
+            used = 0;
+            if (is_ctrl && !is_alt) {
+               used = 1;
+               switch (event->key) {
+               case WM_Key_A: {
+                  _Vim_PushEditorMove(ops, box, Editor_Move_SelectAll, 0);
+               } break;
+
+               // The copy is no change to the text, and is made now. A cut
+               // takes the selection out by an op.
+               case WM_Key_C:
+               case WM_Key_X: {
+                  U64 start = Editor_SelectionMin(editor);
+                  U64 end = Editor_SelectionMax(editor);
+                  if (start != end) {
+                     Core_WM_SetClipboardText(Str8(editor->text + start, end - start));
+                     if (event->key == WM_Key_X) {
+                        StateOp_Vim_DeleteText(ops)->selection_only = 1;
+                     }
+                  }
+               } break;
+
+               case WM_Key_V: {
+                  Temp    scratch = ScratchBegin(0, 0);
+                  String8 text = Editor_CleanText(ops->arena, Core_WM_GetClipboardText(scratch.arena));
+                  if (text.size != 0) {
+                     Vim_InsertTextOpParams* insert = StateOp_Vim_InsertText(ops);
+                     insert->kind = Vim_InsertKind_Pasted;
+                     insert->text = text;
+                  }
+                  ScratchEnd(scratch);
+               } break;
+
+               case WM_Key_Z: {
+                  StateOp_Vim_Undo(ops)->is_redo = is_shift;
+               } break;
+
+               case WM_Key_Y: {
+                  StateOp_Vim_Undo(ops)->is_redo = 1;
+               } break;
+
+               default: {
+                  used = 0;
+               } break;
+               }
+            }
+         } break;
+         }
+      }
+
+      if (used) {
+         Core_WM_EatEvent(events, event);
+      }
+   }
+}
+
+void
+Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B32 escaped) {
+   if (app_state->editor == 0) {
+      return;
+   }
+   WM_EventList* events = app_state->events;
+
+   // As the ops pushed so far will leave them (see above). Esc's op, pushed
+   // before this, leaves command mode and no command started.
+   Vim_Mode mode = escaped ? Vim_Mode_Command : app_state->vim.mode;
+   U64      pending_size = escaped ? 0 : app_state->vim.pending_size;
+
+   // The key that began insert mode types its letter after it, in the same
+   // frame: that letter is not for the text.
+   B32 drops_text = 0;
+
+   WM_Event* next_event = 0;
+   for (WM_Event* event = events->first; event != 0; event = next_event) {
+      next_event = event->next;
+      B32 used = 0;
+      B32 is_ctrl = !!(event->modifiers & WM_Modifier_Ctrl);
+      B32 is_alt = !!(event->modifiers & WM_Modifier_Alt);
+
+      if (event->kind == WM_EventKind_WindowLoseFocus && pending_size != 0) {
+         StateOp_Vim_TypeCommand(ops)->character = 0;
+         pending_size = 0;
+      }
+
+      if (mode == Vim_Mode_Insert) {
+         used = (drops_text && event->kind == WM_EventKind_Text);
+      } else if (event->kind == WM_EventKind_Text) {
+         // Nothing is typed into the text in these modes: only the keys of
+         // a command of more than one, which start with d, y or g.
+         used = 1;
+         U32 c = event->character;
+         B32 starts_command = (c == 'd' || c == 'y' || c == 'g');
+         if (mode == Vim_Mode_Command && !is_ctrl && !is_alt && (pending_size != 0 || starts_command)) {
+            StateOp_Vim_TypeCommand(ops)->character = c;
+            pending_size = (c > 127 || pending_size + 1 >= 2) ? 0 : pending_size + 1;
+         }
+      } else if (event->kind == WM_EventKind_Press && !is_alt && event->key < WM_Key_LeftMouseButton) {
+         if (pending_size != 0 && !is_ctrl) {
+            // The rest of a command is read as it is typed, and its key
+            // does nothing of its own: the j of dj does not move the cursor.
+            used = 1;
+         } else {
+            if (pending_size != 0) {
+               StateOp_Vim_TypeCommand(ops)->character = 0;
+               pending_size = 0;
+            }
+            used = _Vim_InputPress(ops, event, &mode);
+            drops_text |= (used && mode == Vim_Mode_Insert);
+         }
+      }
+
+      if (used) {
+         Core_WM_EatEvent(events, event);
+      }
+   }
+
+   _Vim_InputEditorKeys(app_state, ops, box);
+}

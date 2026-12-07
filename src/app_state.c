@@ -53,16 +53,27 @@ STATE_OP_NO_PARAMS(App_ToggleHelp)
 void
 App_ToggleFullscreen(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->toggle_fullscreen = 1;
+   app_state->fullscreen = !app_state->fullscreen;
 }
 STATE_OP_NO_PARAMS(App_ToggleFullscreen)
 
 void
 App_TogglePresenter(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->toggle_presenter = 1;
+   app_state->presenter_open = !app_state->presenter_open;
+   if (app_state->presenter_open) {
+      app_state->presenter_started_us = NowTimeUS();
+      app_state->presenter_paused_us = 0;
+   }
 }
 STATE_OP_NO_PARAMS(App_TogglePresenter)
+
+void
+App_ClosePresenter(App_State* app_state, StateOp_List* ops) {
+   UnusedVariable(ops);
+   app_state->presenter_open = 0;
+}
+STATE_OP_NO_PARAMS(App_ClosePresenter)
 
 void
 App_TogglePlaying(App_State* app_state, StateOp_List* ops) {
@@ -88,9 +99,7 @@ App_StartEditing(App_State* app_state, StateOp_List* ops) {
    app_state->is_editing = 1;
    app_state->playing = 0;
    app_state->fade_active = 0;
-   if (Core_WM_WindowIsFullscreen(app_state->window)) {
-      app_state->toggle_fullscreen = 1;
-   }
+   app_state->fullscreen = 0;
 }
 STATE_OP_NO_PARAMS(App_StartEditing)
 
