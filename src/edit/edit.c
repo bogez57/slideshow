@@ -1074,6 +1074,9 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
       B32         ok = 1;
       if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
          piece.is_picture = 1;
+         if (slide->pictures[idx].has_opacity) {
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@opacity picture %.0f\n", slide->pictures[idx].opacity * 100.0f));
+         }
          Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, slide->pictures[idx].range.min));
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box*  block = &slide->boxes[idx];
@@ -1109,6 +1112,9 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
       }
       if (look != 0 && look->has_align) {
          Str8ListPush(arena, &looks, PushStr8F(arena, "@align %S\n", Deck_AlignName(look->align)));
+      }
+      if (look != 0 && look->has_opacity) {
+         Str8ListPush(arena, &looks, PushStr8F(arena, "@opacity %.0f\n", look->opacity * 100.0f));
       }
       piece.lines = Str8ListJoin(arena, &lines, 0);
       piece.looks = Str8ListJoin(arena, &looks, 0);
@@ -2006,6 +2012,81 @@ Edit_AddShape(App_State* app_state, StateOp_List* ops, Edit_AddShapeOpParams* pa
    ScratchEnd(scratch);
 }
 STATE_OP(Edit_AddShape)
+
+// How much of a piece of the slide showing shows, in percent: its @opacity
+// line's, or 100.
+PRIVATE U32
+_Edit_OpacityPercent(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
+   F32        opacity = 1.0f;
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx < deck->slide_count) {
+      Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+      if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
+         opacity = slide->pictures[idx].has_opacity ? slide->pictures[idx].opacity : 1.0f;
+      } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
+         opacity = slide->boxes[idx].look.has_opacity ? slide->boxes[idx].look.opacity : 1.0f;
+      } else if (kind == Deck_PlaceKind_Title) {
+         opacity = slide->title_look.has_opacity ? slide->title_look.opacity : 1.0f;
+      }
+   }
+   return (U32)(opacity * 100.0f + 0.5f);
+}
+
+typedef struct Edit_SetOpacityOpParams Edit_SetOpacityOpParams;
+struct Edit_SetOpacityOpParams {
+   Deck_PlaceKind kind;    // a picture (a video, a shape), a block of the body, or the title
+   U64            idx;     // of the slide showing's pictures or blocks
+   U32            percent; // 100: the line taken out
+};
+// The piece's @opacity line (deck.h) written over the one it has, or as a
+// new line above its own, or at 100 taken out: one step to undo. What is
+// picked stays picked: the menu is on it.
+void
+Edit_SetOpacity(App_State* app_state, StateOp_List* ops, Edit_SetOpacityOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count) {
+      return;
+   }
+   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+   B32         has_line = 0;
+   Rng1U64     old_line = {0};
+   char*       whose = "";
+   if (params->kind == Deck_PlaceKind_Picture && params->idx < slide->picture_count) {
+      has_line = slide->pictures[params->idx].has_opacity;
+      old_line = slide->pictures[params->idx].opacity_line;
+      whose = "picture ";
+   } else if (params->kind == Deck_PlaceKind_Text && params->idx < slide->box_count) {
+      has_line = slide->boxes[params->idx].look.has_opacity;
+      old_line = slide->boxes[params->idx].look.opacity_line;
+   } else if (params->kind == Deck_PlaceKind_Title && slide->title.size != 0) {
+      has_line = slide->title_look.has_opacity;
+      old_line = slide->title_look.opacity_line;
+      whose = "title ";
+   } else {
+      return;
+   }
+
+   B32 was_picked = Edit_PickedIsGood(app_state);
+   if (params->percent >= 100) {
+      if (has_line) {
+         Edit_TakeOutLine(editor, old_line);
+      }
+   } else {
+      Temp    scratch = ScratchBegin(0, 0);
+      String8 line = PushStr8F(scratch.arena, "@opacity %s%u", whose, params->percent);
+      Edit_PutLineFor(editor, slide, params->kind, params->idx, has_line, old_line, line);
+      ScratchEnd(scratch);
+   }
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetOpacity)
 
 // The notes strip under the slide. A click on a note: the cursor to pos,
 // the end of its line, to go on typing it. With adds, a new "@note " line
@@ -3666,6 +3747,7 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_BoardHome, // a board moved back to its page
    _Edit_MenuItem_AddShape,  // with value: a Deck_ShapeKind, where the menu was opened
    _Edit_MenuItem_ShapeChange, // with value: an Edit_ShapeChange of the shape picked
+   _Edit_MenuItem_Opacity,     // with value: the percent the piece the menu is on goes to
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -3814,6 +3896,14 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
       _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       _Edit_MenuAdd(_Edit_MenuItem_Front, "Bring to front", "Ctrl+Shift+]");
       _Edit_MenuAdd(_Edit_MenuItem_Back, "Send to back", "Ctrl+Shift+[");
+      // How much of it shows: each click a step less, from a quarter back
+      // to all of it.
+      if (picked == 1) {
+         U32 now = _Edit_OpacityPercent(app_state, g_edit_view.menu_kind, g_edit_view.menu_idx);
+         U32 next = (now > 75) ? 75 : (now > 50) ? 50 : (now > 25) ? 25 : 100;
+         _Edit_MenuAddValue(_Edit_MenuItem_Opacity, next, "Opacity", "");
+         items[count - 1].keys = PushStr8F(UI_BuildArena(), "%u%%", now);
+      }
       if (has_words && g_edit_view.is_board) {
          // On a board Ctrl and the wheel zoom.
          _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
@@ -4162,6 +4252,14 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
                StateOp_App_Notice(ops)->notice = Str8Lit("That file is not a picture, video or sound the program can play");
             }
             ScratchEnd(pick_scratch);
+         } break;
+         case _Edit_MenuItem_Opacity: {
+            // Left open: what it is now is beside it.
+            Edit_SetOpacityOpParams* set = StateOp_Edit_SetOpacity(ops);
+            set->kind = g_edit_view.menu_kind;
+            set->idx = g_edit_view.menu_idx;
+            set->percent = (U32)item->value;
+            closes = 0;
          } break;
          case _Edit_MenuItem_VideoWord: {
             // Left open: what it is now is beside it.

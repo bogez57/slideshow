@@ -16,6 +16,7 @@ PRIVATE Complete_Item _complete_lines[] = {
     {Str8LitComp("@size"), Str8LitComp("how large this block's words are"), 1},
     {Str8LitComp("@color"), Str8LitComp("the colour of this block's words"), 1},
     {Str8LitComp("@align"), Str8LitComp("this block's lines left, center or right"), 1},
+    {Str8LitComp("@opacity"), Str8LitComp("how much of this block shows, 0 to 100"), 1},
     {Str8LitComp("@layout"), Str8LitComp("how this slide is laid out"), 1},
     {Str8LitComp("@theme"), Str8LitComp("the whole deck's colours"), 1},
     {Str8LitComp("@video"), Str8LitComp("how this slide's video plays"), 1},
@@ -48,6 +49,12 @@ PRIVATE Complete_Item _complete_video[] = {
     {Str8LitComp("loop"), Str8LitComp("starts over at its end"), 0},
     {Str8LitComp("mute"), Str8LitComp("no sound"), 0},
     {Str8LitComp("manual"), Str8LitComp("waits for K to start"), 0},
+};
+
+// @opacity is the block's unless it says whose.
+PRIVATE Complete_Item _complete_opacity[] = {
+    {Str8LitComp("picture"), Str8LitComp("the picture, video or shape under this line, then 0 to 100"), 1},
+    {Str8LitComp("title"), Str8LitComp("the slide's title, then 0 to 100"), 1},
 };
 
 PRIVATE Complete_Item _complete_shapes[] = {
@@ -166,6 +173,8 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
       // The three sides, without "title" and "line" again.
       from = _complete_align;
       from_count = 3;
+   } else if (word_count == 1 && _Complete_WordIs(0, "@opacity")) {
+      _Complete_From(_complete_opacity);
    } else if (word_count == 1 && _Complete_WordIs(0, "@shape")) {
       _Complete_From(_complete_shapes);
    } else if (word_count == 1 && _Complete_WordIs(0, "@layout")) {
