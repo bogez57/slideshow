@@ -155,11 +155,17 @@
 //                       The rest is left out, and what is left keeps its
 //                       shape. Which picture: as for @opacity picture.
 //                       "picture" can be left out
-//    @rotate picture 90 a picture or video turned clockwise by 90, 180 or
+//    @rotate picture 90 a still picture turned clockwise by 90, 180 or
 //                       270 degrees (-90 is 270), after its @crop. Which
 //                       picture: as for @opacity picture. "picture" can be
 //                       left out. The edit screen writes both from the
-//                       right-click menu
+//                       right-click menu. A video or a gif is not turned
+//                       (Deck_PictureTurns)
+//    @flip picture across
+//                       a picture or video mirrored as it is shown, after
+//                       its @rotate: "across" left to right, "down" top to
+//                       bottom, or both words. Which picture, and "picture":
+//                       as for @rotate
 //    @note Say this    a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
@@ -405,6 +411,13 @@ struct Deck_Picture {
    U32     turns;
    Rng1U64 turns_line;
 
+   // From its @flip line: mirrored left to right (flip_x) and top to bottom
+   // (flip_y), as it is shown - after it is turned.
+   B32     has_flip;
+   B32     flip_x;
+   B32     flip_y;
+   Rng1U64 flip_line;
+
    // For one of a deck's spares only: when it lost its slide.
    U64 spared_us;
 };
@@ -595,6 +608,18 @@ Deck_Deck* Deck_OpenPath(String8 path, U64* first_slide_out);
 
 // Whether there is anything on the slide but its picture.
 B32 Deck_SlideHasText(Deck_Slide* slide);
+// Which of the slide's pictures is its background - filling the slide,
+// under everything: with the picture-behind layout, its first picture, if
+// that is a picture or a video and not a shape or a sound. max_U64 if none.
+U64 Deck_BackgroundOf(Deck_Slide* slide);
+// The quarter turns a picture is drawn turned by: its @rotate line's, for a
+// still picture only - a video's or a gif's frames are drawn as they come,
+// so for those, a shape and a sound, 0.
+U32 Deck_PictureTurns(Deck_Picture* picture);
+// A point of a picture in parts of it - 0,0 its top left - as the file has
+// it, as the same point of it turned clockwise by turns, and back.
+Vec2F32 Deck_TurnedFromFile(Vec2F32 p, U32 turns);
+Vec2F32 Deck_FileFromTurned(Vec2F32 p, U32 turns);
 
 // The names of the image and video files in a folder and in the folders directly inside
 // it, as a slide's ![](...) line would name them from a text file there:

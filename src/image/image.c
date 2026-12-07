@@ -56,8 +56,31 @@ Image_NameIsImage(String8 name) {
    return result;
 }
 
+// The pixels of a w by h RGBA image, turned clockwise by turns quarter
+// turns, on arena: h by w for an odd number.
+PRIVATE U32*
+_Image_Turned(Arena* arena, U32* pixels, S32 w, S32 h, U32 turns) {
+   U32* result = PushArrayNoZero(arena, U32, (U64)w * (U64)h);
+   S32  new_w = (turns & 1) ? h : w;
+   S32  new_h = (turns & 1) ? w : h;
+   for (S32 y = 0; y < new_h; y += 1) {
+      for (S32 x = 0; x < new_w; x += 1) {
+         S32 src_x = x;
+         S32 src_y = y;
+         switch (turns & 3) {
+         case 1: src_x = y; src_y = h - 1 - x; break;
+         case 2: src_x = w - 1 - x; src_y = h - 1 - y; break;
+         case 3: src_x = w - 1 - y; src_y = x; break;
+         default: break;
+         }
+         result[(U64)y * (U64)new_w + (U64)x] = pixels[(U64)src_y * (U64)w + (U64)src_x];
+      }
+   }
+   return result;
+}
+
 Image_Image
-Image_LoadFromPath(String8 path) {
+Image_LoadFromPath(String8 path, U32 turns) {
    Image_Image result = {0};
    Temp      scratch = ScratchBegin(0, 0);
 
@@ -96,8 +119,19 @@ Image_LoadFromPath(String8 path) {
          else {
             // Static: the renderer copies the pixels, so they can go with
             // the scratch.
-            result.texture = Core_R_Tex2DAlloc(R_ResourceKind_Static, V2S32(width, height), R_Tex2DFormat_RGBA8, pixels);
+            void* turned = pixels;
+            turns &= 3;
+            if (turns != 0) {
+               turned = _Image_Turned(scratch.arena, (U32*)pixels, width, height, turns);
+               if (turns & 1) {
+                  int swap = width;
+                  width = height;
+                  height = swap;
+               }
+            }
+            result.texture = Core_R_Tex2DAlloc(R_ResourceKind_Static, V2S32(width, height), R_Tex2DFormat_RGBA8, turned);
             result.size = V2S32(width, height);
+            result.turns = turns;
          }
       }
    }

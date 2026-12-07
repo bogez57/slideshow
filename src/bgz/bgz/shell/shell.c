@@ -99,21 +99,3 @@ ShPickFile(Arena* arena, String8 title, String8 initial_dir, String8 extension) 
 #endif
    return result;
 }
-
-// Not raddebugger's sh_open_in_browser on Windows: that one does not say
-// whether anything was opened.
-exported B32
-ShOpen(String8 target) {
-   B32 result = 1;
-#if OS_WINDOWS
-   Temp     scratch  = scratch_begin(0, 0);
-   String16 target16 = str16_from_8(scratch.arena, target);
-   // Above 32 is success; the rest are error codes.
-   HINSTANCE opened = ShellExecuteW(GetActiveWindow(), L"open", (WCHAR*)target16.str, 0, 0, SW_SHOWNORMAL);
-   result           = ((INT_PTR)opened > 32);
-   scratch_end(scratch);
-#else
-   sh_open_in_browser(target);
-#endif
-   return result;
-}

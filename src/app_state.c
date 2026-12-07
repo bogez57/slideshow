@@ -112,6 +112,42 @@ App_OpenPath(App_State* app_state, StateOp_List* ops, App_OpenPathOpParams* para
 }
 STATE_OP(App_OpenPath)
 
+// A link's address opened outside the program, with what the system has for
+// it, as a double click in the file browser would: 1 when one was started.
+// Windows' ShellExecuteW: COBJMACROS as audio_wasapi.c has it, as this
+// includes windows.h before that file does.
+#if OS_WINDOWS
+#pragma push_macro("internal")
+#pragma push_macro("global")
+#undef internal
+#undef global
+#define COBJMACROS
+#include <windows.h>
+#include <shellapi.h>
+#pragma pop_macro("global")
+#pragma pop_macro("internal")
+#pragma comment(lib, "shell32")
+#endif
+
+PRIVATE B32
+_App_OpenOutside(String8 target) {
+   B32 result = 0;
+#if OS_WINDOWS
+   Temp   scratch = ScratchBegin(0, 0);
+   int    wide_count = MultiByteToWideChar(CP_UTF8, 0, (char*)target.str, (int)target.size, 0, 0);
+   WCHAR* wide = PushArray(scratch.arena, WCHAR, (U64)wide_count + 1);
+   MultiByteToWideChar(CP_UTF8, 0, (char*)target.str, (int)target.size, wide, wide_count);
+   wide[wide_count] = 0;
+   // Above 32 is success; the rest are error codes.
+   HINSTANCE opened = ShellExecuteW(0, L"open", wide, 0, 0, SW_SHOWNORMAL);
+   result = ((INT_PTR)opened > 32);
+   ScratchEnd(scratch);
+#else
+   UnusedVariable(target);
+#endif
+   return result;
+}
+
 void
 App_OpenLink(App_State* app_state, StateOp_List* ops, App_OpenLinkOpParams* params) {
    String8 address = Str8SkipChopWhitespace(params->address);
@@ -142,7 +178,7 @@ App_OpenLink(App_State* app_state, StateOp_List* ops, App_OpenLinkOpParams* para
          }
       }
    }
-   if (!ShOpen(target)) {
+   if (!_App_OpenOutside(target)) {
       StateOp_App_Notice(ops)->notice = Str8Lit("Could not open that link: no such file, or nothing to open it with");
    }
    ScratchEnd(scratch);

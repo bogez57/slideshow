@@ -19,6 +19,7 @@ PRIVATE Complete_Item _complete_lines[] = {
     {Str8LitComp("@opacity"), Str8LitComp("how much of this block shows, 0 to 100"), 1},
     {Str8LitComp("@crop"), Str8LitComp("the part of the picture under this line to show"), 1},
     {Str8LitComp("@rotate"), Str8LitComp("turns the picture under this line: 90, 180 or 270"), 1},
+    {Str8LitComp("@flip"), Str8LitComp("mirrors the picture under this line: across, down or both"), 1},
     {Str8LitComp("@layout"), Str8LitComp("how this slide is laid out"), 1},
     {Str8LitComp("@theme"), Str8LitComp("the whole deck's colours"), 1},
     {Str8LitComp("@video"), Str8LitComp("how this slide's video plays"), 1},
@@ -67,6 +68,11 @@ PRIVATE Complete_Item _complete_rotate[] = {
     {Str8LitComp("90"), Str8LitComp("a quarter turn to the right"), 0},
     {Str8LitComp("180"), Str8LitComp("upside down"), 0},
     {Str8LitComp("270"), Str8LitComp("a quarter turn to the left"), 0},
+};
+
+PRIVATE Complete_Item _complete_flip[] = {
+    {Str8LitComp("across"), Str8LitComp("left to right"), 1},
+    {Str8LitComp("down"), Str8LitComp("top to bottom"), 1},
 };
 
 PRIVATE Complete_Item _complete_shapes[] = {
@@ -192,6 +198,8 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
    } else if ((word_count == 1 || (word_count == 2 && (_Complete_WordIs(1, "picture") || _Complete_WordIs(1, "video")))) &&
               _Complete_WordIs(0, "@rotate")) {
       _Complete_From(_complete_rotate);
+   } else if (word_count >= 1 && word_count <= 3 && _Complete_WordIs(0, "@flip")) {
+      _Complete_From(_complete_flip);
    } else if (word_count == 1 && _Complete_WordIs(0, "@shape")) {
       _Complete_From(_complete_shapes);
    } else if (word_count == 1 && _Complete_WordIs(0, "@layout")) {

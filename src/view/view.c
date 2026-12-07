@@ -119,30 +119,48 @@ _View_FitRect(Image_Image* image, Rng2F32 rect) {
    return _View_FitSize(V2F32((F32)image->size.x, (F32)image->size.y), rect);
 }
 
-//- bgz: a picture's @crop and @rotate (deck.h)
+//- bgz: a picture's @crop, @rotate and @flip (deck.h)
+//
+// A still picture's pixels are turned when it is decoded (image's
+// Image_LoadFromPath): its texture is the picture as it is shown, but for
+// the mirror. Its @crop is in parts of the file, so it is turned the same
+// way to say which part of the texture shows. A mirror is the source rect
+// drawn with its sides the other way round, which the renderer takes as it
+// is: its left edge drawn at the right.
 
-// The part of the picture's image it shows, in the image's own pixels.
+// The part of the picture's texture it shows, in the texture's own pixels.
 PRIVATE Rng2F32
 _View_PictureSrc(Deck_Picture* picture) {
    F32     w = (F32)picture->image.size.x;
    F32     h = (F32)picture->image.size.y;
    Rng2F32 crop = picture->has_crop ? picture->crop : R2F32P(0, 0, 1, 1);
+   U32     turns = picture->image.turns;
+   Vec2F32 a = Deck_TurnedFromFile(crop.min, turns);
+   Vec2F32 b = Deck_TurnedFromFile(crop.max, turns);
+   crop = R2F32P(Min(a.x, b.x), Min(a.y, b.y), Max(a.x, b.x), Max(a.y, b.y));
    return R2F32P(crop.min.x * w, crop.min.y * h, crop.max.x * w, crop.max.y * h);
 }
 
-PRIVATE U32
-_View_PictureTurns(Deck_Picture* picture) {
-   return picture->has_turns ? (picture->turns & 3) : 0;
+// A source rect with its sides swapped for the picture's @flip.
+PRIVATE Rng2F32
+_View_Mirrored(Deck_Picture* picture, Rng2F32 src) {
+   if (picture->has_flip && picture->flip_x) {
+      F32 swap = src.min.x;
+      src.min.x = src.max.x;
+      src.max.x = swap;
+   }
+   if (picture->has_flip && picture->flip_y) {
+      F32 swap = src.min.y;
+      src.min.y = src.max.y;
+      src.max.y = swap;
+   }
+   return src;
 }
 
-// How large it is as it is shown, in the image's pixels: that part, turned.
+// How large it is as it is shown, in the texture's pixels.
 PRIVATE Vec2F32
 _View_PictureSize(Deck_Picture* picture) {
-   Vec2F32 size = Dim2F32(_View_PictureSrc(picture));
-   if (_View_PictureTurns(picture) & 1) {
-      size = V2F32(size.y, size.x);
-   }
-   return size;
+   return Dim2F32(_View_PictureSrc(picture));
 }
 
 // The picture, as it is shown, as large as fits in rect: where it went.
@@ -150,37 +168,29 @@ PRIVATE Rng2F32
 _View_DrawPictureFit(Deck_Picture* picture, Rng2F32 rect, F32 alpha) {
    Rng2F32 fit = _View_FitSize(_View_PictureSize(picture), rect);
    if (fit.max.x > fit.min.x) {
-      R_Rect2DInst* inst = Core_D_Img(fit, _View_PictureSrc(picture), picture->image.texture, V4F32(1, 1, 1, alpha));
-      inst->uv_turns = (F32)_View_PictureTurns(picture);
+      Core_D_Img(fit, _View_Mirrored(picture, _View_PictureSrc(picture)), picture->image.texture, V4F32(1, 1, 1, alpha));
    }
    return fit;
 }
 
 // The picture, as it is shown, filling rect with its shape kept: what does
 // not fit, at the sides or at the top and bottom, is left out - an equal
-// part at each, so which of the image's sides that is only swaps with an
-// odd number of turns.
+// part at each.
 PRIVATE void
 _View_DrawPictureFill(Deck_Picture* picture, Rng2F32 rect, F32 alpha) {
    Vec2F32 rect_dim = Dim2F32(rect);
    Vec2F32 size = _View_PictureSize(picture);
    if (rect_dim.x > 0 && rect_dim.y > 0 && size.x > 0 && size.y > 0) {
       F32 scale = Max(rect_dim.x / size.x, rect_dim.y / size.y);
-      // The part of each way that shows, as it is shown, then as the image has it.
-      F32 part_x = rect_dim.x / (size.x * scale);
-      F32 part_y = rect_dim.y / (size.y * scale);
-      if (_View_PictureTurns(picture) & 1) {
-         F32 swap = part_x;
-         part_x = part_y;
-         part_y = swap;
-      }
+      // The part of each way that shows.
+      F32     part_x = rect_dim.x / (size.x * scale);
+      F32     part_y = rect_dim.y / (size.y * scale);
       Rng2F32 src = _View_PictureSrc(picture);
       Vec2F32 src_dim = Dim2F32(src);
       F32     cut_x = src_dim.x * (1.0f - part_x) * 0.5f;
       F32     cut_y = src_dim.y * (1.0f - part_y) * 0.5f;
       src = R2F32P(src.min.x + cut_x, src.min.y + cut_y, src.max.x - cut_x, src.max.y - cut_y);
-      R_Rect2DInst* inst = Core_D_Img(rect, src, picture->image.texture, V4F32(1, 1, 1, alpha));
-      inst->uv_turns = (F32)_View_PictureTurns(picture);
+      Core_D_Img(rect, _View_Mirrored(picture, src), picture->image.texture, V4F32(1, 1, 1, alpha));
    }
 }
 
@@ -1172,10 +1182,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    // the words under the mouse.
    // A shape is none of these: it is where its place is, or in the middle,
    // and takes no room from the words (_View_DrawShape).
-   U64 behind_idx = (slide->picture_count != 0 && slide->layout == Deck_Layout_PictureBehind && has_text && !slide->pictures[0].is_shape &&
-                     !slide->pictures[0].is_sound)
-                        ? 0
-                        : max_U64;
+   U64 behind_idx = Deck_BackgroundOf(slide);
    U64 beside_count = 0; // every picture not behind
    U64 shared_count = 0; // of those, the ones not placed
    for (U64 i = 0; i < slide->picture_count; i += 1) {
@@ -1186,12 +1193,15 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    }
 
    //- bgz: the picture behind the words: all of the page, under a wash of
-   // the background's colour, and no hit of its own - it is under everything
+   // the background's colour where there are words to read over it, and no
+   // hit of its own - it is under everything
    if (behind_idx != max_U64) {
       Deck_Picture* picture = &slide->pictures[behind_idx];
       if (Image_IsLoaded(&picture->image)) {
          _View_DrawPictureFill(picture, page, alpha * (picture->has_opacity ? picture->opacity : 1.0f));
-         Core_D_Rect(page, R2F32P(0, 0, 1, 1), _View_Faded(colors.background, _VIEW_BEHIND_SCRIM * alpha));
+         if (has_text) {
+            Core_D_Rect(page, R2F32P(0, 0, 1, 1), _View_Faded(colors.background, _VIEW_BEHIND_SCRIM * alpha));
+         }
       } else if (picture->load_failed) {
          _View_DrawMissingPicture(fonts, &colors, picture->path, page, scale, alpha);
       }

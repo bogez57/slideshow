@@ -32,9 +32,14 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 
 - `@opacity 50`, `@opacity title 50`, `@opacity picture 50` (the format at the top of deck.h): how much of a block, the title or a picture (a video, a shape) shows, 0 to 100. Read into `Deck_Look`'s `has_opacity`, `opacity` (0 to 1) and `opacity_line` for the title and a block, and the same three fields of `Deck_Picture`. A picture's is for the one whose line is right under it, past its @place line; an @place line right above a picture's looks past an @opacity line between them too. Of a block it is always the whole block's: a line of words has none.
 
-## Crop and rotate
+## Background
 
-- `@crop picture 0.1 0 0.8 1` and `@rotate picture 90` (the format at the top of deck.h; "picture" may be left out, or be "video"): the part of the file's picture to show, left top width height in parts of the file before it is turned, and quarter turns to the right - 90, 180 or 270, any multiple of 90 read the same way round. Read into `Deck_Picture`'s `has_crop`, `crop`, `crop_line` and `has_turns`, `turns` (0 to 3), `turns_line`. Each is for the picture whose line is right under it, past its other @ lines (@place, @opacity, @crop, @rotate in any order); not right above one, it is for the last picture above it. The first line of each kind counts. A crop is held to at least `DECK_CROP_MIN` of each side. A shape has neither.
+- `Deck_BackgroundOf`: which picture is the slide's background - with `@layout picture-behind`, its first picture, if that is a picture or a video and not a shape or a sound, with words on the slide or not. Its @place is not used while it is; its @crop, @rotate and @opacity are. A video there plays by the slide's @video line, as any of the slide's videos.
+
+## Crop, rotate and flip
+
+- `@crop picture 0.1 0 0.8 1` and `@rotate picture 90` (the format at the top of deck.h; "picture" may be left out, or be "video"): the part of the file's picture to show, left top width height in parts of the file before it is turned, and quarter turns to the right - 90, 180 or 270, any multiple of 90 read the same way round. Read into `Deck_Picture`'s `has_crop`, `crop`, `crop_line` and `has_turns`, `turns` (0 to 3), `turns_line`. Each is for the picture whose line is right under it, past its other @ lines (@place, @opacity, @crop, @rotate in any order); not right above one, it is for the last picture above it. The first line of each kind counts. A crop is held to at least `DECK_CROP_MIN` of each side. A shape has neither. `Deck_PictureTurns`: the turns a picture is drawn with - its @rotate's for a still picture, 0 for a video or a gif, whose frames are drawn as they come; a still's pixels are turned when it is loaded (image), and loaded again when the line changes. `Deck_TurnedFromFile`, `Deck_FileFromTurned`: a point of a picture, in parts of it, through the turns and back.
+- `@flip picture across`, `@flip picture down`, or both words: the picture mirrored left to right, top to bottom, as it is shown - after its @rotate. Read into `has_flip`, `flip_x`, `flip_y`, `flip_line`, found as @rotate's is.
 
 ## Shapes
 

@@ -825,6 +825,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (picture->has_turns) {
             _Edit_PieceLinesAdd(lines, text, picture->turns_line.min, none);
          }
+         if (picture->has_flip) {
+            _Edit_PieceLinesAdd(lines, text, picture->flip_line.min, none);
+         }
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box* block = &slide->boxes[idx];
          Deck_Item* item = block->first_item;
@@ -1096,6 +1099,10 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
          }
          if (slide->pictures[idx].has_turns && slide->pictures[idx].turns != 0) {
             Str8ListPush(arena, &lines, PushStr8F(arena, "@rotate picture %u\n", slide->pictures[idx].turns * 90));
+         }
+         if (slide->pictures[idx].has_flip) {
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@flip picture%s%s\n", slide->pictures[idx].flip_x ? " across" : "",
+                                                  slide->pictures[idx].flip_y ? " down" : ""));
          }
          Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, slide->pictures[idx].range.min));
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
@@ -1554,7 +1561,7 @@ _Edit_PreviewVideo(const App_State* app_state, Rng2F32 page, U64 picture_idx, Rn
       if (picture->video == 0 || Video_NameIsMovingPicture(picture->path)) {
          return 0;
       }
-      if (picture_idx == 0 && slide->layout == Deck_Layout_PictureBehind && Deck_SlideHasText(slide)) {
+      if (picture_idx == Deck_BackgroundOf(slide)) {
          *rect_out = page;
          return picture->video;
       }
@@ -2207,22 +2214,32 @@ _Edit_TakeOpacity(const App_State* app_state, U64 slide_idx) {
 // with the same step to undo, as the picture's new shape at the size it
 // was drawn.
 
-// A point of a picture as it is shown, turned, in parts of it - 0,0 its top
-// left - as the same point of the picture as the file has it, and back.
-PRIVATE Vec2F32
-_Edit_FileFromShown(Vec2F32 p, U32 turns) {
-   Vec2F32 result = p;
-   switch (turns & 3) {
-   case 1: result = V2F32(p.y, 1.0f - p.x); break;
-   case 2: result = V2F32(1.0f - p.x, 1.0f - p.y); break;
-   case 3: result = V2F32(1.0f - p.y, p.x); break;
-   default: break;
+// How a picture is turned and mirrored, as one number: its quarter turns,
+// +4 mirrored left to right, +8 top to bottom (its @rotate, its @flip).
+PRIVATE U32
+_Edit_TurnCode(Deck_Picture* picture) {
+   U32 code = Deck_PictureTurns(picture);
+   if (picture->has_flip) {
+      code |= (picture->flip_x ? 4u : 0u) | (picture->flip_y ? 8u : 0u);
    }
-   return result;
+   return code;
+}
+
+// A point of a picture as it is shown, turned then mirrored (code), in
+// parts of it - 0,0 its top left - as the same point of the picture as the
+// file has it, and back.
+PRIVATE Vec2F32
+_Edit_FileFromShown(Vec2F32 p, U32 code) {
+   if (code & 4) p.x = 1.0f - p.x;
+   if (code & 8) p.y = 1.0f - p.y;
+   return Deck_FileFromTurned(p, code & 3);
 }
 PRIVATE Vec2F32
-_Edit_ShownFromFile(Vec2F32 p, U32 turns) {
-   return _Edit_FileFromShown(p, (4 - (turns & 3)) & 3);
+_Edit_ShownFromFile(Vec2F32 p, U32 code) {
+   Vec2F32 result = Deck_TurnedFromFile(p, code & 3);
+   if (code & 4) result.x = 1.0f - result.x;
+   if (code & 8) result.y = 1.0f - result.y;
+   return result;
 }
 
 // A rect of parts, the same way: its corners through, then which is which.
@@ -2320,7 +2337,7 @@ void
 Edit_SetTurns(App_State* app_state, StateOp_List* ops, Edit_SetTurnsOpParams* params) {
    UnusedVariable(ops);
    Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
-   if (picture == 0) {
+   if (picture == 0 || Video_NameIsVideo(picture->path) || Video_NameIsMovingPicture(picture->path)) {
       return;
    }
    Editor_Editor* editor = app_state->editor;
@@ -2345,6 +2362,39 @@ Edit_SetTurns(App_State* app_state, StateOp_List* ops, Edit_SetTurnsOpParams* pa
    editor->last_input_us = NowTimeUS();
 }
 STATE_OP(Edit_SetTurns)
+
+typedef struct Edit_SetFlipOpParams Edit_SetFlipOpParams;
+struct Edit_SetFlipOpParams {
+   U64 idx;
+   B32 flip_x; // mirrored left to right
+   B32 flip_y; // top to bottom. Neither: the line taken out
+};
+// The picture's @flip line written, over the one it has, or taken out: one
+// step to undo. Its shape is as it was, so its @place too.
+void
+Edit_SetFlip(App_State* app_state, StateOp_List* ops, Edit_SetFlipOpParams* params) {
+   UnusedVariable(ops);
+   Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
+   if (picture == 0) {
+      return;
+   }
+   Editor_Editor* editor = app_state->editor;
+   Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
+   B32            was_picked = Edit_PickedIsGood(app_state);
+   if (!params->flip_x && !params->flip_y) {
+      if (picture->has_flip) {
+         Edit_TakeOutLine(editor, picture->flip_line);
+      }
+   } else {
+      String8 line = (params->flip_x && params->flip_y) ? Str8Lit("@flip picture across down")
+                     : params->flip_x                   ? Str8Lit("@flip picture across")
+                                                        : Str8Lit("@flip picture down");
+      Edit_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_flip, picture->flip_line, line);
+   }
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetFlip)
 
 typedef struct Edit_SetCropOpParams Edit_SetCropOpParams;
 struct Edit_SetCropOpParams {
@@ -2425,7 +2475,7 @@ _Edit_CropDone(const App_State* app_state) {
    Deck_Deck* deck = app_state->deck;
    if (g_edit_view.crop_slide_idx < deck->slide_count && g_edit_view.crop_idx < deck->slides[g_edit_view.crop_slide_idx].picture_count) {
       Deck_Picture* picture = &deck->slides[g_edit_view.crop_slide_idx].pictures[g_edit_view.crop_idx];
-      U32           turns = picture->has_turns ? (picture->turns & 3) : 0;
+      U32           turns = _Edit_TurnCode(picture);
       Rng2F32       keep = g_edit_view.crop_keep;
       Rng2F32       full = g_edit_view.crop_full;
       Vec2F32       full_dim = Dim2F32(full);
@@ -3165,6 +3215,58 @@ Edit_OrderPieces(App_State* app_state, StateOp_List* ops, Edit_OrderPiecesOpPara
    ScratchEnd(scratch);
 }
 STATE_OP(Edit_OrderPieces)
+
+// The right-click menu's "Set as background" and "Remove background". A
+// slide's background is the picture-behind layout's picture (deck's
+// Deck_BackgroundOf): the slide's first picture. So the picture picked is
+// sent to the back - its lines first of the slide's, as Ctrl+Shift+[ does -
+// and the slide's @layout line made picture-behind; one that was the
+// background before is an ordinary picture again, where its lines are.
+// removes: the @layout line taken out, and the picture is an ordinary one
+// where it is. Either is one step to undo.
+typedef struct Edit_SetBackgroundOpParams Edit_SetBackgroundOpParams;
+struct Edit_SetBackgroundOpParams {
+   B32 removes;
+   U64 idx; // the picture made the background
+};
+void
+Edit_SetBackground(App_State* app_state, StateOp_List* ops, Edit_SetBackgroundOpParams* params) {
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   U64        slide_idx = app_state->slide_idx;
+   if (slide_idx >= deck->slide_count) {
+      return;
+   }
+   U64 undo_before = editor->undo_count;
+   if (params->removes) {
+      Deck_Slide* slide = &deck->slides[slide_idx];
+      if (Deck_BackgroundOf(slide) != max_U64 && slide->has_layout_line) {
+         Edit_TakeOutLine(editor, slide->layout_line);
+         StateOp_App_Notice(ops)->notice = Str8Lit("The background is an ordinary picture again");
+      }
+   } else {
+      B32 is_picked = (g_edit_view.picked_count == 1 && g_edit_view.picked_kinds[0] == Deck_PlaceKind_Picture &&
+                       g_edit_view.picked_idxs[0] == params->idx && params->idx < deck->slides[slide_idx].picture_count);
+      if (!is_picked) {
+         return;
+      }
+      if (params->idx != 0) {
+         Edit_OrderPiecesOpParams to_back = {1};
+         Edit_OrderPieces(app_state, ops, &to_back);
+         FR_SyncDeck(app_state);
+      }
+      _Edit_WriteLayout(editor, app_state->deck, slide_idx, Deck_Layout_PictureBehind);
+      Editor_JoinUndoSince(editor, undo_before);
+      g_edit_view.picked_count = 0;
+      StateOp_App_Notice(ops)->notice = Str8Lit("Set as the slide's background: right-click the slide's open space to remove it");
+   }
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetBackground)
 
 // Ctrl+Shift+N with pieces picked whole: they are taken off the slide - a
 // board, most often - and written as a slide of their own at the deck's
@@ -4144,8 +4246,10 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_Opacity,     // the opacity slider, for the piece the menu is on
    _Edit_MenuItem_Link,        // the words selected made a link
    _Edit_MenuItem_Rotate,      // with value: quarter turns clockwise to add, to the picture the menu is on
+   _Edit_MenuItem_Flip,        // with value: 4 mirrored left to right, 8 top to bottom, the picture the menu is on
    _Edit_MenuItem_Crop,        // crop mode, for the picture the menu is on
    _Edit_MenuItem_RemoveCrop,
+   _Edit_MenuItem_Background,  // with value: 1 the picture the menu is on made the slide's background, 0 the slide's taken off
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -4356,14 +4460,25 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          }
          if (!menu_picture->is_shape && !menu_picture->is_sound) {
             // Turned and cropped (a picture's @rotate and @crop), with how far
-            // it is turned now beside it.
-            U32 turns = menu_picture->has_turns ? (menu_picture->turns & 3) : 0;
-            _Edit_MenuAddValue(_Edit_MenuItem_Rotate, 1, "Rotate right", "");
-            items[count - 1].keys = PushStr8F(UI_BuildArena(), "now %u", turns * 90);
-            _Edit_MenuAddValue(_Edit_MenuItem_Rotate, 3, "Rotate left", "");
+            // it is turned now beside it. Only a still picture turns: a
+            // video's or a gif's frames are drawn as they come (deck's
+            // Deck_PictureTurns).
+            if (!Video_NameIsVideo(path) && !Video_NameIsMovingPicture(path)) {
+               U32 turns = Deck_PictureTurns(menu_picture);
+               _Edit_MenuAddValue(_Edit_MenuItem_Rotate, 1, "Rotate right", "");
+               items[count - 1].keys = PushStr8F(UI_BuildArena(), "now %u", turns * 90);
+               _Edit_MenuAddValue(_Edit_MenuItem_Rotate, 3, "Rotate left", "");
+            }
+            _Edit_MenuAddValue(_Edit_MenuItem_Flip, 4, "Flip left to right", "");
+            items[count - 1].keys = (menu_picture->has_flip && menu_picture->flip_x) ? Str8Lit("on") : Str8Lit("off");
+            _Edit_MenuAddValue(_Edit_MenuItem_Flip, 8, "Flip top to bottom", "");
+            items[count - 1].keys = (menu_picture->has_flip && menu_picture->flip_y) ? Str8Lit("on") : Str8Lit("off");
             _Edit_MenuAdd(_Edit_MenuItem_Crop, "Crop...", "");
             if (menu_picture->has_crop) {
                _Edit_MenuAdd(_Edit_MenuItem_RemoveCrop, "Remove crop", "");
+            }
+            if (!g_edit_view.is_board) {
+               _Edit_MenuAddValue(_Edit_MenuItem_Background, 1, "Set as background", "");
             }
          }
          if (Video_NameIsVideo(path) && !Video_NameIsMovingPicture(path)) {
@@ -4399,6 +4514,12 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Oval, "Add an oval", "");
          _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Line, "Add a line", "");
          _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Arrow, "Add an arrow", "");
+         // A background has no box of its own to right-click: it is taken
+         // off from here.
+         if (!g_edit_view.is_board && app_state->slide_idx < app_state->deck->slide_count &&
+             Deck_BackgroundOf(&app_state->deck->slides[app_state->slide_idx]) != max_U64) {
+            _Edit_MenuAddValue(_Edit_MenuItem_Background, 0, "Remove background", "");
+         }
          if (g_edit_view.is_board) {
             _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the board", "");
             _Edit_MenuAdd(_Edit_MenuItem_BoardHome, "Back to the page, at its size", "");
@@ -4685,7 +4806,13 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          case _Edit_MenuItem_Bold: StateOp_Edit_Wrap(ops)->is_code = 0; break;
          case _Edit_MenuItem_Code: StateOp_Edit_Wrap(ops)->is_code = 1; break;
          case _Edit_MenuItem_Link: StateOp_Edit_MakeLink(ops); break;
+         case _Edit_MenuItem_Background: {
+            Edit_SetBackgroundOpParams* set = StateOp_Edit_SetBackground(ops);
+            set->removes = (item->value == 0);
+            set->idx = g_edit_view.menu_idx;
+         } break;
          case _Edit_MenuItem_Rotate:
+         case _Edit_MenuItem_Flip:
          case _Edit_MenuItem_Crop:
          case _Edit_MenuItem_RemoveCrop: {
             Deck_Slide*   menu_slide = &app_state->deck->slides[app_state->slide_idx];
@@ -4695,15 +4822,27 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
                break;
             }
             Deck_Picture* picture = &menu_slide->pictures[idx];
-            U32           turns = picture->has_turns ? (picture->turns & 3) : 0;
+            U32           code = _Edit_TurnCode(picture);
+            U32           turns = code & 3;
             // The part it shows now, as it is shown.
-            Rng2F32 keep = picture->has_crop ? _Edit_RectThroughTurns(picture->crop, turns, 0) : R2F32P(0, 0, 1, 1);
-            if (item->kind == _Edit_MenuItem_Rotate) {
+            Rng2F32 keep = picture->has_crop ? _Edit_RectThroughTurns(picture->crop, code, 0) : R2F32P(0, 0, 1, 1);
+            if (item->kind == _Edit_MenuItem_Flip) {
+               // Its shape and place are as they were.
+               Edit_SetFlipOpParams* set = StateOp_Edit_SetFlip(ops);
+               set->idx = idx;
+               set->flip_x = !!(code & 4) ^ !!(item->value & 4);
+               set->flip_y = !!(code & 8) ^ !!(item->value & 8);
+            } else if (item->kind == _Edit_MenuItem_Rotate) {
                // Placed, it is as large as it was, the other way round,
-               // about its middle.
+               // about its middle. Mirrored one way, the turns that look
+               // right are the turns back: the mirror is after them.
+               U32 step = (U32)item->value;
+               if (!!(code & 4) != !!(code & 8)) {
+                  step = (4 - step) & 3;
+               }
                Edit_SetTurnsOpParams* set = StateOp_Edit_SetTurns(ops);
                set->idx = idx;
-               set->turns = (turns + (U32)item->value) & 3;
+               set->turns = (turns + step) & 3;
                if (picture->place.is_set) {
                   Vec2F32 middle = V2F32((drawn.min.x + drawn.max.x) * 0.5f, (drawn.min.y + drawn.max.y) * 0.5f);
                   Vec2F32 half = V2F32(Dim2F32(drawn).y * 0.5f, Dim2F32(drawn).x * 0.5f);

@@ -270,7 +270,7 @@ Deck_PictureLineAt(String8 text, U64 at) {
 }
 
 // Whether the line after the one that ends at at is a picture's: past
-// @opacity, @crop and @rotate lines on the way, and @place lines too with
+// @opacity, @crop, @rotate and @flip lines on the way, and @place lines too with
 // skips_place - those are about the picture under them as well.
 PRIVATE B32
 _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
@@ -280,6 +280,7 @@ _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
       B32     is_about = (Str8Match(Str8Prefix(rest, 8), Str8Lit("@opacity"), StringMatchFlag_CaseInsensitive) ||
                       Str8Match(Str8Prefix(rest, 5), Str8Lit("@crop"), StringMatchFlag_CaseInsensitive) ||
                       Str8Match(Str8Prefix(rest, 7), Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(Str8Prefix(rest, 5), Str8Lit("@flip"), StringMatchFlag_CaseInsensitive) ||
                       (skips_place && Str8Match(Str8Prefix(rest, 6), Str8Lit("@place"), StringMatchFlag_CaseInsensitive)));
       if (!is_about) {
          break;
@@ -486,7 +487,7 @@ PRIVATE B32
 _Deck_IsAboutWord(String8 word) {
    String8 words[] = {Str8Lit("@place"), Str8Lit("@size"), Str8Lit("@color"), Str8Lit("@colour"),
                       Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video"), Str8Lit("@opacity"),
-                      Str8Lit("@crop"), Str8Lit("@rotate")};
+                      Str8Lit("@crop"), Str8Lit("@rotate"), Str8Lit("@flip")};
    B32 result = 0;
    for (U64 i = 0; i < ArrayCount(words) && !result; i += 1) {
       result = Str8Match(word, words[i], StringMatchFlag_CaseInsensitive);
@@ -886,7 +887,8 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          }
          B32 is_crop = Str8Match(word, Str8Lit("@crop"), StringMatchFlag_CaseInsensitive);
          B32 is_rotate = Str8Match(word, Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive);
-         if (is_crop || is_rotate) {
+         B32 is_flip = Str8Match(word, Str8Lit("@flip"), StringMatchFlag_CaseInsensitive);
+         if (is_crop || is_rotate || is_flip) {
             // A picture's (or a video's) only, "picture" said or not: four
             // numbers, or the degrees. A line that is not that does nothing.
             // Whose: as for @opacity picture. The first of each a picture has
@@ -912,6 +914,27 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                   got.has_crop = 1;
                   got.crop = R2F32P(x, y, x + w, y + h);
                   got.crop_line = line_range;
+               }
+            } else if (is_flip) {
+               // "across", "down", or both, in either order.
+               B32 is_good = 1;
+               value = _Deck_Trim(value);
+               while (value.size != 0 && is_good) {
+                  U64 word_end = 0;
+                  while (word_end < value.size && value.str[word_end] != ' ' && value.str[word_end] != '\t') word_end += 1;
+                  String8 flip_word = Str8Prefix(value, word_end);
+                  if (Str8Match(flip_word, Str8Lit("across"), StringMatchFlag_CaseInsensitive)) {
+                     got.flip_x = 1;
+                  } else if (Str8Match(flip_word, Str8Lit("down"), StringMatchFlag_CaseInsensitive)) {
+                     got.flip_y = 1;
+                  } else {
+                     is_good = 0;
+                  }
+                  value = _Deck_Trim(Str8Skip(value, word_end));
+               }
+               if (is_good && (got.flip_x || got.flip_y)) {
+                  got.has_flip = 1;
+                  got.flip_line = line_range;
                }
             } else {
                F32 degrees = 0;
@@ -939,6 +962,12 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                to->has_turns = 1;
                to->turns = got.turns;
                to->turns_line = got.turns_line;
+            }
+            if (to != 0 && got.has_flip && !to->has_flip) {
+               to->has_flip = 1;
+               to->flip_x = got.flip_x;
+               to->flip_y = got.flip_y;
+               to->flip_line = got.flip_line;
             }
             continue;
          }
@@ -1215,6 +1244,12 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                picture->turns = waiting_picture_look.turns;
                picture->turns_line = waiting_picture_look.turns_line;
             }
+            if (waiting_picture_look.has_flip) {
+               picture->has_flip = 1;
+               picture->flip_x = waiting_picture_look.flip_x;
+               picture->flip_y = waiting_picture_look.flip_y;
+               picture->flip_line = waiting_picture_look.flip_line;
+            }
             MemoryZeroStruct(&waiting_picture_look);
          }
       } else {
@@ -1479,6 +1514,39 @@ Deck_SlideHasText(Deck_Slide* slide) {
    return result;
 }
 
+U32
+Deck_PictureTurns(Deck_Picture* picture) {
+   B32 can_turn = (picture->has_turns && !picture->is_shape && !picture->is_sound && !Video_NameIsVideo(picture->path) &&
+                   !Video_NameIsMovingPicture(picture->path));
+   return can_turn ? (picture->turns & 3) : 0;
+}
+
+Vec2F32
+Deck_TurnedFromFile(Vec2F32 p, U32 turns) {
+   Vec2F32 result = p;
+   switch (turns & 3) {
+   case 1: result = V2F32(1.0f - p.y, p.x); break;
+   case 2: result = V2F32(1.0f - p.x, 1.0f - p.y); break;
+   case 3: result = V2F32(p.y, 1.0f - p.x); break;
+   default: break;
+   }
+   return result;
+}
+
+Vec2F32
+Deck_FileFromTurned(Vec2F32 p, U32 turns) {
+   return Deck_TurnedFromFile(p, (4 - (turns & 3)) & 3);
+}
+
+U64
+Deck_BackgroundOf(Deck_Slide* slide) {
+   U64 result = max_U64;
+   if (slide->layout == Deck_Layout_PictureBehind && slide->picture_count != 0 && !slide->pictures[0].is_shape && !slide->pictures[0].is_sound) {
+      result = 0;
+   }
+   return result;
+}
+
 ////////////////////////////////
 //~ bgz: decks of either kind
 
@@ -1605,6 +1673,11 @@ _Deck_FileFromPath(String8 path) {
 // opened, paused at its start.
 PRIVATE void
 _Deck_LoadPicture(Deck_Picture* picture) {
+   // Turned another way than its @rotate line now says: decoded again.
+   U32 turns = Deck_PictureTurns(picture);
+   if (picture->video == 0 && Image_IsLoaded(&picture->image) && picture->image.turns != turns) {
+      Image_Release(&picture->image);
+   }
    if (!Image_IsLoaded(&picture->image) && !picture->load_failed && picture->path.size != 0) {
       // A gif is played, as a video is: decoded as an image it is only
       // its first frame, which is what it falls back to if it cannot be
@@ -1618,7 +1691,7 @@ _Deck_LoadPicture(Deck_Picture* picture) {
          }
       }
       if (!Video_NameIsVideo(picture->path) && picture->video == 0) {
-         picture->image = Image_LoadFromPath(picture->path);
+         picture->image = Image_LoadFromPath(picture->path, turns);
       }
       picture->load_failed = !Image_IsLoaded(&picture->image);
    }
