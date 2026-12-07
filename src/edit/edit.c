@@ -2197,6 +2197,251 @@ _Edit_TakeOpacity(const App_State* app_state, U64 slide_idx) {
    g_edit_view.opacity_put = 0;
 }
 
+////////////////////////////////
+//~ bgz: a picture's @crop and @rotate (deck.h)
+//
+// From the menu of a picture picked alone: Rotate right and Rotate left
+// write its @rotate line, a quarter turn on or back; Crop... starts crop
+// mode (below); Remove crop takes its @crop line out. A placed picture keeps
+// its size as it is turned or cropped: its @place line is written again
+// with the same step to undo, as the picture's new shape at the size it
+// was drawn.
+
+// A point of a picture as it is shown, turned, in parts of it - 0,0 its top
+// left - as the same point of the picture as the file has it, and back.
+PRIVATE Vec2F32
+_Edit_FileFromShown(Vec2F32 p, U32 turns) {
+   Vec2F32 result = p;
+   switch (turns & 3) {
+   case 1: result = V2F32(p.y, 1.0f - p.x); break;
+   case 2: result = V2F32(1.0f - p.x, 1.0f - p.y); break;
+   case 3: result = V2F32(1.0f - p.y, p.x); break;
+   default: break;
+   }
+   return result;
+}
+PRIVATE Vec2F32
+_Edit_ShownFromFile(Vec2F32 p, U32 turns) {
+   return _Edit_FileFromShown(p, (4 - (turns & 3)) & 3);
+}
+
+// A rect of parts, the same way: its corners through, then which is which.
+PRIVATE Rng2F32
+_Edit_RectThroughTurns(Rng2F32 rect, U32 turns, B32 to_file) {
+   Vec2F32 a = to_file ? _Edit_FileFromShown(rect.min, turns) : _Edit_ShownFromFile(rect.min, turns);
+   Vec2F32 b = to_file ? _Edit_FileFromShown(rect.max, turns) : _Edit_ShownFromFile(rect.max, turns);
+   return R2F32P(Min(a.x, b.x), Min(a.y, b.y), Max(a.x, b.x), Max(a.y, b.y));
+}
+
+// Where the preview last drew the slide's idx-th picture, in pixels: 0 if
+// it did not.
+PRIVATE B32
+_Edit_PictureDrawn(U64 idx, Rng2F32* rect_out) {
+   B32 result = 0;
+   for (U64 k = 0; k < g_edit_view.box_count && !result; k += 1) {
+      if (g_edit_view.boxes[k].kind == Deck_PlaceKind_Picture && g_edit_view.boxes[k].idx == idx) {
+         *rect_out = g_edit_view.boxes[k].rect;
+         result = 1;
+      }
+   }
+   return result;
+}
+
+// A rect in pixels on the preview's page, in parts of the page.
+PRIVATE Rng2F32
+_Edit_PageParts(Rng2F32 rect) {
+   Rng2F32 page = g_edit_view.page;
+   Vec2F32 dim = Dim2F32(page);
+   Rng2F32 result = {0};
+   if (dim.x > 0 && dim.y > 0) {
+      result = R2F32P((rect.min.x - page.min.x) / dim.x, (rect.min.y - page.min.y) / dim.y, (rect.max.x - page.min.x) / dim.x,
+                      (rect.max.y - page.min.y) / dim.y);
+   }
+   return result;
+}
+
+// Where all of the picture would be, in pixels, with the part it shows now
+// where it was drawn (drawn): crop is that part, in parts of it as shown.
+PRIVATE Rng2F32
+_Edit_WholeFromKept(Rng2F32 drawn, Rng2F32 keep) {
+   Vec2F32 keep_dim = Dim2F32(keep);
+   F32     w = Dim2F32(drawn).x / Max(keep_dim.x, DECK_CROP_MIN);
+   F32     h = Dim2F32(drawn).y / Max(keep_dim.y, DECK_CROP_MIN);
+   F32     x = drawn.min.x - keep.min.x * w;
+   F32     y = drawn.min.y - keep.min.y * h;
+   return R2F32P(x, y, x + w, y + h);
+}
+
+// The picture's @place line written as place, for an op that has written
+// another of its lines already: the deck read again first.
+PRIVATE void
+_Edit_WritePicturePlace(App_State* app_state, U64 idx, Rng2F32 place) {
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count || idx >= deck->slides[app_state->slide_idx].picture_count) {
+      return;
+   }
+   Deck_Slide*   slide = &deck->slides[app_state->slide_idx];
+   Deck_Picture* picture = &slide->pictures[idx];
+   Temp          scratch = ScratchBegin(0, 0);
+   String8 line = PushStr8F(scratch.arena, "@place picture %.3f %.3f %.3f %.3f", place.min.x, place.min.y, place.max.x - place.min.x,
+                            place.max.y - place.min.y);
+   Edit_PutLineFor(app_state->editor, slide, Deck_PlaceKind_Picture, idx, picture->place.has_line, picture->place.line, line);
+   ScratchEnd(scratch);
+}
+
+// The idx-th picture of the slide showing, if it is one that can be turned
+// and cropped - a file's, not a shape or a sound - after the deck is read
+// again.
+PRIVATE Deck_Picture*
+_Edit_CroppablePicture(App_State* app_state, U64 idx) {
+   Deck_Picture* result = 0;
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->editor != 0 && app_state->slide_idx < deck->slide_count && idx < deck->slides[app_state->slide_idx].picture_count) {
+      Deck_Picture* picture = &deck->slides[app_state->slide_idx].pictures[idx];
+      if (!picture->is_shape && !picture->is_sound) {
+         result = picture;
+      }
+   }
+   return result;
+}
+
+typedef struct Edit_SetTurnsOpParams Edit_SetTurnsOpParams;
+struct Edit_SetTurnsOpParams {
+   U64     idx;
+   U32     turns; // quarter turns clockwise, 0 to 3. 0: the line taken out
+   B32     has_place;
+   Rng2F32 place; // its @place, in parts of the page, with has_place
+};
+// The picture's @rotate line written, over the one it has, or at 0 taken
+// out, and its @place line with has_place: one step to undo.
+void
+Edit_SetTurns(App_State* app_state, StateOp_List* ops, Edit_SetTurnsOpParams* params) {
+   UnusedVariable(ops);
+   Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
+   if (picture == 0) {
+      return;
+   }
+   Editor_Editor* editor = app_state->editor;
+   Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
+   B32            was_picked = Edit_PickedIsGood(app_state);
+   U64            undo_before = editor->undo_count;
+   if ((params->turns & 3) == 0) {
+      if (picture->has_turns) {
+         Edit_TakeOutLine(editor, picture->turns_line);
+      }
+   } else {
+      Temp    scratch = ScratchBegin(0, 0);
+      String8 line = PushStr8F(scratch.arena, "@rotate picture %u", (params->turns & 3) * 90);
+      Edit_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_turns, picture->turns_line, line);
+      ScratchEnd(scratch);
+   }
+   if (params->has_place) {
+      _Edit_WritePicturePlace(app_state, params->idx, params->place);
+   }
+   Editor_JoinUndoSince(editor, undo_before);
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetTurns)
+
+typedef struct Edit_SetCropOpParams Edit_SetCropOpParams;
+struct Edit_SetCropOpParams {
+   U64     idx;
+   B32     has_crop; // 0: the line taken out
+   Rng2F32 crop;     // in parts of the picture as the file has it
+   B32     has_place;
+   Rng2F32 place; // its @place, in parts of the page, with has_place
+};
+// The picture's @crop line written, over the one it has, or taken out, and
+// its @place line with has_place: one step to undo.
+void
+Edit_SetCrop(App_State* app_state, StateOp_List* ops, Edit_SetCropOpParams* params) {
+   UnusedVariable(ops);
+   Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
+   if (picture == 0) {
+      return;
+   }
+   Editor_Editor* editor = app_state->editor;
+   Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
+   B32            was_picked = Edit_PickedIsGood(app_state);
+   U64            undo_before = editor->undo_count;
+   if (!params->has_crop) {
+      if (picture->has_crop) {
+         Edit_TakeOutLine(editor, picture->crop_line);
+      }
+   } else {
+      Rng2F32 crop = params->crop;
+      Temp    scratch = ScratchBegin(0, 0);
+      String8 line = PushStr8F(scratch.arena, "@crop picture %.3f %.3f %.3f %.3f", crop.min.x, crop.min.y, crop.max.x - crop.min.x,
+                               crop.max.y - crop.min.y);
+      Edit_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_crop, picture->crop_line, line);
+      ScratchEnd(scratch);
+   }
+   if (params->has_place) {
+      _Edit_WritePicturePlace(app_state, params->idx, params->place);
+   }
+   Editor_JoinUndoSince(editor, undo_before);
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetCrop)
+
+// Crop mode: the picture drawn whole at crop_full, its @crop off, around
+// every drawing of the slide - as a piece being dragged is (place\place.c).
+// Nothing is written until crop mode is done.
+PRIVATE void
+_Edit_PutCrop(const App_State* app_state, U64 slide_idx) {
+   Deck_Deck* deck = app_state->deck;
+   if (g_edit_view.crop_open && slide_idx == g_edit_view.crop_slide_idx && slide_idx < deck->slide_count &&
+       g_edit_view.crop_idx < deck->slides[slide_idx].picture_count) {
+      Deck_Picture* picture = &deck->slides[slide_idx].pictures[g_edit_view.crop_idx];
+      g_edit_view.crop_was.place = picture->place;
+      g_edit_view.crop_was.has_crop = picture->has_crop;
+      g_edit_view.crop_was.crop = picture->crop;
+      picture->place.is_set = 1;
+      picture->place.rect = g_edit_view.crop_full;
+      picture->has_crop = 0;
+      g_edit_view.crop_put = 1;
+   }
+}
+
+PRIVATE void
+_Edit_TakeCrop(const App_State* app_state, U64 slide_idx) {
+   Deck_Deck* deck = app_state->deck;
+   if (g_edit_view.crop_put && slide_idx < deck->slide_count && g_edit_view.crop_idx < deck->slides[slide_idx].picture_count) {
+      Deck_Picture* picture = &deck->slides[slide_idx].pictures[g_edit_view.crop_idx];
+      picture->place = g_edit_view.crop_was.place;
+      picture->has_crop = g_edit_view.crop_was.has_crop;
+      picture->crop = g_edit_view.crop_was.crop;
+   }
+   g_edit_view.crop_put = 0;
+}
+
+// Crop mode done: what it keeps written.
+PRIVATE void
+_Edit_CropDone(const App_State* app_state) {
+   Deck_Deck* deck = app_state->deck;
+   if (g_edit_view.crop_slide_idx < deck->slide_count && g_edit_view.crop_idx < deck->slides[g_edit_view.crop_slide_idx].picture_count) {
+      Deck_Picture* picture = &deck->slides[g_edit_view.crop_slide_idx].pictures[g_edit_view.crop_idx];
+      U32           turns = picture->has_turns ? (picture->turns & 3) : 0;
+      Rng2F32       keep = g_edit_view.crop_keep;
+      Rng2F32       full = g_edit_view.crop_full;
+      Vec2F32       full_dim = Dim2F32(full);
+      F32           edge = 0.002f;
+      Edit_SetCropOpParams* set = StateOp_Edit_SetCrop(app_state->op_list);
+      set->idx = g_edit_view.crop_idx;
+      set->has_crop = !(keep.min.x < edge && keep.min.y < edge && keep.max.x > 1.0f - edge && keep.max.y > 1.0f - edge);
+      set->crop = _Edit_RectThroughTurns(keep, turns, 1);
+      set->has_place = 1;
+      set->place = R2F32P(full.min.x + keep.min.x * full_dim.x, full.min.y + keep.min.y * full_dim.y, full.min.x + keep.max.x * full_dim.x,
+                          full.min.y + keep.max.y * full_dim.y);
+   }
+   g_edit_view.crop_open = 0;
+   g_edit_view.crop_held = 0;
+}
+
 // The notes strip under the slide. A click on a note: the cursor to pos,
 // the end of its line, to go on typing it. With adds, a new "@note " line
 // at the end of the slide the cursor is on first, and the cursor after it.
@@ -3298,6 +3543,15 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
       g_edit_view.opacity_open = 0;
       g_edit_view.opacity_held = 0;
    }
+   // And crop mode: Esc leaves the picture as it was, Return writes the crop.
+   if (g_edit_view.crop_open) {
+      if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
+         g_edit_view.crop_open = 0;
+         g_edit_view.crop_held = 0;
+      } else if (Core_WM_KeyPress(events, window, 0, WM_Key_Return)) {
+         _Edit_CropDone(app_state);
+      }
+   }
 
    //- bgz: a piece of the slide dragged by the mouse (place\place.c): Esc
    // gives it up, before Esc does anything else
@@ -3686,7 +3940,9 @@ _Edit_DrawSlide(UI_Box* box, void* user_data) {
       Caret_BeforeDraw(app_state);
       Place_PutDrag(app_state, app_state->slide_idx);
       _Edit_PutOpacity(app_state, app_state->slide_idx);
+      _Edit_PutCrop(app_state, app_state->slide_idx);
       View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], slide->page, slide->board, 1.0f, &hits);
+      _Edit_TakeCrop(app_state, app_state->slide_idx);
       _Edit_TakeOpacity(app_state, app_state->slide_idx);
       Place_TakeDrag(app_state, app_state->slide_idx);
       Caret_AfterDrawOf(app_state, app_state->slide_idx);
@@ -3721,7 +3977,9 @@ _Edit_DrawThumb(UI_Box* box, void* user_data) {
    B32 is_showing = (thumb->slide_idx == app_state->slide_idx);
    Place_PutDrag(app_state, thumb->slide_idx);
    _Edit_PutOpacity(app_state, thumb->slide_idx);
+   _Edit_PutCrop(app_state, thumb->slide_idx);
    View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[thumb->slide_idx], rect, is_showing ? 1.0f : 0.8f, 0);
+   _Edit_TakeCrop(app_state, thumb->slide_idx);
    _Edit_TakeOpacity(app_state, thumb->slide_idx);
    Place_TakeDrag(app_state, thumb->slide_idx);
 }
@@ -3772,6 +4030,7 @@ _Edit_LayoutPreview(const App_State* app_state, Rng2F32 page, F32 ui) {
    D_Bucket* bucket = Core_D_BucketMake();
    // With a piece being dragged where the mouse has it (place\place.c).
    Place_PutDrag(app_state, app_state->slide_idx);
+   _Edit_PutCrop(app_state, app_state->slide_idx);
    Core_D_BucketScope(bucket) {
       Caret_BeforeDraw(app_state);
       View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, slide, page, g_edit_view.board, 1.0f, &hits);
@@ -3786,6 +4045,7 @@ _Edit_LayoutPreview(const App_State* app_state, Rng2F32 page, F32 ui) {
          View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, slide, page, g_edit_view.board, 1.0f, &hits);
       }
    }
+   _Edit_TakeCrop(app_state, app_state->slide_idx);
    Place_TakeDrag(app_state, app_state->slide_idx);
    Caret_AfterDrawOf(app_state, app_state->slide_idx);
 
@@ -3883,6 +4143,9 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_ShapeChange, // with value: an Edit_ShapeChange of the shape picked
    _Edit_MenuItem_Opacity,     // the opacity slider, for the piece the menu is on
    _Edit_MenuItem_Link,        // the words selected made a link
+   _Edit_MenuItem_Rotate,      // with value: quarter turns clockwise to add, to the picture the menu is on
+   _Edit_MenuItem_Crop,        // crop mode, for the picture the menu is on
+   _Edit_MenuItem_RemoveCrop,
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -3906,6 +4169,9 @@ Edit_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_Place
    g_edit_view.menu_open = 1;
    g_edit_view.menu_pos = pos;
    g_edit_view.opacity_open = 0;
+   if (g_edit_view.crop_open) {
+      _Edit_CropDone(app_state);
+   }
    g_edit_view.menu_has_piece = has_piece;
    g_edit_view.menu_has_text = 0;
    g_edit_view.menu_on_thumb = 0;
@@ -4087,6 +4353,18 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             }
          } else {
             _Edit_MenuAdd(_Edit_MenuItem_ReplacePicture, "Replace with another...", "");
+         }
+         if (!menu_picture->is_shape && !menu_picture->is_sound) {
+            // Turned and cropped (a picture's @rotate and @crop), with how far
+            // it is turned now beside it.
+            U32 turns = menu_picture->has_turns ? (menu_picture->turns & 3) : 0;
+            _Edit_MenuAddValue(_Edit_MenuItem_Rotate, 1, "Rotate right", "");
+            items[count - 1].keys = PushStr8F(UI_BuildArena(), "now %u", turns * 90);
+            _Edit_MenuAddValue(_Edit_MenuItem_Rotate, 3, "Rotate left", "");
+            _Edit_MenuAdd(_Edit_MenuItem_Crop, "Crop...", "");
+            if (menu_picture->has_crop) {
+               _Edit_MenuAdd(_Edit_MenuItem_RemoveCrop, "Remove crop", "");
+            }
          }
          if (Video_NameIsVideo(path) && !Video_NameIsMovingPicture(path)) {
             items[count].keys = menu_slide->video_loop ? Str8Lit("on") : Str8Lit("off");
@@ -4407,6 +4685,51 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          case _Edit_MenuItem_Bold: StateOp_Edit_Wrap(ops)->is_code = 0; break;
          case _Edit_MenuItem_Code: StateOp_Edit_Wrap(ops)->is_code = 1; break;
          case _Edit_MenuItem_Link: StateOp_Edit_MakeLink(ops); break;
+         case _Edit_MenuItem_Rotate:
+         case _Edit_MenuItem_Crop:
+         case _Edit_MenuItem_RemoveCrop: {
+            Deck_Slide*   menu_slide = &app_state->deck->slides[app_state->slide_idx];
+            U64           idx = g_edit_view.menu_idx;
+            Rng2F32       drawn = {0};
+            if (idx >= menu_slide->picture_count || !_Edit_PictureDrawn(idx, &drawn)) {
+               break;
+            }
+            Deck_Picture* picture = &menu_slide->pictures[idx];
+            U32           turns = picture->has_turns ? (picture->turns & 3) : 0;
+            // The part it shows now, as it is shown.
+            Rng2F32 keep = picture->has_crop ? _Edit_RectThroughTurns(picture->crop, turns, 0) : R2F32P(0, 0, 1, 1);
+            if (item->kind == _Edit_MenuItem_Rotate) {
+               // Placed, it is as large as it was, the other way round,
+               // about its middle.
+               Edit_SetTurnsOpParams* set = StateOp_Edit_SetTurns(ops);
+               set->idx = idx;
+               set->turns = (turns + (U32)item->value) & 3;
+               if (picture->place.is_set) {
+                  Vec2F32 middle = V2F32((drawn.min.x + drawn.max.x) * 0.5f, (drawn.min.y + drawn.max.y) * 0.5f);
+                  Vec2F32 half = V2F32(Dim2F32(drawn).y * 0.5f, Dim2F32(drawn).x * 0.5f);
+                  set->has_place = 1;
+                  set->place = _Edit_PageParts(R2F32P(middle.x - half.x, middle.y - half.y, middle.x + half.x, middle.y + half.y));
+               }
+            } else if (item->kind == _Edit_MenuItem_RemoveCrop) {
+               // Placed, all of it, with the part it showed where it was.
+               Edit_SetCropOpParams* set = StateOp_Edit_SetCrop(ops);
+               set->idx = idx;
+               set->has_crop = 0;
+               if (picture->place.is_set) {
+                  set->has_place = 1;
+                  set->place = _Edit_PageParts(_Edit_WholeFromKept(drawn, keep));
+               }
+            } else {
+               // The screen's own, with no op, until it is done.
+               g_edit_view.crop_open = 1;
+               g_edit_view.crop_idx = idx;
+               g_edit_view.crop_slide_idx = app_state->slide_idx;
+               g_edit_view.crop_edit_count = app_state->editor->edit_count;
+               g_edit_view.crop_full = _Edit_PageParts(_Edit_WholeFromKept(drawn, keep));
+               g_edit_view.crop_keep = keep;
+               g_edit_view.crop_held = 0;
+            }
+         } break;
          case _Edit_MenuItem_Larger:
          case _Edit_MenuItem_Smaller:
          case _Edit_MenuItem_UsualSize: {
@@ -4624,6 +4947,150 @@ _Edit_BuildNotes(const App_State* app_state, _Edit_Layout* layout, B32 interacti
 }
 
 ////////////////////////////////
+//~ bgz: crop mode
+//
+// What the menu's Crop... starts, for a picture: it is drawn whole, its
+// @crop off (_Edit_PutCrop), with the part it shows now where it was, and
+// what is cut off under a dark wash. Eight handles on the part to keep - its
+// corners and the middles of its sides - trim it from that side, and a drag
+// inside it moves it over the picture. Done, Return or a click anywhere
+// else writes its @crop line and its @place line - the part kept where it
+// is, at the size it is (Edit_SetCrop): one step to undo. Cancel or Esc
+// leaves it as it was. The text changing, or another slide, ends it with
+// nothing written.
+
+// The handles, round from the top left, and the sides each moves: -1 the
+// left or the top, 1 the right or the bottom.
+PRIVATE S32 _edit_crop_side_x[8] = {-1, 0, 1, 1, 1, 0, -1, -1};
+PRIVATE S32 _edit_crop_side_y[8] = {-1, -1, -1, 0, 1, 1, 1, 0};
+
+PRIVATE void
+_Edit_BuildCrop(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
+   if (!g_edit_view.crop_open) {
+      return;
+   }
+   Editor_Editor* editor = app_state->editor;
+   Deck_Deck*     deck = app_state->deck;
+   if (!interactive || editor == 0 || editor->edit_count != g_edit_view.crop_edit_count || app_state->slide_idx != g_edit_view.crop_slide_idx ||
+       g_edit_view.crop_slide_idx >= deck->slide_count || g_edit_view.crop_idx >= deck->slides[g_edit_view.crop_slide_idx].picture_count) {
+      g_edit_view.crop_open = 0;
+      g_edit_view.crop_held = 0;
+      return;
+   }
+   F32     ui = layout->ui;
+   Rng2F32 page = g_edit_view.page;
+   Vec2F32 page_dim = Dim2F32(page);
+   Rng2F32 full = g_edit_view.crop_full;
+   Rng2F32 full_px = R2F32P(page.min.x + full.min.x * page_dim.x, page.min.y + full.min.y * page_dim.y, page.min.x + full.max.x * page_dim.x,
+                            page.min.y + full.max.y * page_dim.y);
+   Vec2F32 full_dim = Dim2F32(full_px);
+   if (full_dim.x <= 0 || full_dim.y <= 0) {
+      return;
+   }
+
+   //- bgz: what the mouse holds, moved with it
+   if (g_edit_view.crop_held != 0) {
+      if (!Core_WM_KeyIsDown(WM_Key_LeftMouseButton)) {
+         g_edit_view.crop_held = 0;
+      } else {
+         Vec2F32 mouse = UI_Mouse();
+         F32     dx = (mouse.x - g_edit_view.crop_held_mouse.x) / full_dim.x;
+         F32     dy = (mouse.y - g_edit_view.crop_held_mouse.y) / full_dim.y;
+         Rng2F32 from = g_edit_view.crop_held_keep;
+         Rng2F32 keep = from;
+         if (g_edit_view.crop_held == 9) {
+            // All of it, as far as the picture goes.
+            dx = Clamp(-from.min.x, dx, 1.0f - from.max.x);
+            dy = Clamp(-from.min.y, dy, 1.0f - from.max.y);
+            keep = R2F32P(from.min.x + dx, from.min.y + dy, from.max.x + dx, from.max.y + dy);
+         } else {
+            S32 side_x = _edit_crop_side_x[g_edit_view.crop_held - 1];
+            S32 side_y = _edit_crop_side_y[g_edit_view.crop_held - 1];
+            if (side_x < 0) keep.min.x = Clamp(0.0f, from.min.x + dx, from.max.x - DECK_CROP_MIN);
+            if (side_x > 0) keep.max.x = Clamp(from.min.x + DECK_CROP_MIN, from.max.x + dx, 1.0f);
+            if (side_y < 0) keep.min.y = Clamp(0.0f, from.min.y + dy, from.max.y - DECK_CROP_MIN);
+            if (side_y > 0) keep.max.y = Clamp(from.min.y + DECK_CROP_MIN, from.max.y + dy, 1.0f);
+         }
+         g_edit_view.crop_keep = keep;
+      }
+   }
+   Rng2F32 keep = g_edit_view.crop_keep;
+   Rng2F32 keep_px = R2F32P(full_px.min.x + keep.min.x * full_dim.x, full_px.min.y + keep.min.y * full_dim.y,
+                            full_px.min.x + keep.max.x * full_dim.x, full_px.min.y + keep.max.y * full_dim.y);
+
+   //- bgz: Done and Cancel, under the picture - or over its bottom, at the
+   // preview's
+   FNT_Tag font = app_state->fonts.regular;
+   F32     px = layout->ui_px;
+   F32     row_h = (F32)(S32)(Text_LineHeight(font, px) * 1.8f);
+   F32     gap = (F32)(S32)(8.0f * ui);
+   F32     row_y = (F32)(S32)Min(full_px.max.y + gap, layout->preview.max.y - row_h - gap);
+   F32     row_x = (F32)(S32)Clamp(layout->preview.min.x + gap, full_px.min.x, Max(layout->preview.max.x - 220.0f * ui, layout->preview.min.x));
+   F32     word_w = 0;
+   B32     is_done = 0;
+   B32     is_cancel = 0;
+   is_done |= _Edit_BuildMenuWord(font, px, row_x, row_y, row_h, ui, Str8Lit("Done"), 1, 901, 0, &word_w);
+   is_cancel |= _Edit_BuildMenuWord(font, px, row_x + word_w + gap, row_y, row_h, ui, Str8Lit("Cancel"), 0, 901, 1, &word_w);
+
+   //- bgz: the handles, then the part kept, then its edge
+   F32 handle = (F32)(S32)Max(9.0f * ui, 6.0f);
+   F32 xs[3] = {keep_px.min.x, (keep_px.min.x + keep_px.max.x) * 0.5f, keep_px.max.x};
+   F32 ys[3] = {keep_px.min.y, (keep_px.min.y + keep_px.max.y) * 0.5f, keep_px.max.y};
+   for (U32 i = 0; i < 8; i += 1) {
+      S32       side_x = _edit_crop_side_x[i];
+      S32       side_y = _edit_crop_side_y[i];
+      Vec2F32   at = V2F32(xs[side_x + 1], ys[side_y + 1]);
+      Rng2F32   rect = R2F32P(at.x - handle * 0.5f, at.y - handle * 0.5f, at.x + handle * 0.5f, at.y + handle * 0.5f);
+      UI_SetNextBackgroundColor(V4F32(1, 1, 1, 1));
+      UI_Box*   box = FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_MouseClickable, rect, "###edit crop handle %u", i);
+      box->hover_cursor = (side_x == 0) ? WM_Cursor_UpDown : (side_y == 0) ? WM_Cursor_LeftRight
+                          : (side_x == side_y)                              ? WM_Cursor_DownRight
+                                                                            : WM_Cursor_UpRight;
+      FR_BuildEdge(Pad2F32(rect, 1.0f), 1.0f, V4F32(0, 0, 0, 0.7f), "###edit crop handle edge %u", i);
+      if (UI_SignalFromBox(box).f & UI_SignalFlag_LeftPressed) {
+         g_edit_view.crop_held = i + 1;
+         g_edit_view.crop_held_keep = keep;
+         g_edit_view.crop_held_mouse = UI_Mouse();
+      }
+   }
+   UI_Box* kept_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, keep_px, "###edit crop kept");
+   kept_box->hover_cursor = WM_Cursor_Pointer;
+   if (UI_SignalFromBox(kept_box).f & UI_SignalFlag_LeftPressed) {
+      g_edit_view.crop_held = 9;
+      g_edit_view.crop_held_keep = keep;
+      g_edit_view.crop_held_mouse = UI_Mouse();
+   }
+   FR_BuildEdge(Pad2F32(keep_px, 1.0f), 2.0f, V4F32(1, 1, 1, 0.95f), "###edit crop edge");
+
+   //- bgz: what is cut off, under a wash: the four sides around the part kept
+   Rng2F32 washes[4] = {
+       R2F32P(full_px.min.x, full_px.min.y, full_px.max.x, keep_px.min.y),
+       R2F32P(full_px.min.x, keep_px.max.y, full_px.max.x, full_px.max.y),
+       R2F32P(full_px.min.x, keep_px.min.y, keep_px.min.x, keep_px.max.y),
+       R2F32P(keep_px.max.x, keep_px.min.y, full_px.max.x, keep_px.max.y),
+   };
+   for (U32 i = 0; i < ArrayCount(washes); i += 1) {
+      if (washes[i].max.x > washes[i].min.x && washes[i].max.y > washes[i].min.y) {
+         UI_SetNextBackgroundColor(V4F32(0.0f, 0.0f, 0.0f, 0.6f));
+         FR_BuildRectBox(UI_BoxFlag_DrawBackground, washes[i], "###edit crop wash %u", i);
+      }
+   }
+   FR_BuildEdge(full_px, 1.0f, V4F32(1, 1, 1, 0.35f), "###edit crop whole");
+
+   //- bgz: anywhere else: a click is done, and is not a click on what is there
+   UI_Signal away = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable, R2F32P(0, 0, 100000.0f, 100000.0f), "###edit crop away"));
+   if (g_edit_view.crop_held == 0 && (away.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_RightPressed))) {
+      is_done = 1;
+   }
+   if (is_cancel) {
+      g_edit_view.crop_open = 0;
+      g_edit_view.crop_held = 0;
+   } else if (is_done) {
+      _Edit_CropDone(app_state);
+   }
+}
+
+////////////////////////////////
 //~ bgz: the opacity slider
 //
 // What the menu's Opacity opens, where the menu was, for the piece it was on:
@@ -4743,16 +5210,34 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
    StateOp_List*  ops = app_state->op_list;
    F32            ui = layout->ui;
 
-   //- bgz: the opacity slider and the right-click menu, over everything else here
+   //- bgz: the mouse on a link: its address, over everything
+   B32 links_are_good = interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.crop_open &&
+                        !g_edit_view.is_drawing && g_place_view.drag.state == Place_DragState_None &&
+                        g_edit_view.hits_edit_count == app_state->parsed_edit_count;
+   if (links_are_good) {
+      Vec2F32 mouse = UI_Mouse();
+      for (U64 i = 0; i < g_edit_view.link_count; i += 1) {
+         View_Link* link = &g_edit_view.links[i];
+         if (Contains2F32(link->rect, mouse)) {
+            String8 address = Str8(link->address, link->address_size);
+            String8 tip = (address.size == 0) ? Str8Lit("No address yet: it goes between ( and )")
+                                              : PushStr8F(app_state->frame_arena, "%S    Ctrl+click to open", address);
+            FR_BuildTip(app_state->fonts.regular, layout->ui_px, ui, link->rect, layout->preview, tip);
+            break;
+         }
+      }
+   }
+
+   //- bgz: crop mode, the opacity slider and the right-click menu, over
+   // everything else here
+   _Edit_BuildCrop(app_state, layout, interactive);
    _Edit_BuildOpacity(app_state, layout, interactive);
    _Edit_BuildMenu(app_state, layout, interactive);
 
    //- bgz: with Ctrl down, the slide's links, over its pieces: a click on one
    // opens it, where Ctrl+click would otherwise pick the piece. Without Ctrl
    // a click on a link's words is a click on words.
-   if (interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.is_drawing &&
-       g_place_view.drag.state == Place_DragState_None && (Core_WM_GetModifiers() & WM_Modifier_Ctrl) &&
-       g_edit_view.hits_edit_count == app_state->parsed_edit_count) {
+   if (links_are_good && (Core_WM_GetModifiers() & WM_Modifier_Ctrl)) {
       for (U64 i = 0; i < g_edit_view.link_count; i += 1) {
          View_Link* link = &g_edit_view.links[i];
          UI_Box*    link_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, link->rect, "###edit link %llu", (unsigned long long)i);

@@ -96,6 +96,11 @@ void FR_DrawUITree(UI_State* ui_state);
 // A line of words at top_left, as Text_Draw would put it, px tall, in color
 // (frame.c).
 void FR_BuildWords(FNT_Tag font, F32 px, Vec2F32 top_left, Vec4F32 color, String8 words, char* fmt, ...);
+// A small panel of words under anchor, or over it where bounds has no room
+// under it, kept inside bounds: a link's address where the mouse is on the
+// link. Built before what it is over, as boxes built earlier are on top
+// (frame.c). One a frame per UI build.
+void FR_BuildTip(FNT_Tag font, F32 px, F32 ui, Rng2F32 anchor, Rng2F32 bounds, String8 words);
 
 // What the UI's signal counts for a notch of the wheel (UI_SignalFromBox's
 // scroll, with the slideshow's UI_AnimationInfo).

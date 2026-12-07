@@ -275,9 +275,17 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
       F32     slide_h = Min(slide_w * VIEW_PAGE_H / VIEW_PAGE_W, Dim2F32(left).y * 0.66f);
       Rng2F32 slide_rect = View_PageRectFromRect(R2F32P(left.min.x, left.min.y, left.max.x, left.min.y + slide_h));
       slide_rect = R2F32P(left.min.x, left.min.y, left.min.x + Dim2F32(slide_rect).x, left.min.y + Dim2F32(slide_rect).y);
-      // Its links, over it: a click opens one. The slide's box takes no
-      // clicks.
+      // Its links, over it: a click opens one, and the mouse on one shows
+      // its address. The slide's box takes no clicks.
       if (_presenter_links_slide_idx == slide_idx) {
+         Vec2F32 mouse = UI_Mouse();
+         for (U64 i = 0; i < _presenter_link_count; i += 1) {
+            if (Contains2F32(_presenter_links[i].rect, mouse) && _presenter_links[i].address_size != 0) {
+               FR_BuildTip(fonts->regular, label_px, ui, _presenter_links[i].rect, R2F32P(0, 0, window_dim.x, window_dim.y),
+                           Str8(_presenter_links[i].address, _presenter_links[i].address_size));
+               break;
+            }
+         }
          for (U64 i = 0; i < _presenter_link_count; i += 1) {
             UI_Box* link_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, _presenter_links[i].rect, "###presenter link %llu", (unsigned long long)i);
             link_box->hover_cursor = WM_Cursor_HandPoint;

@@ -15,7 +15,7 @@ Not app state: the window itself, a `Presenter_Window` (presenter.h) of main.c's
 
 - `Presenter_OpenWindow`, `Presenter_CloseWindow`: open the window and show it drawn, and close it. Between frames only, from main.c's loop: not ops.
 - `Presenter_Input`: takes the window's events off the frame's.
-- `Presenter_Draw`: builds and draws the window, in its own frame after the main window's. Its clicks push ops, run at the start of the next frame: `App_GoToSlide` for a slide, `App_OpenLink` for a link on the slide showing, slide_video's `SlideVideo_ToggleSlide` for the video's button, and its own for the clock.
+- `Presenter_Draw`: builds and draws the window, in its own frame after the main window's. Its clicks push ops, run at the start of the next frame: `App_GoToSlide` for a slide, `App_OpenLink` for a link on the slide showing (the mouse on one shows its address under it), slide_video's `SlideVideo_ToggleSlide` for the video's button, and its own for the clock.
 - Ops: `Presenter_ToggleClock`, `Presenter_ResetClock`.
 
 ## Used by

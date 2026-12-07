@@ -1024,33 +1024,52 @@ Editor_Draw(Editor_Editor* editor, Arena* arena, Editor_Box box) {
          // In a line of words, the marks of words with a look of their own
          // - "{red 1.5:" and "}" (deck.h) - are dim, and the words between
          // them in their colour, if they have one: drawn a part at a time,
-         // each where its letters are.
+         // each where its letters are. A link's words - in a heading too -
+         // are in the link colour, and its [ and ](address) dim.
          B32 is_words = !(line.size >= 1 && (line.str[0] == '#' || line.str[0] == '@' || line.str[0] == '!'));
-         B32 has_brace = 0;
-         for (U64 i = line_start; i < line_end && is_words && !has_brace; i += 1) {
-            has_brace = (editor->text[i] == '{');
+         B32 can_link = !(line.size >= 1 && (line.str[0] == '@' || line.str[0] == '!'));
+         B32 has_mark = 0;
+         for (U64 i = line_start; i < line_end && !has_mark; i += 1) {
+            has_mark = (is_words && editor->text[i] == '{') || (can_link && editor->text[i] == '[');
          }
-         if (is_words && has_brace) {
+         if (has_mark) {
             String8 whole = Str8(editor->text + line_start, line_end - line_start);
             Vec4F32 mark_color = V4F32(0.52f, 0.55f, 0.62f, 1.0f);
+            Vec4F32 link_color = V4F32(0.35f, 0.82f, 0.95f, 1.0f);
             Vec4F32 words_color = color;
             Vec4F32 part_color = color;
             U64     part_start = row.start;
             U64     mark_end = 0; // one past the mark the letters gone through are in
             B32     in_span = 0;
+            B32     in_link = 0;
+            U64     link_words_end = 0;
+            U64     link_end = 0;
             for (U64 i = line_start; i <= row.end && i <= line_end; i += 1) {
                Vec4F32 at_color = words_color;
                if (i < line_end && i >= mark_end) {
                   Deck_Span span = {0};
-                  U64       open = (!in_span && editor->text[i] == '{') ? Deck_SpanOpenAt(whole, i - line_start, &span) : 0;
+                  Deck_Link link = {0};
+                  U64       open = (is_words && !in_span && editor->text[i] == '{') ? Deck_SpanOpenAt(whole, i - line_start, &span) : 0;
+                  U64       link_open = (can_link && !in_link && editor->text[i] == '[') ? Deck_LinkOpenAt(whole, i - line_start, &link) : 0;
                   if (open != 0) {
                      in_span = 1;
                      mark_end = i + open;
-                     words_color = span.has_color ? span.color : color;
+                     words_color = span.has_color ? span.color : (in_link ? link_color : color);
                      words_color.w = 1.0f;
                   } else if (in_span && editor->text[i] == '}') {
                      in_span = 0;
                      mark_end = i + 1;
+                     words_color = in_link ? link_color : color;
+                  } else if (link_open != 0) {
+                     in_link = 1;
+                     mark_end = i + link_open;
+                     link_words_end = line_start + link.words_end;
+                     link_end = line_start + link.end;
+                     words_color = link_color;
+                  } else if (in_link && i == link_words_end) {
+                     in_link = 0;
+                     in_span = 0;
+                     mark_end = link_end;
                      words_color = color;
                   }
                }

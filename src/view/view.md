@@ -16,6 +16,7 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 - A shape (an `@shape` line, deck.h) is drawn by `_View_DrawShape` where its place is, or in the middle of the page with none: a rect, an oval (a rect with round ends: a circle in a square place), filled or an outline, or a line or an arrow from one side or corner of its place to the other, as round dots close together. It takes no room from the words or the other pictures, and is in the stack below as a picture is.
 - A sound file (deck's `is_sound`) is drawn by `_View_DrawSound` only when there is a hit list - the edit screen's slide - as a box with the file's name at its top, where its place is, or at the page's bottom left with none (several with none, one above another). The edit screen puts the sound's controls along the box's bottom. It takes no room from the words or the pictures. Presenting, in the presenter and on the small slides, nothing of it is drawn.
 - A piece's @opacity (deck's `has_opacity`, `opacity`) multiplies the alpha it is drawn with: a picture's, a video's and a shape's in the stack and behind the words, a block's in `_View_Body`, the title's (its bar too) in `_View_Title`. The same everywhere a slide is drawn. Its hits and boxes are as they were, so a piece at 0 can still be clicked on the edit screen.
+- A picture's @crop and @rotate (deck's `crop`, `turns`): only the cropped part of the file is drawn, turned (the renderer's `uv_turns`, quarter turns of which corner of the source each corner of the rect shows), and its shape - its fit in its place, the stack's sizes, a picture behind the words - is that of the part, turned. Its hit and its place are that box, so picking and the handles follow it. The same everywhere a slide is drawn; a video's frames and a gif's too.
 - `VIEW_MARGIN_X`, `VIEW_MARGIN_TOP`, `VIEW_MARGIN_BOTTOM`: the page's margins.
 
 ## Used by
@@ -29,7 +30,7 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 
 - `_View_PiecesFromText` reads `{red 1.5:words}` (deck's `Deck_SpanOpenAt`) beside bold and code: the pieces inside have a colour and a scale, and `_View_RichLines` makes a line as tall as its largest words.
 - It reads links too, `[words](address)` (deck's `Deck_LinkOpenAt`): their words are drawn in the theme's accent colour (unless they have a colour of their own) and underlined, the spaces between them too. With a hit list, where they were drawn goes in its `links` (`View_Link`: one per line of a link's words, with a copy of the address), up to `VIEW_MAX_LINKS`; a block's are cut to what of it shows. `View_LinkAt` says which a point is on. A title or a heading with a `[` in it is drawn a piece at a time for them.
-- Who opens them: frame.c presenting (a click), presenter (a click on the slide showing), edit (Ctrl+click), each with app_state.c's `App_OpenLink`.
+- Who opens them: frame.c presenting (a click), presenter (a click on the slide showing), edit (Ctrl+click), each with app_state.c's `App_OpenLink`. The presenter window and the edit screen show a link's address with the mouse on it; presenting on the main window does not, as the audience sees that window.
 
 ## What is over what
 

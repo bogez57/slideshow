@@ -17,6 +17,8 @@ PRIVATE Complete_Item _complete_lines[] = {
     {Str8LitComp("@color"), Str8LitComp("the colour of this block's words"), 1},
     {Str8LitComp("@align"), Str8LitComp("this block's lines left, center or right"), 1},
     {Str8LitComp("@opacity"), Str8LitComp("how much of this block shows, 0 to 100"), 1},
+    {Str8LitComp("@crop"), Str8LitComp("the part of the picture under this line to show"), 1},
+    {Str8LitComp("@rotate"), Str8LitComp("turns the picture under this line: 90, 180 or 270"), 1},
     {Str8LitComp("@layout"), Str8LitComp("how this slide is laid out"), 1},
     {Str8LitComp("@theme"), Str8LitComp("the whole deck's colours"), 1},
     {Str8LitComp("@video"), Str8LitComp("how this slide's video plays"), 1},
@@ -55,6 +57,16 @@ PRIVATE Complete_Item _complete_video[] = {
 PRIVATE Complete_Item _complete_opacity[] = {
     {Str8LitComp("picture"), Str8LitComp("the picture, video or shape under this line, then 0 to 100"), 1},
     {Str8LitComp("title"), Str8LitComp("the slide's title, then 0 to 100"), 1},
+};
+
+PRIVATE Complete_Item _complete_crop[] = {
+    {Str8LitComp("picture"), Str8LitComp("then left top width height of the file's picture, 0 to 1"), 1},
+};
+
+PRIVATE Complete_Item _complete_rotate[] = {
+    {Str8LitComp("90"), Str8LitComp("a quarter turn to the right"), 0},
+    {Str8LitComp("180"), Str8LitComp("upside down"), 0},
+    {Str8LitComp("270"), Str8LitComp("a quarter turn to the left"), 0},
 };
 
 PRIVATE Complete_Item _complete_shapes[] = {
@@ -175,6 +187,11 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
       from_count = 3;
    } else if (word_count == 1 && _Complete_WordIs(0, "@opacity")) {
       _Complete_From(_complete_opacity);
+   } else if (word_count == 1 && _Complete_WordIs(0, "@crop")) {
+      _Complete_From(_complete_crop);
+   } else if ((word_count == 1 || (word_count == 2 && (_Complete_WordIs(1, "picture") || _Complete_WordIs(1, "video")))) &&
+              _Complete_WordIs(0, "@rotate")) {
+      _Complete_From(_complete_rotate);
    } else if (word_count == 1 && _Complete_WordIs(0, "@shape")) {
       _Complete_From(_complete_shapes);
    } else if (word_count == 1 && _Complete_WordIs(0, "@layout")) {
@@ -274,8 +291,10 @@ _Complete_HintFromState(const App_State* app_state, Arena* arena) {
 
    // @place with no kind after it is the block's words: the numbers start
    // a word sooner.
+   // @crop's numbers are as @place's, parts of the file's picture.
    B32 place_has_kind = (line.word_count >= 2 && !_Complete_IsNumber(line.words[1]));
-   if (_Complete_WordIs(0, "@place") && (line.word_count >= 2 || (!at_space && _Complete_IsNumber(line.prefix)))) {
+   B32 is_crop = _Complete_WordIs(0, "@crop");
+   if ((_Complete_WordIs(0, "@place") || is_crop) && (line.word_count >= 2 || (!at_space && _Complete_IsNumber(line.prefix)))) {
       // The numbers there are still to write: all four after the kind, and
       // one fewer for each written. With one being typed, those after it.
       char* names[4] = {"left", "top", "width", "height"};
@@ -285,7 +304,7 @@ _Complete_HintFromState(const App_State* app_state, Arena* arena) {
          for (U64 i = written; i < 4; i += 1) {
             Str8ListPushF(arena, &parts, "%s%s", (i == written && at_space) ? "" : " ", names[i]);
          }
-         Str8ListPush(arena, &parts, Str8Lit("    each a part of the slide, 0 to 1"));
+         Str8ListPush(arena, &parts, is_crop ? Str8Lit("    each a part of the file's picture, 0 to 1") : Str8Lit("    each a part of the slide, 0 to 1"));
          result = Str8ListJoin(arena, &parts, 0);
       }
    } else if (_Complete_WordIs(0, "@size") && at_space &&

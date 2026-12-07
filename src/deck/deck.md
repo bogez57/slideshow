@@ -32,6 +32,10 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 
 - `@opacity 50`, `@opacity title 50`, `@opacity picture 50` (the format at the top of deck.h): how much of a block, the title or a picture (a video, a shape) shows, 0 to 100. Read into `Deck_Look`'s `has_opacity`, `opacity` (0 to 1) and `opacity_line` for the title and a block, and the same three fields of `Deck_Picture`. A picture's is for the one whose line is right under it, past its @place line; an @place line right above a picture's looks past an @opacity line between them too. Of a block it is always the whole block's: a line of words has none.
 
+## Crop and rotate
+
+- `@crop picture 0.1 0 0.8 1` and `@rotate picture 90` (the format at the top of deck.h; "picture" may be left out, or be "video"): the part of the file's picture to show, left top width height in parts of the file before it is turned, and quarter turns to the right - 90, 180 or 270, any multiple of 90 read the same way round. Read into `Deck_Picture`'s `has_crop`, `crop`, `crop_line` and `has_turns`, `turns` (0 to 3), `turns_line`. Each is for the picture whose line is right under it, past its other @ lines (@place, @opacity, @crop, @rotate in any order); not right above one, it is for the last picture above it. The first line of each kind counts. A crop is held to at least `DECK_CROP_MIN` of each side. A shape has neither.
+
 ## Shapes
 
 - `@shape rect red` and the like (the format at the top of deck.h): a picture with no file, `Deck_Picture`'s `is_shape` and the `shape_` fields, so that it is placed, picked, moved, copied, deleted and stacked as a picture is. Nothing is loaded for it. `Deck_ShapeName`, `Deck_ShapeWayName`, `Deck_ShapeWayStep`: the words of the line. `Deck_PictureLineAt`: whether a line is a picture's, `![...](...)` or `@shape`, for the @place line above it.

@@ -759,6 +759,47 @@ FR_BuildWords(FNT_Tag font, F32 px, Vec2F32 top_left, Vec4F32 color, String8 wor
    ScratchEnd(scratch);
 }
 
+void
+FR_BuildTip(FNT_Tag font, F32 px, F32 ui, Rng2F32 anchor, Rng2F32 bounds, String8 words) {
+   Temp scratch = ScratchBegin(0, 0);
+   F32  pad = (F32)(S32)Max(6.0f * ui, 3.0f);
+   F32  line_h = Text_LineHeight(font, px);
+   F32  max_w = Max(Dim2F32(bounds).x - pad * 4.0f, px * 4.0f);
+   // Too long for the window: its end left out.
+   String8 shown = words;
+   if (Text_Width(font, px, shown) > max_w) {
+      F32 room = max_w - Text_Width(font, px, Str8Lit("..."));
+      U64 lo = 0;
+      U64 hi = words.size;
+      while (lo < hi) {
+         U64 mid = (lo + hi + 1) / 2;
+         if (Text_Width(font, px, Str8Prefix(words, mid)) <= room) {
+            lo = mid;
+         } else {
+            hi = mid - 1;
+         }
+      }
+      while (lo > 0 && lo < words.size && (words.str[lo] & 0xC0) == 0x80) {
+         lo -= 1;
+      }
+      shown =PushStr8F(scratch.arena, "%S...", Str8Prefix(words, lo));
+   }
+   F32 w = (F32)(S32)(Text_Width(font, px, shown) + pad * 2.0f);
+   F32 h = (F32)(S32)(line_h + pad * 2.0f);
+   // Under what it is about, or over it where there is no room under it.
+   F32 x = Clamp(bounds.min.x + pad, anchor.min.x, Max(bounds.max.x - w - pad, bounds.min.x + pad));
+   F32 y = anchor.max.y + pad;
+   if (y + h > bounds.max.y - pad) {
+      y = anchor.min.y - pad - h;
+   }
+   Rng2F32 rect = R2F32P((F32)(S32)x, (F32)(S32)y, (F32)(S32)x + w, (F32)(S32)y + h);
+   FR_BuildWords(font, px, V2F32(rect.min.x + pad, rect.min.y + pad), V4F32(0.93f, 0.93f, 0.93f, 1.0f), shown, "###tip words");
+   FR_BuildEdge(rect, 1.0f, V4F32(1, 1, 1, 0.22f), "###tip edge");
+   UI_SetNextBackgroundColor(V4F32(0.13f, 0.14f, 0.17f, 0.97f));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground, rect, "###tip ground");
+   ScratchEnd(scratch);
+}
+
 // A panel's background at rect, in the colour of tag.
 PRIVATE UI_Box*
 _FR_BuildPanel(String8 tag, Rng2F32 rect, F32 radius, char* key) {
