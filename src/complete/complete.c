@@ -20,6 +20,7 @@ PRIVATE Complete_Item _complete_lines[] = {
     {Str8LitComp("@crop"), Str8LitComp("the part of the picture under this line to show"), 1},
     {Str8LitComp("@rotate"), Str8LitComp("turns the picture under this line: 90, 180 or 270"), 1},
     {Str8LitComp("@flip"), Str8LitComp("mirrors the picture under this line: across, down or both"), 1},
+    {Str8LitComp("@step"), Str8LitComp("presenting, this block comes in on a later press: 1, 2, ..."), 1},
     {Str8LitComp("@layout"), Str8LitComp("how this slide is laid out"), 1},
     {Str8LitComp("@theme"), Str8LitComp("the whole deck's colours"), 1},
     {Str8LitComp("@video"), Str8LitComp("how this slide's video plays"), 1},
@@ -58,6 +59,13 @@ PRIVATE Complete_Item _complete_video[] = {
 PRIVATE Complete_Item _complete_opacity[] = {
     {Str8LitComp("picture"), Str8LitComp("the picture, video or shape under this line, then 0 to 100"), 1},
     {Str8LitComp("title"), Str8LitComp("the slide's title, then 0 to 100"), 1},
+};
+
+// @step is the block's unless it says whose, or "bullets".
+PRIVATE Complete_Item _complete_step[] = {
+    {Str8LitComp("bullets"), Str8LitComp("this slide's bullets come in one press at a time"), 0},
+    {Str8LitComp("picture"), Str8LitComp("the picture, video or shape under this line, then which press"), 1},
+    {Str8LitComp("title"), Str8LitComp("the slide's title, then which press"), 1},
 };
 
 PRIVATE Complete_Item _complete_crop[] = {
@@ -193,6 +201,8 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
       from_count = 3;
    } else if (word_count == 1 && _Complete_WordIs(0, "@opacity")) {
       _Complete_From(_complete_opacity);
+   } else if (word_count == 1 && _Complete_WordIs(0, "@step")) {
+      _Complete_From(_complete_step);
    } else if (word_count == 1 && _Complete_WordIs(0, "@crop")) {
       _Complete_From(_complete_crop);
    } else if ((word_count == 1 || (word_count == 2 && (_Complete_WordIs(1, "picture") || _Complete_WordIs(1, "video")))) &&
@@ -325,6 +335,9 @@ _Complete_HintFromState(const App_State* app_state, Arena* arena) {
       if (line.prefix.size < pattern.size) {
          result = PushStr8F(arena, "%S    red, green and blue, 00 to ff", Str8Skip(pattern, line.prefix.size));
       }
+   } else if (_Complete_WordIs(0, "@step") && line.word_count == 2 && at_space && !_Complete_IsNumber(line.words[1]) &&
+              !_Complete_WordIs(1, "bullets")) {
+      result = Str8Lit("2    which press of the next key it comes in on, presenting");
    } else if (_Complete_WordIs(0, "@note") && line.word_count == 1 && at_space) {
       result = Str8Lit("what to say here: shown beside the slide, not on it");
    }

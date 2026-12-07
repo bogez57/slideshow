@@ -166,6 +166,20 @@
 //                       its @rotate: "across" left to right, "down" top to
 //                       bottom, or both words. Which picture, and "picture":
 //                       as for @rotate
+//    @step 2            when presenting, the block it is in comes in on the
+//                       slide's second press of the next key, not at once:
+//                       a press before the next slide is the slide's next
+//                       step, and a step back takes the last one away.
+//                       "@step title 2" is the title's, "@step picture 2" a
+//                       picture's, video's or shape's - which: as for
+//                       @opacity picture. 0 is at once, as with no line. A
+//                       video starts when it comes in
+//    @step bullets      the slide's bullets come in one press at a time, in
+//                       order: the first on the first press. A bullet in a
+//                       block with an @step of its own comes in no sooner
+//                       than the block. Anywhere on the slide. The edit
+//                       screen and the small slides show a slide with all
+//                       of its steps (Deck_Slide's step_count)
 //    @note Say this    a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
@@ -289,7 +303,17 @@ struct Deck_Look {
    B32     has_opacity;
    F32     opacity;
    Rng1U64 opacity_line;
+
+   // From an @step line: which press of the next key, presenting, the title
+   // or the block comes in on. 0 (as with no such line): at once. Of a
+   // title or a block only, as opacity.
+   B32     has_step;
+   U32     step;
+   Rng1U64 step_line;
 };
+
+// The largest press an @step line can say.
+#define DECK_STEP_MAX 99
 
 // The smallest and the largest an @size line can make words.
 #define DECK_SIZE_MIN 0.25f
@@ -322,6 +346,9 @@ struct Deck_Item {
    // under the block's first words: for this line only. What it does not
    // have is the block's.
    Deck_Look     look;
+   // A bullet on a slide with @step bullets: which press it comes in on,
+   // from 1 in the order of the slide's bullets. 0 for every other line.
+   U32           step;
 };
 
 // One block of a slide's body: its items are item_count of the slide's,
@@ -418,6 +445,11 @@ struct Deck_Picture {
    B32     flip_y;
    Rng1U64 flip_line;
 
+   // From its @step picture line: as Deck_Look's.
+   B32     has_step;
+   U32     step;
+   Rng1U64 step_line;
+
    // For one of a deck's spares only: when it lost its slide.
    U64 spared_us;
 };
@@ -471,6 +503,15 @@ struct Deck_Slide {
    B32 video_loop;   // starts over when it reaches its end
    B32 video_mute;   // no sound from it
    B32 video_manual; // does not start when the slide comes up
+
+   // From the slide's @step bullets line, at step_bullets_line in the
+   // deck's text: its bullets come in a press at a time (Deck_Item's step).
+   B32     step_bullets;
+   Rng1U64 step_bullets_line;
+   // How many presses of the next key the slide has before the next slide:
+   // the latest step of its title, blocks, bullets and pictures. 0 for a
+   // slide that is all there at once.
+   U32 step_count;
 
    // The slide's @note lines, in order: for whoever presents, not on the
    // slide.
@@ -585,6 +626,13 @@ Deck_Deck* Deck_OpenText(String8 text, String8 file);
 // The nearest slide to show from slide_idx on, itself too, going forward
 // (dir over 0) or back: not a board. slide_count if there is none that way.
 U64 Deck_SlideToShow(Deck_Deck* deck, U64 slide_idx, S32 dir);
+
+// Presenting, where one press of the next key - dir over 0 - or of the back
+// key goes from step of slide_idx (step_count's steps, 0 none yet): the
+// slide's next step, else the next slide that is shown, at its start; back,
+// the step before, else the slide before that is shown, with all its steps.
+// Where it is, at either end of the deck.
+void Deck_StepFrom(Deck_Deck* deck, U64 slide_idx, U32 step, S32 dir, U64* slide_out, U32* step_out);
 
 // Which of the slides that are shown slide_idx is, from 1 - or, for a
 // board, the one after it would be - and into count_out how many are shown.

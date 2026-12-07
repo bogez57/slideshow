@@ -178,12 +178,17 @@ struct View_HitList {
 // (slide->layout) says where its picture and words go, and its @place lines
 // (slide->places, and the pictures' and blocks' own) put any of them
 // somewhere else.
-void View_DrawSlide(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 rect, F32 alpha,
-                             View_HitList* hits);
+//
+// step is how many of the slide's steps (deck's @step, Deck_Slide's
+// step_count) have come in: what comes in later keeps its room and is not
+// seen. VIEW_ALL_STEPS for the slide with all of them.
+#define VIEW_ALL_STEPS max_U32
+void View_DrawSlide(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 rect, F32 alpha, U32 step,
+                    View_HitList* hits);
 
 // The same with the page anywhere: not fitted to rect, which is only what
 // is drawn in - the page can be larger than it, or partly off it. For a
 // board (Deck_Slide's is_canvas), which is moved about under the window
-// and has pieces off its page: the edit screen's.
+// and has pieces off its page: the edit screen's. With all its steps.
 void View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect, F32 alpha,
                       View_HitList* hits);

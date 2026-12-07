@@ -402,18 +402,40 @@ SlideVideo_Update(App_State* app_state) {
       } else {
          // Opened when the slide is first drawn, which may be later this
          // frame: until then this is asked again. All of the slide's
-         // videos start together.
-         U64 count = Deck_VideosFromSlide(deck, want - 1, videos);
-         if (count != 0 && Deck_SlideVideosAreOpen(deck, want - 1)) {
-            for (U64 i = 0; i < count; i += 1) {
-               Video_Seek(videos[i], 0);
-               // manual: at its start, and waiting. Paused, its strip
-               // shows, which says there is something to play.
-               Video_SetPlaying(videos[i], !deck->slides[want - 1].video_manual);
+         // videos that are in start together; one that comes in with a
+         // later step (@step) waits for it, at its start.
+         Deck_Slide* slide = &deck->slides[want - 1];
+         if (Deck_SlideVideosAreOpen(deck, want - 1)) {
+            for (U64 i = 0; i < slide->picture_count; i += 1) {
+               Video_Video* video = slide->pictures[i].video;
+               if (video != 0) {
+                  Video_Seek(video, 0);
+                  // manual: at its start, and waiting. Paused, its strip
+                  // shows, which says there is something to play.
+                  Video_SetPlaying(video, !slide->video_manual && slide->pictures[i].step <= app_state->step_idx);
+               }
             }
             app_state->video_auto_slide = want;
+            app_state->video_auto_step = app_state->step_idx;
          }
       }
+   } else if (want != 0 && app_state->step_idx != app_state->video_auto_step) {
+      // A step of the slide came in, or went: its videos start with it, from
+      // their start, and stop with it.
+      Deck_Slide* slide = &deck->slides[want - 1];
+      U32         step = app_state->step_idx;
+      for (U64 i = 0; i < slide->picture_count; i += 1) {
+         Video_Video* video = slide->pictures[i].video;
+         U32          video_step = slide->pictures[i].step;
+         if (video != 0 && video_step > step) {
+            Video_SetPlaying(video, 0);
+            Video_Seek(video, 0);
+         } else if (video != 0 && video_step > app_state->video_auto_step) {
+            Video_Seek(video, 0);
+            Video_SetPlaying(video, !slide->video_manual);
+         }
+      }
+      app_state->video_auto_step = step;
    }
 
    // What each slide's @video line says, of the videos that are open. Asked

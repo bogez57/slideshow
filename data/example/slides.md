@@ -168,6 +168,18 @@ center puts every line in the middle of the slide
 - Fifteen
 - Sixteen
 
+# One press at a time
+
+@step bullets
+
+- While presenting, each press of the next key brings in one more bullet
+- A line of @step bullets anywhere on the slide does that
+- Back takes the last one away again
+- The edit screen always shows the whole slide
+
+@step picture 5
+![](circles.png)
+
 # Notes to yourself
 
 @note This line is a note: it is not on the slide.

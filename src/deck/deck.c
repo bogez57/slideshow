@@ -270,7 +270,7 @@ Deck_PictureLineAt(String8 text, U64 at) {
 }
 
 // Whether the line after the one that ends at at is a picture's: past
-// @opacity, @crop, @rotate and @flip lines on the way, and @place lines too with
+// @opacity, @crop, @rotate, @flip and @step lines on the way, and @place lines too with
 // skips_place - those are about the picture under them as well.
 PRIVATE B32
 _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
@@ -281,6 +281,7 @@ _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
                       Str8Match(Str8Prefix(rest, 5), Str8Lit("@crop"), StringMatchFlag_CaseInsensitive) ||
                       Str8Match(Str8Prefix(rest, 7), Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive) ||
                       Str8Match(Str8Prefix(rest, 5), Str8Lit("@flip"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(Str8Prefix(rest, 5), Str8Lit("@step"), StringMatchFlag_CaseInsensitive) ||
                       (skips_place && Str8Match(Str8Prefix(rest, 6), Str8Lit("@place"), StringMatchFlag_CaseInsensitive)));
       if (!is_about) {
          break;
@@ -487,7 +488,7 @@ PRIVATE B32
 _Deck_IsAboutWord(String8 word) {
    String8 words[] = {Str8Lit("@place"), Str8Lit("@size"), Str8Lit("@color"), Str8Lit("@colour"),
                       Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video"), Str8Lit("@opacity"),
-                      Str8Lit("@crop"), Str8Lit("@rotate"), Str8Lit("@flip")};
+                      Str8Lit("@crop"), Str8Lit("@rotate"), Str8Lit("@flip"), Str8Lit("@step")};
    B32 result = 0;
    for (U64 i = 0; i < ArrayCount(words) && !result; i += 1) {
       result = Str8Match(word, words[i], StringMatchFlag_CaseInsensitive);
@@ -537,6 +538,9 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
    B32 waiting_video_loop = 0;
    B32 waiting_video_mute = 0;
    B32 waiting_video_manual = 0;
+   // And for an @step bullets line.
+   B32     has_waiting_step_bullets = 0;
+   Rng1U64 waiting_step_bullets_line = {0};
    // And for @place lines. A picture's waits for the slide's first picture,
    // which can be a few lines on in a slide that has started already.
    Deck_Place waiting_places[Deck_PlaceKind_COUNT] = {0};
@@ -615,6 +619,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          waiting_video_loop = 0;
          waiting_video_mute = 0;
          waiting_video_manual = 0;
+         has_waiting_step_bullets = 0;
          MemoryZeroArray(waiting_places);
          MemoryZeroStruct(&waiting_picture_place);
          MemoryZeroStruct(&waiting_picture_look);
@@ -885,6 +890,57 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             }
             continue;
          }
+         if (Str8Match(word, Str8Lit("@step"), StringMatchFlag_CaseInsensitive)) {
+            // "bullets": the slide's. Else whose and which press, found as
+            // @opacity's are.
+            if (Str8Match(name, Str8Lit("bullets"), StringMatchFlag_CaseInsensitive)) {
+               if (slide != 0 && !slide->step_bullets) {
+                  slide->step_bullets = 1;
+                  slide->step_bullets_line = line_range;
+               } else if (slide == 0 && !has_waiting_step_bullets) {
+                  has_waiting_step_bullets = 1;
+                  waiting_step_bullets_line = line_range;
+               }
+               continue;
+            }
+            U64 kind_end = 0;
+            while (kind_end < name.size && name.str[kind_end] != ' ' && name.str[kind_end] != '\t') kind_end += 1;
+            String8 kind_name = Str8Prefix(name, kind_end);
+            B32     is_picture_kind = (Str8Match(kind_name, Str8Lit("picture"), StringMatchFlag_CaseInsensitive) ||
+                                   Str8Match(kind_name, Str8Lit("video"), StringMatchFlag_CaseInsensitive) ||
+                                   Str8Match(kind_name, Str8Lit("shape"), StringMatchFlag_CaseInsensitive));
+            B32     is_title_kind = Str8Match(kind_name, Str8Lit("title"), StringMatchFlag_CaseInsensitive);
+            B32     is_text_kind = Str8Match(kind_name, Str8Lit("text"), StringMatchFlag_CaseInsensitive);
+            String8 value = (is_picture_kind || is_title_kind || is_text_kind) ? _Deck_Trim(Str8Skip(name, kind_end)) : name;
+            F32     number = 0;
+            if (_Deck_TakeNumber(&value, &number) && _Deck_Trim(value).size == 0) {
+               U32 step = (U32)Clamp(0.0f, number, (F32)DECK_STEP_MAX);
+               if (is_picture_kind) {
+                  Deck_Picture* to = 0;
+                  if (_Deck_PictureLineIsNext(text, pos, 1)) {
+                     to = &waiting_picture_look;
+                  } else if (slide != 0 && slide->picture_count != 0 && !last_picture_passed_over) {
+                     to = &slide->pictures[slide->picture_count - 1];
+                  }
+                  if (to != 0 && !to->has_step) {
+                     to->has_step = 1;
+                     to->step = step;
+                     to->step_line = line_range;
+                  }
+               } else {
+                  Deck_Look* to = is_title_kind ? &waiting_title_look : is_text_kind ? &waiting_text_look : &waiting_bare_look;
+                  if (slide != 0) {
+                     to = is_title_kind ? &slide->title_look : &slide->boxes[slide->box_count - 1].look;
+                  }
+                  if (!to->has_step) {
+                     to->has_step = 1;
+                     to->step = step;
+                     to->step_line = line_range;
+                  }
+               }
+            }
+            continue;
+         }
          B32 is_crop = Str8Match(word, Str8Lit("@crop"), StringMatchFlag_CaseInsensitive);
          B32 is_rotate = Str8Match(word, Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive);
          B32 is_flip = Str8Match(word, Str8Lit("@flip"), StringMatchFlag_CaseInsensitive);
@@ -1107,6 +1163,10 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          slide->video_loop |= waiting_video_loop;
          slide->video_mute |= waiting_video_mute;
          slide->video_manual |= waiting_video_manual;
+         if (has_waiting_step_bullets) {
+            slide->step_bullets = 1;
+            slide->step_bullets_line = waiting_step_bullets_line;
+         }
          MemoryCopyArray(slide->places, waiting_places);
          slide->box_count = 1;
          slide->boxes[0].place = waiting_places[Deck_PlaceKind_Text];
@@ -1137,6 +1197,11 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             bare_look->opacity = waiting_bare_look.opacity;
             bare_look->opacity_line = waiting_bare_look.opacity_line;
          }
+         if (waiting_bare_look.has_step && !bare_look->has_step) {
+            bare_look->has_step = 1;
+            bare_look->step = waiting_bare_look.step;
+            bare_look->step_line = waiting_bare_look.step_line;
+         }
          if (waiting_bare_place.is_set && !bare_place->is_set) {
             *bare_place = waiting_bare_place;
          }
@@ -1150,6 +1215,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       waiting_video_loop = 0;
       waiting_video_mute = 0;
       waiting_video_manual = 0;
+      has_waiting_step_bullets = 0;
       has_rule_pos = 0;
 
       //- bgz: add it
@@ -1250,6 +1316,11 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                picture->flip_y = waiting_picture_look.flip_y;
                picture->flip_line = waiting_picture_look.flip_line;
             }
+            if (waiting_picture_look.has_step) {
+               picture->has_step = 1;
+               picture->step = waiting_picture_look.step;
+               picture->step_line = waiting_picture_look.step_line;
+            }
             MemoryZeroStruct(&waiting_picture_look);
          }
       } else {
@@ -1289,7 +1360,28 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
    U64 slide_idx = 0;
    for (_Deck_SlideNode* node = first_node; node != 0; node = node->next) {
       deck->slides[slide_idx] = node->slide;
+      Deck_Slide* done = &deck->slides[slide_idx];
       slide_idx += 1;
+
+      //- bgz: its steps: the bullets' in turn, and the latest of them all
+      U32 bullet_step = 0;
+      U32 step_count = done->title_look.step;
+      for (U64 i = 0; i < done->box_count; i += 1) {
+         Deck_Box* box = &done->boxes[i];
+         step_count = Max(step_count, box->look.step);
+         Deck_Item* item = box->first_item;
+         for (U64 k = 0; k < box->item_count && item != 0; k += 1, item = item->next) {
+            if (done->step_bullets && item->kind == Deck_ItemKind_Bullet && bullet_step < DECK_STEP_MAX) {
+               bullet_step += 1;
+               item->step = bullet_step;
+               step_count = Max(step_count, item->step);
+            }
+         }
+      }
+      for (U64 i = 0; i < done->picture_count; i += 1) {
+         step_count = Max(step_count, done->pictures[i].step);
+      }
+      done->step_count = done->is_canvas ? 0 : step_count;
    }
 
    ScratchEnd(scratch);
@@ -1306,6 +1398,36 @@ Deck_SlideToShow(Deck_Deck* deck, U64 slide_idx, S32 dir) {
       }
    }
    return result;
+}
+
+void
+Deck_StepFrom(Deck_Deck* deck, U64 slide_idx, U32 step, S32 dir, U64* slide_out, U32* step_out) {
+   U64 result_slide = slide_idx;
+   U32 result_step = step;
+   if (slide_idx < deck->slide_count) {
+      U32 step_count = deck->slides[slide_idx].step_count;
+      step = Min(step, step_count);
+      result_step = step;
+      if (dir > 0) {
+         U64 next_idx = Deck_SlideToShow(deck, slide_idx + 1, 1);
+         if (step < step_count) {
+            result_step = step + 1;
+         } else if (next_idx < deck->slide_count) {
+            result_slide = next_idx;
+            result_step = 0;
+         }
+      } else {
+         U64 prev_idx = (slide_idx > 0) ? Deck_SlideToShow(deck, slide_idx - 1, -1) : deck->slide_count;
+         if (step > 0) {
+            result_step = step - 1;
+         } else if (prev_idx < deck->slide_count) {
+            result_slide = prev_idx;
+            result_step = deck->slides[prev_idx].step_count;
+         }
+      }
+   }
+   *slide_out = result_slide;
+   *step_out = result_step;
 }
 
 U64

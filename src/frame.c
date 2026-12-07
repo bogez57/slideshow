@@ -346,6 +346,7 @@ FR_OpenPath(App_State* app_state, String8 path) {
    U64 now_us = NowTimeUS();
    app_state->deck = deck;
    app_state->slide_idx = first_slide;
+   app_state->step_idx = 0;
    app_state->slide_changed_us = now_us;
    app_state->play_from_us = now_us;
    app_state->playing = 0;
@@ -452,8 +453,10 @@ FR_SyncDeck(App_State* app_state) {
 ////////////////////////////////
 //~ bgz: the presentation: input
 //
-//    next slide       Right, Down, Space, Return, Page Down, left click, wheel down
-//    previous slide   Left, Up, Backspace, Page Up, right click, wheel up
+//    next slide       Right, Down, Space, Return, Page Down, left click, wheel down:
+//                     the slide's next step first, while it has one (@step)
+//    previous slide   Left, Up, Backspace, Page Up, right click, wheel up: its
+//                     last step taken away first
 //    first / last     Home / End
 //    a link           a left click on its words opens it, and is not the
 //                     next slide
@@ -573,62 +576,63 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
       }
    }
 
-   //- bgz: which slide
+   //- bgz: which slide, and which of its steps
    //
    // Worked out here, however many presses there were this frame, and asked
    // for once: the fade is from the slide that was on screen to the one that
-   // ends up showing (App_GoToSlide).
+   // ends up showing (App_GoToSlide). A press is the slide's next step
+   // (deck's @step) while it has one, and back takes the last away
+   // (Deck_StepFrom).
    WM_Key next_keys[] = {WM_Key_Right, WM_Key_Down, WM_Key_Space, WM_Key_Return, WM_Key_PageDown, WM_Key_LeftMouseButton};
    WM_Key prev_keys[] = {WM_Key_Left, WM_Key_Up, WM_Key_Backspace, WM_Key_PageUp, WM_Key_RightMouseButton};
 
-   U64 slide_count = app_state->deck->slide_count;
-   U64 slide_idx = app_state->slide_idx;
+   Deck_Deck* deck = app_state->deck;
+   U64        slide_count = deck->slide_count;
+   U64        slide_idx = app_state->slide_idx;
+   U32        step = app_state->step_idx;
    if (slide_count != 0) {
       U64 last_idx = slide_count - 1;
 
       // A key held down repeats, and each repeat is a press of its own. The
-      // deck does not wrap by hand: next on the last slide stays there.
+      // deck does not wrap by hand: next at the last slide's end stays there.
       for (U64 i = 0; i < ArrayCount(next_keys); i += 1) {
          while (Core_WM_KeyPress(events, window, 0, next_keys[i])) {
-            if (slide_idx < last_idx) {
-               slide_idx += 1;
-            }
+            Deck_StepFrom(deck, slide_idx, step, 1, &slide_idx, &step);
          }
       }
       for (U64 i = 0; i < ArrayCount(prev_keys); i += 1) {
          while (Core_WM_KeyPress(events, window, 0, prev_keys[i])) {
-            if (slide_idx > 0) {
-               slide_idx -= 1;
-            }
+            Deck_StepFrom(deck, slide_idx, step, -1, &slide_idx, &step);
          }
       }
 
-      // The wheel: a slide a notch. A touchpad sends many small movements,
+      // The wheel: a press a notch. A touchpad sends many small movements,
       // which add up here until they come to a notch.
       frame->scroll_left_over += scroll;
       while (frame->scroll_left_over >= _FR_SCROLL_PER_SLIDE) {
          frame->scroll_left_over -= _FR_SCROLL_PER_SLIDE;
-         if (slide_idx < last_idx) {
-            slide_idx += 1;
-         }
+         Deck_StepFrom(deck, slide_idx, step, 1, &slide_idx, &step);
       }
       while (frame->scroll_left_over <= -_FR_SCROLL_PER_SLIDE) {
          frame->scroll_left_over += _FR_SCROLL_PER_SLIDE;
-         if (slide_idx > 0) {
-            slide_idx -= 1;
+         Deck_StepFrom(deck, slide_idx, step, -1, &slide_idx, &step);
+      }
+
+      // The first and the last that are shown: not a board. The first at
+      // its start, the last with all its steps.
+      if (Core_WM_KeyPress(events, window, 0, WM_Key_Home)) {
+         U64 first_shown = Deck_SlideToShow(deck, 0, 1);
+         if (first_shown < slide_count) {
+            slide_idx = first_shown;
+            step = 0;
          }
       }
-
-
-      // The first and the last that are shown: not a board (App_GoToSlide
-      // passes over those on the way).
-      if (Core_WM_KeyPress(events, window, 0, WM_Key_Home)) {
-         U64 first_shown = Deck_SlideToShow(app_state->deck, 0, 1);
-         slide_idx = (first_shown < slide_count) ? first_shown : slide_idx;
-      }
       if (Core_WM_KeyPress(events, window, 0, WM_Key_End)) {
-         U64 last_shown = Deck_SlideToShow(app_state->deck, last_idx, -1);
-         slide_idx = (last_shown < slide_count) ? last_shown : slide_idx;
+         U64 last_shown = Deck_SlideToShow(deck, last_idx, -1);
+         if (last_shown < slide_count) {
+            slide_idx = last_shown;
+            step = deck->slides[last_shown].step_count;
+         }
       }
 
       //- bgz: playing
@@ -641,23 +645,31 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
          playing = !playing;
          play_from_us = now_us;
       }
-      // Only when nothing above moved the deck this frame: a slide changed by
-      // hand starts its turn over (App_GoToSlide).
-      if (playing && slide_count > 1 && slide_idx == app_state->slide_idx) {
+      // Only when nothing above moved the deck this frame: a slide or a step
+      // changed by hand starts its turn over (App_GoToSlide). A turn is a
+      // press: a step of the slide, or the next slide.
+      if (playing && slide_idx == app_state->slide_idx && step == app_state->step_idx) {
          U64 play_us = (U64)(FR_PLAY_SECONDS * 1000000.0f);
          if (now_us - play_from_us >= play_us) {
-            // The next that is shown, and from the last of them the first.
-            U64 next_shown = Deck_SlideToShow(app_state->deck, slide_idx + 1, 1);
-            if (next_shown >= slide_count) {
-               next_shown = Deck_SlideToShow(app_state->deck, 0, 1);
+            // The next press, and from the last slide's end the first.
+            U64 next_idx = slide_idx;
+            U32 next_step = step;
+            Deck_StepFrom(deck, slide_idx, step, 1, &next_idx, &next_step);
+            if (next_idx == slide_idx && next_step == step) {
+               U64 first_shown = Deck_SlideToShow(deck, 0, 1);
+               next_idx = (first_shown < slide_count) ? first_shown : slide_idx;
+               next_step = 0;
             }
-            slide_idx = (next_shown < slide_count) ? next_shown : slide_idx;
+            slide_idx = next_idx;
+            step = next_step;
          }
       }
    }
 
-   if (slide_idx != app_state->slide_idx) {
-      StateOp_App_GoToSlide(ops)->slide_idx = slide_idx;
+   if (slide_idx != app_state->slide_idx || step != app_state->step_idx) {
+      App_GoToSlideOpParams* go = StateOp_App_GoToSlide(ops);
+      go->slide_idx = slide_idx;
+      go->step = step;
    }
 }
 
@@ -715,7 +727,7 @@ _FR_DrawSlide(UI_Box* box, void* user_data) {
       // As far down its blocks' words as it was: not back at their top.
       Caret_BeforeDrawOf(app_state, app_state->fade_from_idx);
       View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->fade_from_idx],
-                     window_rect, 1.0f - fade_t, 0);
+                     window_rect, 1.0f - fade_t, app_state->fade_from_step, 0);
       Caret_AfterDrawOf(app_state, app_state->fade_from_idx);
    }
    if (app_state->slide_idx < deck->slide_count) {
@@ -726,7 +738,7 @@ _FR_DrawSlide(UI_Box* box, void* user_data) {
       View_HitList hits = {0};
       Caret_BeforeDraw(app_state);
       View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], window_rect,
-                     fade_t, &hits);
+                     fade_t, app_state->step_idx, &hits);
       Caret_PresentAfterDraw(app_state, &hits);
       MemoryCopyArray(_frame_state.links, hits.links);
       _frame_state.link_count = hits.link_count;
@@ -839,8 +851,8 @@ _FR_BuildPresentation(const App_State* app_state, Vec2F32 window_dim) {
    if (app_state->show_help) {
       // Pairs: the keys, then what they do.
       String8 rows[][2] = {
-          {Str8Lit("Right, Down, Space, Enter, click"), Str8Lit("Next slide")},
-          {Str8Lit("Left, Up, Backspace, right click"), Str8Lit("Previous slide")},
+          {Str8Lit("Right, Down, Space, Enter, click"), Str8Lit("Next step or slide")},
+          {Str8Lit("Left, Up, Backspace, right click"), Str8Lit("Previous step or slide")},
           {Str8Lit("Mouse wheel"), Str8Lit("Next and previous slide")},
           {Str8Lit("Home, End"), Str8Lit("First and last slide")},
           {Str8Lit("Click a link"), Str8Lit("Open it")},
@@ -924,11 +936,14 @@ _FR_BuildPresentation(const App_State* app_state, Vec2F32 window_dim) {
       F32         small_h = Text_LineHeight(fonts->regular, small_px);
       F32         text_w = Max(window_dim.x - pad * 2.0f, 1.0f);
 
-      // What comes next: the next slide's title, or that this is the last.
-      // On the build arena: its box shows it once the build is done.
+      // What comes next: the slide's next step (@step), the next slide's
+      // title, or that this is the last. On the build arena: its box shows
+      // it once the build is done.
       String8 next = Str8Lit("Next: the end");
       U64 next_idx = Deck_SlideToShow(deck, app_state->slide_idx + 1, 1);
-      if (next_idx < deck->slide_count) {
+      if (app_state->step_idx < slide->step_count) {
+         next = PushStr8F(UI_BuildArena(), "Next: step %u of %u of this slide", app_state->step_idx + 1, slide->step_count);
+      } else if (next_idx < deck->slide_count) {
          Deck_Slide* next_slide = &deck->slides[next_idx];
          String8     next_name = next_slide->title;
          if (next_name.size == 0) {

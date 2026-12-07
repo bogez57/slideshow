@@ -45,8 +45,10 @@ struct App_State {
 
    // A slide's video (slide_video\slide_video.c). video_auto_slide: the slide whose
    // video was started because the presentation came to it, plus one. 0:
-   // none.
+   // none. video_auto_step: the step it was at then, or later, when the
+   // videos that come in with a step were started.
    U64 video_auto_slide;
+   U32 video_auto_step;
 
    // Files on their way into the deck's folder (copy\copy.c).
    Copy_Job* first_copy;
@@ -68,6 +70,10 @@ struct App_State {
    Deck_Deck* deck;
    U64        slide_idx;        // the slide showing
    U64        slide_changed_us; // when it became the one showing. 0: never changed
+   // Presenting: how many of the slide's steps have come in (deck's @step,
+   // Deck_Slide's step_count). Set with the slide (App_GoToSlide); the edit
+   // screen shows every step, and this is 0 again when presenting starts.
+   U32        step_idx;
 
    // A deck from a text file has an editor, which holds the text: the deck
    // is made from the editor's text, not the file's, and made again whenever
@@ -137,6 +143,7 @@ struct App_State {
    // is frame.c's (FR_IsFading).
    B32 fade_active;
    U64 fade_from_idx; // the slide that was showing. Past the last: none, fade from the background
+   U32 fade_from_step; // how many of its steps were in
 
    // Playing: the deck moves on by itself, a slide every FR_PLAY_SECONDS,
    // and from the last slide back to the first.
@@ -188,7 +195,7 @@ struct App_OpenPathOpParams {
 App_OpenPathOpParams* StateOp_App_OpenPath(StateOp_List* ops);
 
 // Opens a link's address (deck.h's Deck_Link) outside the program, with
-// bgz's shell: a web address in the browser, anything else as a file or a
+// what the system has for it: a web address in the browser, anything else as a file or a
 // folder, found from the deck's folder unless it is a whole path. Says so
 // with a notice when nothing could be opened. address must last until the
 // op has run: a copy on ops->arena does.
@@ -199,9 +206,12 @@ struct App_OpenLinkOpParams {
 App_OpenLinkOpParams* StateOp_App_OpenLink(StateOp_List* ops);
 
 // Presenting: shows the slide at slide_idx - the last one, if there are not
-// that many - fading from the one that was showing.
+// that many - fading from the one that was showing, with step of its steps
+// in (no more than it has): 0 at its start, as left unset. Another step of
+// the same slide comes in with no fade.
 typedef struct App_GoToSlideOpParams App_GoToSlideOpParams;
 struct App_GoToSlideOpParams {
    U64 slide_idx;
+   U32 step;
 };
 App_GoToSlideOpParams* StateOp_App_GoToSlide(StateOp_List* ops);

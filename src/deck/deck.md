@@ -12,7 +12,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 ## Functions
 
 - Opening: `Deck_OpenPath` (any kind), `Deck_OpenFolder`, `Deck_OpenFile`, `Deck_OpenText` (from the editor's text), `Deck_Close`.
-- Reading a deck: `Deck_SlideToShow` (the next slide that is not a board, an @canvas slide: those are not presented), `Deck_ShownNumber` (a slide's number among those shown, and how many there are), `Deck_SlideFromTextPos`, `Deck_SlideHasText`, `Deck_PlaceName`, `Deck_ThemeName`, `Deck_LayoutName`, `Deck_NamedColorFromIdx`, `Deck_ColorFromString`.
+- Reading a deck: `Deck_SlideToShow` (the next slide that is not a board, an @canvas slide: those are not presented), `Deck_StepFrom` (a press on or back, by slide and step), `Deck_ShownNumber` (a slide's number among those shown, and how many there are), `Deck_SlideFromTextPos`, `Deck_SlideHasText`, `Deck_PlaceName`, `Deck_ThemeName`, `Deck_LayoutName`, `Deck_NamedColorFromIdx`, `Deck_ColorFromString`.
 - Pictures: `Deck_LoadSlide`, `Deck_LoadSlideOnly`, `Deck_TakeImages` (a deck read again keeps what the old one loaded), `Deck_ReopenPicture`, `Deck_PictureNamesFromFolder`, `Deck_SetPathAlias`, `Deck_ClearPathAlias`.
 - Videos: `Deck_VideoFromSlide`, `Deck_VideosFromSlide`, `Deck_SlideHasVideo`, `Deck_SlideVideosAreOpen`, `Deck_UpdateVideos`. A sound file's line, `![](song.mp3)`, is a picture whose video has no picture: `Deck_Picture`'s `is_sound`, set from the file's name when the text is read, and a video of the slide's in all of these.
 - File names: `Deck_NameIsTextDeck`, `Deck_SortNames`.
@@ -23,7 +23,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 - main.c: an empty deck under the open screen, the first time.
 - view: draws a slide from its fields.
 - edit, place, look, caret: the slide the cursor is on, and where in the text its pieces are.
-- app_state.c, frame.c, presenter: `Deck_SlideToShow`, to pass over boards when presenting.
+- app_state.c, frame.c, presenter: `Deck_SlideToShow`, to pass over boards when presenting, and `Deck_StepFrom` and `step_count`, for the steps.
 - slide_video, presenter: a slide's videos, and the presenter's next slide.
 - copy: path aliases while a video is copied.
 - open: which files are text decks, and their order.
@@ -40,6 +40,13 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 
 - `@crop picture 0.1 0 0.8 1` and `@rotate picture 90` (the format at the top of deck.h; "picture" may be left out, or be "video"): the part of the file's picture to show, left top width height in parts of the file before it is turned, and quarter turns to the right - 90, 180 or 270, any multiple of 90 read the same way round. Read into `Deck_Picture`'s `has_crop`, `crop`, `crop_line` and `has_turns`, `turns` (0 to 3), `turns_line`. Each is for the picture whose line is right under it, past its other @ lines (@place, @opacity, @crop, @rotate in any order); not right above one, it is for the last picture above it. The first line of each kind counts. A crop is held to at least `DECK_CROP_MIN` of each side. A shape has neither. `Deck_PictureTurns`: the turns a picture is drawn with - its @rotate's for a still picture, 0 for a video or a gif, whose frames are drawn as they come; a still's pixels are turned when it is loaded (image), and loaded again when the line changes. `Deck_TurnedFromFile`, `Deck_FileFromTurned`: a point of a picture, in parts of it, through the turns and back.
 - `@flip picture across`, `@flip picture down`, or both words: the picture mirrored left to right, top to bottom, as it is shown - after its @rotate. Read into `has_flip`, `flip_x`, `flip_y`, `flip_line`, found as @rotate's is.
+
+## Steps
+
+- `@step 2`, `@step title 2`, `@step picture 2` (the format at the top of deck.h): presenting, the block, the title or a picture (a video, a shape) comes in on the slide's second press of the next key, not at once. Read into `Deck_Look`'s and `Deck_Picture`'s `has_step`, `step`, `step_line`, found as @opacity's are; 0 is at once, as with no line, and no more than `DECK_STEP_MAX`.
+- `@step bullets`, anywhere on the slide: its bullets come in a press at a time, in order. `Deck_Slide`'s `step_bullets`, `step_bullets_line`, and each bullet's `Deck_Item` `step`, from 1. A bullet of a block with a step of its own comes in no sooner than the block.
+- `Deck_Slide`'s `step_count`: the latest step of anything on the slide, worked out when the text is read. 0 for a slide that is all there at once, and for a board.
+- `Deck_StepFrom`: where one press on or back goes from a slide and a step - the slide's next or last step, else the next slide shown at its start, or the one before with all its steps.
 
 ## Shapes
 

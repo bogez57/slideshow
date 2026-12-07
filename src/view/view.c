@@ -652,10 +652,12 @@ _View_MayHaveSpans(String8 text) {
 // The items of one block of the slide's body - its box_idx-th - from rect's
 // top left down, no wider than rect, at the block's own size if it has one
 // (@size). Returns the y under the last. The caller clips: the hits given
-// are only of what is inside shown, and the runs of everything.
+// are only of what is inside shown, and the runs of everything. A line
+// whose step (@step, the block's or its own) is past step takes its room
+// and is not seen, with no hit, run or link.
 PRIVATE F32
 _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slide* slide, Deck_Box* box, U64 box_idx, Rng2F32 rect,
-           Rng2F32 shown, F32 scale, F32 alpha, View_HitList* hits) {
+           Rng2F32 shown, F32 scale, F32 alpha, U32 step, View_HitList* hits) {
    // A Deck_Align: the block's own (@align), or the layout's.
    B32 box_centered = (B32)Deck_AlignOf(slide, &box->look);
    alpha *= box->look.has_opacity ? box->look.opacity : 1.0f; // @opacity
@@ -689,6 +691,9 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
          heading_color = item->look.color;
       }
       colors = &own_colors;
+      B32           is_in = (box->look.step <= step && item->step <= step);
+      F32           item_alpha = is_in ? alpha : 0.0f;
+      View_HitList* item_hits = is_in ? hits : 0;
       F32 body_px = _VIEW_BODY_PX * unit;
       F32 body_line_height = Text_LineHeight(fonts->regular, body_px);
 
@@ -709,15 +714,16 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
       F32  widest = 0;
       F32* widest_out = (hits != 0) ? &widest : 0;
       runs_of.text_pos = item->text_range.min;
+      runs_of.hits = item_hits;
 
       switch (item->kind) {
       case Deck_ItemKind_Heading: {
          if (_View_MayHaveSpans(item->text)) {
             y = _View_RichLinesOf(arena, fonts, colors, _VIEW_HEADING_PX * unit, item->text, rect.min.x, y, Dim2F32(rect).x,
-                                  _View_Faded(heading_color, alpha), alpha, 1, centered, widest_out, &runs_of, _View_Style_Bold);
+                                  _View_Faded(heading_color, item_alpha), item_alpha, 1, centered, widest_out, &runs_of, _View_Style_Bold);
          } else {
             y = _View_Lines(arena, fonts->bold, _VIEW_HEADING_PX * unit, item->text, rect.min.x, y, Dim2F32(rect).x,
-                            _View_Faded(heading_color, alpha), 1, centered, widest_out, &runs_of);
+                            _View_Faded(heading_color, item_alpha), 1, centered, widest_out, &runs_of);
          }
       } break;
 
@@ -742,7 +748,7 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
             F32 dot_y = (F32)(S32)(y + Text_LineHeight(fonts->regular, px) * 0.54f - dot * 0.5f);
 
             R_Rect2DInst* inst = Core_D_Rect(R2F32P(dot_x, dot_y, dot_x + dot, dot_y + dot), R2F32P(0, 0, 1, 1),
-                                             _View_Faded(dot_color, alpha));
+                                             _View_Faded(dot_color, item_alpha));
             for (U64 i = 0; i < ArrayCount(inst->corner_radii); i += 1) {
                inst->corner_radii[i] = dot * 0.5f;
             }
@@ -759,12 +765,12 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
             y += Text_LineHeight(fonts->regular, px);
          }
          y = _View_RichLines(arena, fonts, colors, px, item->text, text_x, y, rect.max.x - text_x,
-                             _View_Faded(colors->body, alpha), alpha, 1, centered, widest_out, &runs_of);
+                             _View_Faded(colors->body, item_alpha), item_alpha, 1, centered, widest_out, &runs_of);
       } break;
 
       default: {
          y = _View_RichLines(arena, fonts, colors, body_px, item->text, rect.min.x, y, Dim2F32(rect).x,
-                             _View_Faded(colors->body, alpha), alpha, 1, centered, widest_out, &runs_of);
+                             _View_Faded(colors->body, item_alpha), item_alpha, 1, centered, widest_out, &runs_of);
       } break;
       }
 
@@ -777,7 +783,7 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
             F32 hit_x = rect.min.x + (Dim2F32(rect).x - hit_w) * _View_AlignT(centered);
             hit_rect = R2F32P(hit_x, item_y, hit_x + hit_w, y);
          }
-         _View_PushHit(arena, hits, Intersect2F32(hit_rect, shown), item->text_range);
+         _View_PushHit(arena, item_hits, Intersect2F32(hit_rect, shown), item->text_range);
       }
    }
 
@@ -1141,15 +1147,27 @@ _View_Title(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Sli
    return y + bar_gap + bar_h;
 }
 
+PRIVATE void _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect,
+                                F32 alpha, U32 step, View_HitList* hits);
+
 void
-View_DrawSlide(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 rect, F32 alpha,
+View_DrawSlide(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 rect, F32 alpha, U32 step,
                View_HitList* hits) {
-   View_DrawSlideOn(arena, fonts, theme, slide, View_PageRectFromRect(rect), rect, alpha, hits);
+   _View_DrawSlideAt(arena, fonts, theme, slide, View_PageRectFromRect(rect), rect, alpha, step, hits);
 }
 
 void
 View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect, F32 alpha,
                  View_HitList* hits) {
+   _View_DrawSlideAt(arena, fonts, theme, slide, page, rect, alpha, VIEW_ALL_STEPS, hits);
+}
+
+// What of the slide comes in later than step (deck's @step) takes its room
+// and is not seen: drawn at no alpha, with no hits, runs or links for its
+// words, so a link that is not there yet is not clicked.
+PRIVATE void
+_View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect, F32 alpha,
+                  U32 step, View_HitList* hits) {
    Vec2F32 rect_dim = Dim2F32(rect);
    Vec2F32 page_dim = Dim2F32(page);
    if (rect_dim.x <= 0 || rect_dim.y <= 0 || page_dim.x <= 0 || page_dim.y <= 0) {
@@ -1198,7 +1216,8 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    if (behind_idx != max_U64) {
       Deck_Picture* picture = &slide->pictures[behind_idx];
       if (Image_IsLoaded(&picture->image)) {
-         _View_DrawPictureFill(picture, page, alpha * (picture->has_opacity ? picture->opacity : 1.0f));
+         F32 behind_alpha = (picture->step <= step) ? alpha : 0.0f;
+         _View_DrawPictureFill(picture, page, behind_alpha * (picture->has_opacity ? picture->opacity : 1.0f));
          if (has_text) {
             Core_D_Rect(page, R2F32P(0, 0, 1, 1), _View_Faded(colors.background, _VIEW_BEHIND_SCRIM * alpha));
          }
@@ -1333,6 +1352,9 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
          B32           is_loaded = Image_IsLoaded(&picture->image);
          Rng2F32       room = picture_rect;
          F32           picture_alpha = alpha * (picture->has_opacity ? picture->opacity : 1.0f); // @opacity picture
+         if (picture->step > step) {
+            picture_alpha = 0;
+         }
          if (picture->is_shape) {
             Rng2F32 drawn = _View_DrawShape(picture, page, scale, colors.accent, picture_alpha);
             _View_PushHit(arena, hits, drawn, picture->range);
@@ -1375,7 +1397,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
             if (!has_text && !is_placed && beside_count == 1) {
                drawn = page;
             }
-            _View_DrawMissingPicture(fonts, &colors, picture->path, drawn, scale, alpha);
+            _View_DrawMissingPicture(fonts, &colors, picture->path, drawn, scale, (picture->step <= step) ? alpha : 0.0f);
          }
          // A placed picture's hit is the picture as drawn. One that is not
          // placed keeps all of its room, as before there were places - which,
@@ -1395,14 +1417,14 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
             if (is_board) {
                // As far down as its words go: measured first, drawn with
                // nothing of them showing and no hits.
-               F32 words_y = _View_Body(arena, fonts, &colors, slide, block, i, room, R2F32P(0, 0, 0, 0), scale, 0, 0);
+               F32 words_y = _View_Body(arena, fonts, &colors, slide, block, i, room, R2F32P(0, 0, 0, 0), scale, 0, step, 0);
                room.max.y = Max(room.max.y, words_y + 8.0f * scale);
             }
             Rng2F32 shown = Intersect2F32(room, rect);
             Rng2F32 block_rect = room;
             block_rect.min.y -= is_board ? 0 : block->scroll * scale;
             Core_D_PushClip(shown);
-            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, alpha, hits);
+            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, alpha, step, hits);
             Core_D_PopClip();
             _View_PushBox(hits, Deck_PlaceKind_Text, i, room, text_size, room, end_y);
             _View_ScrollBar(hits, &colors, room, page, end_y - block_rect.min.y, block->scroll * scale, scale, alpha);
@@ -1410,7 +1432,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
             Rng2F32 shown = Intersect2F32(body_rect, rect);
             Rng2F32 block_rect = R2F32P(body_rect.min.x, y_at, body_rect.max.x, body_rect.max.y);
             Core_D_PushClip(shown);
-            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, alpha, hits);
+            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, alpha, step, hits);
             Core_D_PopClip();
             y_at = end_y + _View_BlockGap(fonts, scale);
 
@@ -1439,7 +1461,9 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
 
    //- bgz: the title, over them
    if (has_title) {
-      _View_Title(arena, fonts, &colors, slide, title_rect, scale, title_is_big, centered || title_is_big, alpha, 0, hits);
+      B32 title_is_in = (slide->title_look.step <= step);
+      _View_Title(arena, fonts, &colors, slide, title_rect, scale, title_is_big, centered || title_is_big, title_is_in ? alpha : 0.0f, 0,
+                  title_is_in ? hits : 0);
    }
 
    Core_D_PopClip();

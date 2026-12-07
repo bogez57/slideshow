@@ -187,6 +187,7 @@ PRIVATE _Edit_FormatRow _edit_format_rows[] = {
     {Str8LitComp("@note Say this"), Str8LitComp("a note to yourself. N shows notes while presenting"), Str8LitComp("@note Say this"), 6, 14},
     {Str8LitComp("@box"), Str8LitComp("another block of words on the slide, to drag on its own"), Str8LitComp("@box\nText"), 5, 9},
     {Str8LitComp("@video loop"), Str8LitComp("how the slide's video plays: loop, mute, manual"), Str8LitComp("@video loop"), 7, 11},
+    {Str8LitComp("@step bullets"), Str8LitComp("presenting, the slide's bullets come in one press at a time"), Str8LitComp("@step bullets"), 6, 13},
     // What these five do is said in Edit_Build, with what the deck, the slide and the words have now.
     {Str8LitComp("@size"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Size},
     {Str8LitComp("@color"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Color},
@@ -828,6 +829,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (picture->has_flip) {
             _Edit_PieceLinesAdd(lines, text, picture->flip_line.min, none);
          }
+         if (picture->has_step) {
+            _Edit_PieceLinesAdd(lines, text, picture->step_line.min, none);
+         }
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box* block = &slide->boxes[idx];
          Deck_Item* item = block->first_item;
@@ -863,6 +867,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (block->look.has_opacity) {
             _Edit_PieceLinesAdd(lines, text, block->look.opacity_line.min, none);
          }
+         if (block->look.has_step) {
+            _Edit_PieceLinesAdd(lines, text, block->look.step_line.min, none);
+         }
       } else if (kind == Deck_PlaceKind_Title && slide->title.size != 0) {
          // The title's line starts the slide: a --- in its place goes on doing
          // that, with no title.
@@ -882,6 +889,9 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          }
          if (slide->title_look.has_opacity) {
             _Edit_PieceLinesAdd(lines, text, slide->title_look.opacity_line.min, none);
+         }
+         if (slide->title_look.has_step) {
+            _Edit_PieceLinesAdd(lines, text, slide->title_look.step_line.min, none);
          }
       }
    }
@@ -1104,6 +1114,9 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
             Str8ListPush(arena, &lines, PushStr8F(arena, "@flip picture%s%s\n", slide->pictures[idx].flip_x ? " across" : "",
                                                   slide->pictures[idx].flip_y ? " down" : ""));
          }
+         if (slide->pictures[idx].has_step) {
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@step picture %u\n", slide->pictures[idx].step));
+         }
          Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, slide->pictures[idx].range.min));
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box*  block = &slide->boxes[idx];
@@ -1142,6 +1155,9 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
       }
       if (look != 0 && look->has_opacity) {
          Str8ListPush(arena, &looks, PushStr8F(arena, "@opacity %.0f\n", look->opacity * 100.0f));
+      }
+      if (look != 0 && look->has_step) {
+         Str8ListPush(arena, &looks, PushStr8F(arena, "@step %u\n", look->step));
       }
       piece.lines = Str8ListJoin(arena, &lines, 0);
       piece.looks = Str8ListJoin(arena, &looks, 0);
@@ -1802,6 +1818,7 @@ Edit_Present(App_State* app_state, StateOp_List* ops) {
    }
    if (shown_idx < app_state->deck->slide_count) {
       app_state->slide_idx = shown_idx;
+      app_state->step_idx = 0;
       app_state->is_editing = 0;
       // Presenting shows every block from its top (caret\caret.c).
       Caret_ScrollToTop();
@@ -2149,6 +2166,100 @@ Edit_SetOpacity(App_State* app_state, StateOp_List* ops, Edit_SetOpacityOpParams
    editor->last_input_us = NowTimeUS();
 }
 STATE_OP(Edit_SetOpacity)
+
+// Which press, presenting, a piece of the slide showing comes in on: its
+// @step line's, or 0 (at once). Into has_out and line_out, its line.
+PRIVATE U32
+_Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_out, Rng1U64* line_out) {
+   Deck_Deck* deck = app_state->deck;
+   Deck_Look* look = 0;
+   U32        result = 0;
+   *has_out = 0;
+   if (app_state->slide_idx < deck->slide_count) {
+      Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+      if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
+         *has_out = slide->pictures[idx].has_step;
+         *line_out = slide->pictures[idx].step_line;
+         result = slide->pictures[idx].step;
+      } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
+         look = &slide->boxes[idx].look;
+      } else if (kind == Deck_PlaceKind_Title && slide->title.size != 0) {
+         look = &slide->title_look;
+      }
+   }
+   if (look != 0) {
+      *has_out = look->has_step;
+      *line_out = look->step_line;
+      result = look->step;
+   }
+   return result;
+}
+
+typedef struct Edit_SetStepOpParams Edit_SetStepOpParams;
+struct Edit_SetStepOpParams {
+   Deck_PlaceKind kind; // a picture (a video, a shape), a block of the body, or the title
+   U64            idx;  // of the slide showing's pictures or blocks
+   U32            step; // 0: the line taken out
+};
+// The piece's @step line (deck.h) written over the one it has, or as a new
+// line above its own, or at 0 taken out: one step to undo.
+void
+Edit_SetStep(App_State* app_state, StateOp_List* ops, Edit_SetStepOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count) {
+      return;
+   }
+   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+   B32         has_line = 0;
+   Rng1U64     old_line = {0};
+   _Edit_StepOf(app_state, params->kind, params->idx, &has_line, &old_line);
+   char* whose = (params->kind == Deck_PlaceKind_Picture) ? "picture " : (params->kind == Deck_PlaceKind_Title) ? "title " : "";
+
+   B32 was_picked = Edit_PickedIsGood(app_state);
+   if (params->step == 0) {
+      if (has_line) {
+         Edit_TakeOutLine(editor, old_line);
+      }
+   } else {
+      Temp    scratch = ScratchBegin(0, 0);
+      String8 line = PushStr8F(scratch.arena, "@step %s%u", whose, Min(params->step, DECK_STEP_MAX));
+      Edit_PutLineFor(editor, slide, params->kind, params->idx, has_line, old_line, line);
+      ScratchEnd(scratch);
+   }
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetStep)
+
+// The slide showing's @step bullets line (deck.h) written, or taken out when
+// it has one: one step to undo.
+void
+Edit_ToggleStepBullets(App_State* app_state, StateOp_List* ops) {
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count) {
+      return;
+   }
+   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+   if (slide->step_bullets) {
+      Edit_TakeOutLine(editor, slide->step_bullets_line);
+   } else {
+      _Edit_PutSlideLine(editor, slide, Str8Lit("@step bullets"));
+      StateOp_App_Notice(ops)->notice = Str8Lit("Presenting, this slide's bullets come in one press at a time");
+   }
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP_NO_PARAMS(Edit_ToggleStepBullets)
 
 // A piece's opacity fields, into has_out and opacity_out: 0 if there is no
 // such piece.
@@ -4080,7 +4191,8 @@ _Edit_DrawThumb(UI_Box* box, void* user_data) {
    Place_PutDrag(app_state, thumb->slide_idx);
    _Edit_PutOpacity(app_state, thumb->slide_idx);
    _Edit_PutCrop(app_state, thumb->slide_idx);
-   View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[thumb->slide_idx], rect, is_showing ? 1.0f : 0.8f, 0);
+   View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[thumb->slide_idx], rect, is_showing ? 1.0f : 0.8f,
+                  VIEW_ALL_STEPS, 0);
    _Edit_TakeCrop(app_state, thumb->slide_idx);
    _Edit_TakeOpacity(app_state, thumb->slide_idx);
    Place_TakeDrag(app_state, thumb->slide_idx);
@@ -4250,6 +4362,8 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_Crop,        // crop mode, for the picture the menu is on
    _Edit_MenuItem_RemoveCrop,
    _Edit_MenuItem_Background,  // with value: 1 the picture the menu is on made the slide's background, 0 the slide's taken off
+   _Edit_MenuItem_Step,        // with value: the press presenting the piece the menu is on comes in on, 0 at once
+   _Edit_MenuItem_StepBullets, // the slide's @step bullets, on or off
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -4409,6 +4523,20 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          _Edit_MenuAdd(_Edit_MenuItem_Opacity, "Opacity...", "");
          items[count - 1].keys = PushStr8F(UI_BuildArena(), "%u%%", now);
       }
+      // Which press it comes in on, presenting (@step), with the one it is
+      // now beside it. A board is not presented.
+      if (picked == 1 && !g_edit_view.is_board) {
+         B32     has_step = 0;
+         Rng1U64 step_line = {0};
+         U32     now_step = _Edit_StepOf(app_state, g_edit_view.menu_kind, g_edit_view.menu_idx, &has_step, &step_line);
+         if (now_step < DECK_STEP_MAX) {
+            _Edit_MenuAddValue(_Edit_MenuItem_Step, now_step + 1, "Comes in a press later", "");
+            items[count - 1].keys = (now_step == 0) ? Str8Lit("at once") : PushStr8F(UI_BuildArena(), "press %u", now_step);
+         }
+         if (now_step > 0) {
+            _Edit_MenuAddValue(_Edit_MenuItem_Step, now_step - 1, "Comes in a press sooner", "");
+         }
+      }
       if (has_words && g_edit_view.is_board) {
          // On a board Ctrl and the wheel zoom.
          _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
@@ -4519,6 +4647,10 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          if (!g_edit_view.is_board && app_state->slide_idx < app_state->deck->slide_count &&
              Deck_BackgroundOf(&app_state->deck->slides[app_state->slide_idx]) != max_U64) {
             _Edit_MenuAddValue(_Edit_MenuItem_Background, 0, "Remove background", "");
+         }
+         if (!g_edit_view.is_board && app_state->slide_idx < app_state->deck->slide_count) {
+            _Edit_MenuAdd(_Edit_MenuItem_StepBullets, "Bullets one press at a time", "");
+            items[count - 1].keys = app_state->deck->slides[app_state->slide_idx].step_bullets ? Str8Lit("on") : Str8Lit("off");
          }
          if (g_edit_view.is_board) {
             _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the board", "");
@@ -4810,6 +4942,18 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             Edit_SetBackgroundOpParams* set = StateOp_Edit_SetBackground(ops);
             set->removes = (item->value == 0);
             set->idx = g_edit_view.menu_idx;
+         } break;
+         case _Edit_MenuItem_Step: {
+            // Left open: the press it is on now is beside it.
+            Edit_SetStepOpParams* set = StateOp_Edit_SetStep(ops);
+            set->kind = g_edit_view.menu_kind;
+            set->idx = g_edit_view.menu_idx;
+            set->step = (U32)item->value;
+            closes = 0;
+         } break;
+         case _Edit_MenuItem_StepBullets: {
+            StateOp_Edit_ToggleStepBullets(ops);
+            closes = 0;
          } break;
          case _Edit_MenuItem_Rotate:
          case _Edit_MenuItem_Flip:

@@ -25,7 +25,9 @@
 // The show can be run from it. Its keys are the presentation's: every key
 // pressed in it is handed to the main window, and so is its wheel. Its mouse
 // is its own: a click on a link of the slide showing opens it (App_OpenLink),
-// on the next slide or on Next goes on, on Previous back,
+// on the next slide or on Next goes on, on Previous back - a step at a time
+// on a slide with steps (@step), which "Next" shows as the next press will,
+// and the count says how many are in -
 // on a small slide along the bottom to that slide, and on the clock or the
 // two buttons under it stops the clock, starts it again, or sets it to 00:00.
 //
@@ -113,6 +115,7 @@ typedef struct _Presenter_Slide _Presenter_Slide;
 struct _Presenter_Slide {
    const App_State* app_state;
    U64        slide_idx;
+   U32        step;         // how many of its steps are in (view's VIEW_ALL_STEPS)
    Rng2F32    rect;         // exactly: the box's is on whole pixels
    F32        alpha;
    B32        keeps_scroll; // as far down its blocks' words as the screen has them
@@ -136,13 +139,14 @@ _Presenter_DrawSlide(UI_Box* box, void* user_data) {
       // The slide showing: with its links kept.
       View_HitList hits = {0};
       Caret_BeforeDrawOf(app_state, s->slide_idx);
-      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, &hits);
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step,
+                     &hits);
       Caret_AfterDrawOf(app_state, s->slide_idx);
       MemoryCopyArray(_presenter_links, hits.links);
       _presenter_link_count = hits.link_count;
       _presenter_links_slide_idx = s->slide_idx;
    } else {
-      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, 0);
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step, 0);
    }
    if (s->bar > 0) {
       Core_D_Rect(R2F32P(s->rect.min.x, s->rect.max.y - s->bar, s->rect.max.x, s->rect.max.y), R2F32P(0, 0, 1, 1), box->border_color);
@@ -155,6 +159,7 @@ _Presenter_BuildSlide(const App_State* app_state, U64 slide_idx, Rng2F32 rect, B
    _Presenter_Slide* s = PushArray(UI_BuildArena(), _Presenter_Slide, 1);
    s->app_state = app_state;
    s->slide_idx = slide_idx;
+   s->step = VIEW_ALL_STEPS;
    s->rect = rect;
    s->alpha = 1.0f;
    UI_Box* box = FR_BuildRectBox(is_clicked ? UI_BoxFlag_MouseClickable : 0, rect, "%s %llu", key, (unsigned long long)slide_idx);
@@ -295,7 +300,9 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
             }
          }
       }
-      _Presenter_BuildSlide(app_state, slide_idx, slide_rect, 0, 0, "###presenter slide")->keeps_scroll = 1;
+      _Presenter_Slide* showing = _Presenter_BuildSlide(app_state, slide_idx, slide_rect, 0, 0, "###presenter slide");
+      showing->keeps_scroll = 1;
+      showing->step = app_state->step_idx;
 
       //- bgz: its notes, under it
       {
@@ -346,6 +353,11 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          U64     shown_number = Deck_ShownNumber(deck, slide_idx, &shown_count);
          String8 count = PushStr8F(UI_BuildArena(), "Slide %llu of %llu", (unsigned long long)shown_number,
                                    (unsigned long long)shown_count);
+         // And of a slide with steps (@step), how many are in.
+         if (slide->step_count != 0) {
+            count = PushStr8F(UI_BuildArena(), "%S, step %u of %u", count, Min(app_state->step_idx, slide->step_count),
+                              slide->step_count);
+         }
          F32 count_w = Text_Width(fonts->regular, count_px, count);
          if (count_w > right_w && count_w > 0) {
             count_px = (F32)(S32)Max(count_px * right_w / count_w, 8.0f);
@@ -373,7 +385,8 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          F32 under_h = gap * 1.5f + button_h + pad + count_h * 1.5f + clock_h * 1.1f + button_h + gap * 1.5f + label_h;
 
          F32 y = right.min.y;
-         FR_BuildWords(fonts->bold, label_px, V2F32(right.min.x, y), color_dim, Str8Lit("Next"), "###presenter next label");
+         FR_BuildWords(fonts->bold, label_px, V2F32(right.min.x, y), color_dim,
+                       (app_state->step_idx < slide->step_count) ? Str8Lit("Next step") : Str8Lit("Next"), "###presenter next label");
          y += label_h * 1.4f;
 
          // No taller than leaves what goes under it room, nor than a bit over
@@ -387,10 +400,18 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
             next_w = next_h * VIEW_PAGE_W / VIEW_PAGE_H;
          }
          Rng2F32 next_rect = R2F32P(right.min.x, y, right.min.x + next_w, y + next_h);
-         // The next that is shown: not a board.
-         U64     next_idx = Deck_SlideToShow(deck, slide_idx + 1, 1);
-         B32     has_next = (next_idx < deck->slide_count);
-         B32     has_prev = (slide_idx > 0);
+         // What the next press shows: the slide's next step (@step), or the
+         // next slide that is shown - not a board - at its start. And where
+         // a press back goes.
+         U32 step = app_state->step_idx;
+         U64 next_idx = slide_idx;
+         U32 next_step = step;
+         U64 prev_idx = slide_idx;
+         U32 prev_step = step;
+         Deck_StepFrom(deck, slide_idx, step, 1, &next_idx, &next_step);
+         Deck_StepFrom(deck, slide_idx, step, -1, &prev_idx, &prev_step);
+         B32 has_next = (next_idx != slide_idx || next_step != Min(step, slide->step_count));
+         B32 has_prev = (prev_idx != slide_idx || prev_step != Min(step, slide->step_count));
          if (has_next) {
             // Its picture is loaded here: the main window only loads the one
             // showing. Being next to that one, it is not released again
@@ -400,13 +421,16 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
             // to say so.
             UI_Box*      next_box = 0;
             _Presenter_Slide* next = _Presenter_BuildSlide(app_state, next_idx, next_rect, 1, &next_box, "###presenter next");
+            next->step = next_step;
             UI_Signal    signal = UI_SignalFromBox(next_box);
             if (UI_Hovering(signal)) {
                next->frame = (F32)(S32)Max(2.0f * ui, 1.0f);
                next_box->border_color = UI_ThemeColor(Str8Lit("hot"), UI_ColorSlot_Border);
             }
             if (signal.f & UI_SignalFlag_LeftPressed) {
-               StateOp_App_GoToSlide(ops)->slide_idx = next_idx;
+               App_GoToSlideOpParams* go = StateOp_App_GoToSlide(ops);
+               go->slide_idx = next_idx;
+               go->step = next_step;
             }
          } else {
             UI_SetNextBackgroundColor(UI_ThemeColor(Str8Lit("end"), UI_ColorSlot_Background));
@@ -426,11 +450,15 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          if (y + button_h <= right.max.y) {
             if (_Presenter_Button(app_state, R2F32P(right.min.x, y, right.min.x + half_w, y + button_h), Str8Lit("Previous"), button_px, has_prev,
                              "###presenter previous")) {
-               StateOp_App_GoToSlide(ops)->slide_idx = slide_idx - 1;
+               App_GoToSlideOpParams* go = StateOp_App_GoToSlide(ops);
+               go->slide_idx = prev_idx;
+               go->step = prev_step;
             }
             if (_Presenter_Button(app_state, R2F32P(right.min.x + half_w + gap, y, right.max.x, y + button_h), Str8Lit("Next"), button_px, has_next,
                              "###presenter next button")) {
-               StateOp_App_GoToSlide(ops)->slide_idx = slide_idx + 1;
+               App_GoToSlideOpParams* go = StateOp_App_GoToSlide(ops);
+               go->slide_idx = next_idx;
+               go->step = next_step;
             }
          }
          y += button_h + pad;

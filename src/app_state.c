@@ -211,10 +211,17 @@ App_GoToSlide(App_State* app_state, StateOp_List* ops, App_GoToSlideOpParams* pa
 
       app_state->fade_active = !is_soon_after_last;
       app_state->fade_from_idx = app_state->slide_idx;
+      app_state->fade_from_step = app_state->step_idx;
 
       app_state->slide_idx = slide_idx;
       app_state->slide_changed_us = now_us;
       app_state->play_from_us = now_us;
+   }
+
+   U32 step = (slide_count != 0) ? Min(params->step, app_state->deck->slides[app_state->slide_idx].step_count) : 0;
+   if (step != app_state->step_idx) {
+      app_state->step_idx = step;
+      app_state->play_from_us = NowTimeUS();
    }
 }
 STATE_OP(App_GoToSlide)
