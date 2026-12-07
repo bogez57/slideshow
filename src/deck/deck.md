@@ -28,6 +28,10 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 - copy: path aliases while a video is copied.
 - open: which files are text decks, and their order.
 
+## Shapes
+
+- `@shape rect red` and the like (the format at the top of deck.h): a picture with no file, `Deck_Picture`'s `is_shape` and the `shape_` fields, so that it is placed, picked, moved, copied, deleted and stacked as a picture is. Nothing is loaded for it. `Deck_ShapeName`, `Deck_ShapeWayName`, `Deck_ShapeWayStep`: the words of the line. `Deck_PictureLineAt`: whether a line is a picture's, `![...](...)` or `@shape`, for the @place line above it.
+
 ## Words with a look of their own
 
 - `{red:words}`, `{1.5:words}`, `{red 1.5:words}` inside a paragraph or a bullet: a colour and a size for those words alone. `Deck_SpanOpenAt` reads the opening mark; view draws it, look writes it.

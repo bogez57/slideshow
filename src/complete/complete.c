@@ -9,6 +9,7 @@ PRIVATE Complete_Item _complete_lines[] = {
     {Str8LitComp("@slide"), Str8LitComp("starts a new slide. A # Title under it is its title"), 0},
     {Str8LitComp("@canvas"), Str8LitComp("starts a board: no edge, pieces anywhere, not presented"), 0},
     {Str8LitComp("@picture"), Str8LitComp("pick a picture file to put on this slide"), 0, 1},
+    {Str8LitComp("@shape"), Str8LitComp("a rectangle, oval, line or arrow on this slide"), 1},
     {Str8LitComp("@note"), Str8LitComp("a note to yourself, not on the slide"), 1},
     {Str8LitComp("@box"), Str8LitComp("another block of words, to place on its own"), 0},
     {Str8LitComp("@place"), Str8LitComp("where a picture, the text or the title goes"), 1},
@@ -47,6 +48,13 @@ PRIVATE Complete_Item _complete_video[] = {
     {Str8LitComp("loop"), Str8LitComp("starts over at its end"), 0},
     {Str8LitComp("mute"), Str8LitComp("no sound"), 0},
     {Str8LitComp("manual"), Str8LitComp("waits for K to start"), 0},
+};
+
+PRIVATE Complete_Item _complete_shapes[] = {
+    {Str8LitComp("rect"), Str8LitComp("a rectangle, filled. Then: outline, a colour"), 1},
+    {Str8LitComp("oval"), Str8LitComp("an oval, filled. Then: outline, a colour"), 1},
+    {Str8LitComp("line"), Str8LitComp("a line. Then its way - right, down, down-right, up-right - a colour"), 1},
+    {Str8LitComp("arrow"), Str8LitComp("an arrow. Then the way it points - right, up-left, ... - a colour"), 1},
 };
 
 PRIVATE Complete_Item _complete_layouts[] = {
@@ -158,6 +166,8 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
       // The three sides, without "title" and "line" again.
       from = _complete_align;
       from_count = 3;
+   } else if (word_count == 1 && _Complete_WordIs(0, "@shape")) {
+      _Complete_From(_complete_shapes);
    } else if (word_count == 1 && _Complete_WordIs(0, "@layout")) {
       _Complete_From(_complete_layouts);
    } else if (word_count == 1 && _Complete_WordIs(0, "@theme")) {

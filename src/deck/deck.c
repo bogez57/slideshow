@@ -238,6 +238,37 @@ Deck_PlaceName(Deck_PlaceKind kind) {
    return names[(kind < Deck_PlaceKind_COUNT) ? kind : 0];
 }
 
+String8
+Deck_ShapeName(Deck_ShapeKind kind) {
+   String8 names[Deck_ShapeKind_COUNT] = {Str8Lit("rect"), Str8Lit("oval"), Str8Lit("line"), Str8Lit("arrow")};
+   return names[(kind < Deck_ShapeKind_COUNT) ? kind : 0];
+}
+
+String8
+Deck_ShapeWayName(U32 way) {
+   String8 names[DECK_SHAPE_WAY_COUNT] = {Str8Lit("right"), Str8Lit("down-right"), Str8Lit("down"), Str8Lit("down-left"),
+                                          Str8Lit("left"),  Str8Lit("up-left"),    Str8Lit("up"),   Str8Lit("up-right")};
+   return names[way % DECK_SHAPE_WAY_COUNT];
+}
+
+Vec2F32
+Deck_ShapeWayStep(U32 way) {
+   Vec2F32 steps[DECK_SHAPE_WAY_COUNT] = {{{1, 0}}, {{1, 1}}, {{0, 1}}, {{-1, 1}}, {{-1, 0}}, {{-1, -1}}, {{0, -1}}, {{1, -1}}};
+   return steps[way % DECK_SHAPE_WAY_COUNT];
+}
+
+B32
+Deck_PictureLineAt(String8 text, U64 at) {
+   B32 result = (at + 1 < text.size && text.str[at] == '!' && text.str[at + 1] == '[');
+   if (!result && at + 6 <= text.size) {
+      String8 word = Str8Substr(text, R1U64(at, at + 6));
+      U8      after = (at + 6 < text.size) ? text.str[at + 6] : '\n';
+      result = (Str8Match(word, Str8Lit("@shape"), StringMatchFlag_CaseInsensitive) &&
+                (after == ' ' || after == '\t' || after == '\n' || after == '\r'));
+   }
+   return result;
+}
+
 Deck_NamedColor
 Deck_NamedColorFromIdx(U64 idx) {
    // Each one readable on a dark theme and on a light one, but for white
@@ -554,6 +585,9 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       //
       // Only those nine, and @slide: any other line that starts with an @ is a paragraph.
       // A name that is not one of the names gives the first, as no line would.
+      // @shape is a piece of the slide, as a picture's line is: added below.
+      B32     is_shape = 0;
+      String8 shape_words = {0};
       if (line.str[0] == '@') {
          U64 word_end = 0;
          while (word_end < line.size && line.str[word_end] != ' ' && line.str[word_end] != '\t') word_end += 1;
@@ -601,6 +635,10 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             }
          }
 
+         if (Str8Match(word, Str8Lit("@shape"), StringMatchFlag_CaseInsensitive)) {
+            is_shape = 1;
+            shape_words = name;
+         }
          if (Str8Match(word, Str8Lit("@theme"), StringMatchFlag_CaseInsensitive)) {
             if (!deck->has_theme_line) {
                deck->has_theme_line = 1;
@@ -714,14 +752,14 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                   // that one's, as it was written before.
                   U64 next_at = pos;
                   while (next_at < text.size && (text.str[next_at] == ' ' || text.str[next_at] == '\t')) next_at += 1;
-                  B32 picture_is_next = (next_at + 1 < text.size && text.str[next_at] == '!' && text.str[next_at + 1] == '[');
+                  B32 picture_is_next = Deck_PictureLineAt(text, next_at);
                   U64 above_at = line_start;
                   if (above_at > 0) {
                      above_at -= 1;
                      while (above_at > 0 && text.str[above_at - 1] != '\n') above_at -= 1;
                   }
                   while (above_at < line_start && (text.str[above_at] == ' ' || text.str[above_at] == '\t')) above_at += 1;
-                  B32 picture_is_above = (above_at + 1 < line_start && text.str[above_at] == '!' && text.str[above_at + 1] == '[');
+                  B32 picture_is_above = (above_at < line_start && Deck_PictureLineAt(text, above_at));
                   B32 above_wants_it = (picture_is_above && slide != 0 && slide->picture_count != 0 &&
                                         !slide->pictures[slide->picture_count - 1].place.is_set && !last_picture_passed_over);
                   if (picture_is_next && !above_wants_it) {
@@ -928,7 +966,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       if (is_title) {
          slide->title = _Deck_Trim(Str8Skip(line, hash_count));
          slide->title_range = _Deck_RangeOf(slide->title);
-      } else if (image_path.size != 0) {
+      } else if (image_path.size != 0 || is_shape) {
          if (slide->pictures == 0) {
             slide->pictures = PushArray(arena, Deck_Picture, DECK_MAX_PICTURES);
          }
@@ -941,11 +979,46 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          if (slide->picture_count < DECK_MAX_PICTURES) {
             Deck_Picture* picture = &slide->pictures[slide->picture_count];
             slide->picture_count += 1;
-            picture->range = _Deck_RangeOf(image_path);
+            picture->range = _Deck_RangeOf(is_shape ? shape_words : image_path);
             // A path that says where it starts from is used as it is.
-            B32 is_absolute = (image_path.str[0] == '/' || image_path.str[0] == '\\' ||
-                               (image_path.size >= 2 && image_path.str[1] == ':'));
-            if (is_absolute) {
+            B32 is_absolute = (image_path.size != 0 && (image_path.str[0] == '/' || image_path.str[0] == '\\' ||
+                                                         (image_path.size >= 2 && image_path.str[1] == ':')));
+            if (is_shape) {
+               // Its words, in any order. One that is not known is passed
+               // over; of several kinds, ways or colours the last counts.
+               picture->is_shape = 1;
+               for (U64 i = 0; i < shape_words.size;) {
+                  while (i < shape_words.size && (shape_words.str[i] == ' ' || shape_words.str[i] == '\t' || shape_words.str[i] == ',')) i += 1;
+                  U64 option_start = i;
+                  while (i < shape_words.size && shape_words.str[i] != ' ' && shape_words.str[i] != '\t' && shape_words.str[i] != ',') i += 1;
+                  String8 option = Str8Substr(shape_words, R1U64(option_start, i));
+                  Vec4F32 color = {0};
+                  for (U64 k = 0; k < Deck_ShapeKind_COUNT; k += 1) {
+                     if (Str8Match(option, Deck_ShapeName((Deck_ShapeKind)k), StringMatchFlag_CaseInsensitive)) {
+                        picture->shape = (Deck_ShapeKind)k;
+                     }
+                  }
+                  if (Str8Match(option, Str8Lit("rectangle"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(option, Str8Lit("box"), StringMatchFlag_CaseInsensitive)) {
+                     picture->shape = Deck_ShapeKind_Rect;
+                  }
+                  if (Str8Match(option, Str8Lit("ellipse"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(option, Str8Lit("circle"), StringMatchFlag_CaseInsensitive)) {
+                     picture->shape = Deck_ShapeKind_Oval;
+                  }
+                  for (U32 k = 0; k < DECK_SHAPE_WAY_COUNT; k += 1) {
+                     if (Str8Match(option, Deck_ShapeWayName(k), StringMatchFlag_CaseInsensitive)) {
+                        picture->shape_way = k;
+                     }
+                  }
+                  picture->shape_outline |= Str8Match(option, Str8Lit("outline"), StringMatchFlag_CaseInsensitive);
+                  if (option.size != 0 && Deck_ColorFromString(option, &color)) {
+                     picture->shape_has_color = 1;
+                     picture->shape_color = color;
+                     picture->shape_color_name = option;
+                  }
+               }
+            } else if (is_absolute) {
                picture->path = image_path;
             } else {
                picture->path = PushStr8F(arena, "%S\\%S", deck->folder, image_path);

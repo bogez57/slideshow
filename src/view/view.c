@@ -723,6 +723,80 @@ _View_PlacedRect(Rng2F32 page, Deck_Place* place) {
                  page.min.x + place->rect.max.x * page_dim.x, page.min.y + place->rect.max.y * page_dim.y);
 }
 
+// How thick a shape's line, or an outline, is, in page units.
+#define _VIEW_SHAPE_THICKNESS 6.0f
+
+// A thick line from a to b, as round dots close together: the renderer has
+// rects, and a rect with all its corners round is a dot.
+PRIVATE void
+_View_DrawThickLine(Vec2F32 a, Vec2F32 b, F32 thickness, Vec4F32 color) {
+   F32 dx = b.x - a.x;
+   F32 dy = b.y - a.y;
+   F32 length = sqrtf(dx * dx + dy * dy);
+   F32 half = thickness * 0.5f;
+   U64 count = Min((U64)(length / Max(thickness * 0.3f, 0.5f)) + 1, 4096);
+   for (U64 i = 0; i <= count; i += 1) {
+      F32           t = (F32)i / (F32)count;
+      Vec2F32       p = V2F32(a.x + dx * t, a.y + dy * t);
+      R_Rect2DInst* dot = Core_D_Rect(R2F32P(p.x - half, p.y - half, p.x + half, p.y + half), R2F32P(0, 0, 1, 1), color);
+      for (U64 corner = 0; corner < Corner_COUNT; corner += 1) {
+         dot->corner_radii[corner] = half;
+      }
+   }
+}
+
+// A shape (an @shape line, deck.h): in its place, or in the middle of the
+// page with none. Returns where it was drawn, which is its place.
+PRIVATE Rng2F32
+_View_DrawShape(Deck_Picture* shape, Rng2F32 page, F32 scale, Vec4F32 accent, F32 alpha) {
+   Rng2F32 rect = R2F32P(0.35f, 0.35f, 0.65f, 0.65f);
+   if (shape->place.is_set) {
+      rect = shape->place.rect;
+   }
+   Deck_Place place = {0};
+   place.rect = rect;
+   rect = _View_PlacedRect(page, &place);
+
+   Vec4F32 color = _View_Faded(shape->shape_has_color ? shape->shape_color : accent, alpha);
+   F32     thickness = Max(_VIEW_SHAPE_THICKNESS * scale, 1.5f);
+   Vec2F32 dim = Dim2F32(rect);
+   if (shape->shape == Deck_ShapeKind_Rect || shape->shape == Deck_ShapeKind_Oval) {
+      // An oval's ends are round: a circle in a square place.
+      R_Rect2DInst* inst = Core_D_Rect(rect, R2F32P(0, 0, 1, 1), color);
+      if (shape->shape == Deck_ShapeKind_Oval) {
+         for (U64 corner = 0; corner < Corner_COUNT; corner += 1) {
+            inst->corner_radii[corner] = Min(dim.x, dim.y) * 0.5f;
+         }
+      }
+      if (shape->shape_outline) {
+         inst->border_thickness = thickness;
+      }
+   } else {
+      // From one side or corner of the place to the other, the way it goes.
+      Vec2F32 step = Deck_ShapeWayStep(shape->shape_way);
+      Vec2F32 middle = V2F32((rect.min.x + rect.max.x) * 0.5f, (rect.min.y + rect.max.y) * 0.5f);
+      Vec2F32 from = V2F32(middle.x - step.x * dim.x * 0.5f, middle.y - step.y * dim.y * 0.5f);
+      Vec2F32 to = V2F32(middle.x + step.x * dim.x * 0.5f, middle.y + step.y * dim.y * 0.5f);
+      _View_DrawThickLine(from, to, thickness, color);
+
+      // An arrow's head at its end: two short lines back from it, either
+      // side of the way it comes.
+      F32 dx = to.x - from.x;
+      F32 dy = to.y - from.y;
+      F32 length = sqrtf(dx * dx + dy * dy);
+      if (shape->shape == Deck_ShapeKind_Arrow && length > 0) {
+         F32 head = Min(thickness * 5.0f, length * 0.5f);
+         F32 back_x = -dx / length;
+         F32 back_y = -dy / length;
+         F32 c = 0.866f; // cos and sin of 30 degrees
+         F32 s = 0.5f;
+         _View_DrawThickLine(to, V2F32(to.x + (back_x * c - back_y * s) * head, to.y + (back_x * s + back_y * c) * head), thickness, color);
+         _View_DrawThickLine(to, V2F32(to.x + (back_x * c + back_y * s) * head, to.y + (-back_x * s + back_y * c) * head), thickness, color);
+      }
+   }
+   return rect;
+}
+
 // The shape a picture is laid out by: its width over its height. One that is
 // not loaded - not yet, or not found - is taken to be 4:3, the shape of the
 // box that says it is missing.
@@ -920,11 +994,15 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    // every picture, placed or not: the title and the body do not move when
    // a picture does, and a drag that has only just started does not shift
    // the words under the mouse.
-   U64 behind_idx = (slide->picture_count != 0 && slide->layout == Deck_Layout_PictureBehind && has_text) ? 0 : max_U64;
+   // A shape is none of these: it is where its place is, or in the middle,
+   // and takes no room from the words (_View_DrawShape).
+   U64 behind_idx = (slide->picture_count != 0 && slide->layout == Deck_Layout_PictureBehind && has_text && !slide->pictures[0].is_shape)
+                        ? 0
+                        : max_U64;
    U64 beside_count = 0; // every picture not behind
    U64 shared_count = 0; // of those, the ones not placed
    for (U64 i = 0; i < slide->picture_count; i += 1) {
-      if (i != behind_idx) {
+      if (i != behind_idx && !slide->pictures[i].is_shape) {
          beside_count += 1;
          shared_count += !slide->pictures[i].place.is_set;
       }
@@ -1004,7 +1082,7 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
    if (shared_count > 1) {
       F32 aspects[DECK_MAX_PICTURES] = {0};
       for (U64 i = 0, cell_idx = 0; i < slide->picture_count && cell_idx < DECK_MAX_PICTURES; i += 1) {
-         if (i != behind_idx && !slide->pictures[i].place.is_set) {
+         if (i != behind_idx && !slide->pictures[i].place.is_set && !slide->pictures[i].is_shape) {
             aspects[cell_idx] = _View_AspectOf(&slide->pictures[i]);
             cell_idx += 1;
          }
@@ -1065,6 +1143,12 @@ View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_S
          B32           is_placed = picture->place.is_set;
          B32           is_loaded = Image_IsLoaded(&picture->image);
          Rng2F32       room = picture_rect;
+         if (picture->is_shape) {
+            Rng2F32 drawn = _View_DrawShape(picture, page, scale, colors.accent, alpha);
+            _View_PushHit(arena, hits, drawn, picture->range);
+            _View_PushBox(hits, Deck_PlaceKind_Picture, i, drawn, 0, drawn, 0);
+            continue;
+         }
          if (is_placed) {
             room = _View_PlacedRect(page, &picture->place);
          } else if (shared_count > 1) {

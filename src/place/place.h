@@ -31,6 +31,7 @@ struct Place_Drag {
    Place_DragState state;
    Deck_PlaceKind  kind;
    U64             idx;         // which of the slide's pictures, or of its body's blocks
+   B32             keeps_shape; // a picture, not a shape: its width and height go together
    U32             corner;      // 0: all of it is moved. 1 to 4: that corner is - top left, top right, bottom left, bottom right. 5 to 8: that side is - left, right, top, bottom
    U64             slide_idx;
    U64             edit_count;  // the editor's when the button went down: a change to the text ends it

@@ -290,7 +290,7 @@ _Place_RectFromMouse(Place_Drag* drag, Rng2F32 page, Vec2F32 mouse) {
       F32 w = (side_x != 0) ? Clamp(min_w, w0 + (is_left ? -dx : dx), max_w) : w0;
       F32 h = (side_y != 0) ? Clamp(min_h, h0 + (is_top ? -dy : dy), max_h) : h0;
 
-      B32 is_picture = (drag->kind == Deck_PlaceKind_Picture && w0 > 0 && h0 > 0);
+      B32 is_picture = (drag->keeps_shape && w0 > 0 && h0 > 0);
       if (is_picture && (side_x == 0 || side_y == 0)) {
          // A picture keeps its shape, by a side too: the other way grows
          // with it, as much above its middle as below - or left of it as
@@ -551,7 +551,7 @@ _Place_LinedUp(Place_Drag* drag, Rng2F32 rect, F32 ui) {
       S32     side_y = _Place_HandleSideY(drag->corner);
       B32     is_left = (side_x < 0);
       B32     is_top = (side_y < 0);
-      B32     keeps_shape = (drag->kind == Deck_PlaceKind_Picture && w > 0 && h > 0);
+      B32     keeps_shape = (drag->keeps_shape && w > 0 && h > 0);
       // A picture held by a side grows about its middle the other way
       // (_Place_RectFromMouse): it is left where the mouse has it.
       if (keeps_shape && (side_x == 0 || side_y == 0)) {
@@ -677,6 +677,10 @@ _Place_Begin(const App_State* app_state, View_Box* from, U32 corner, Vec2F32 pos
    drag->state = state;
    drag->kind = kind;
    drag->idx = idx;
+   {
+      Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
+      drag->keeps_shape = (kind == Deck_PlaceKind_Picture && !(idx < slide->picture_count && slide->pictures[idx].is_shape));
+   }
    drag->corner = corner;
    drag->slide_idx = app_state->slide_idx;
    drag->edit_count = app_state->editor->edit_count;

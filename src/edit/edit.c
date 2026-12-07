@@ -125,6 +125,10 @@
 //    add a picture    drop an image or a video on the window: one more on the
 //                     slide. With a picture selected - click it - that one
 //                     is changed for it
+//    add a shape      right-click the slide where nothing is: a rectangle, an
+//                     oval, a line or an arrow there (@shape, deck.h). It
+//                     moves and sizes as a picture does; its menu has its
+//                     colour, outline only, and Turn for a line or an arrow
 //    add a slide      click the + at the end of the row of small slides
 //    move a slide     Alt+Left earlier, Alt+Right later
 //    a slide's menu   right-click a small slide: a new one after it, a copy
@@ -1366,7 +1370,7 @@ _Edit_PutPicture(App_State* app_state, String8 name, B32 only_ask) {
 
       U64 first = line_start;
       while (first < line_end && text.str[first] == ' ') first += 1;
-      if (first + 1 < line_end && text.str[first] == '!' && text.str[first + 1] == '[') {
+      if (first < line_end && Deck_PictureLineAt(text, first)) {
          picture_count += 1;
          // Selected, as a click on the picture leaves it: not only the
          // cursor on the line, which is where a picture just put leaves
@@ -1892,6 +1896,107 @@ Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpPara
 }
 STATE_OP(Edit_ToggleVideo)
 
+// What the menu changes of a shape (an @shape line, deck.h).
+typedef enum Edit_ShapeChange {
+   Edit_ShapeChange_Color,   // to named_idx: a colour with a name, or DECK_NAMED_COLOR_COUNT for none - the theme's
+   Edit_ShapeChange_Outline, // filled, or an outline only
+   Edit_ShapeChange_Turn,    // a line's or an arrow's way, the next round
+} Edit_ShapeChange;
+typedef struct Edit_ChangeShapeOpParams Edit_ChangeShapeOpParams;
+struct Edit_ChangeShapeOpParams {
+   U64              idx; // of the slide showing's pictures
+   Edit_ShapeChange change;
+   U64              named_idx;
+};
+// The shape's @shape line written again with the change, as one step to
+// undo. What is picked stays picked: the menu is on it.
+void
+Edit_ChangeShape(App_State* app_state, StateOp_List* ops, Edit_ChangeShapeOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count || params->idx >= deck->slides[app_state->slide_idx].picture_count ||
+       !deck->slides[app_state->slide_idx].pictures[params->idx].is_shape) {
+      return;
+   }
+   Temp          scratch = ScratchBegin(0, 0);
+   Deck_Picture* shape = &deck->slides[app_state->slide_idx].pictures[params->idx];
+   B32           is_line = (shape->shape == Deck_ShapeKind_Line || shape->shape == Deck_ShapeKind_Arrow);
+   B32           outline = shape->shape_outline;
+   U32           way = shape->shape_way;
+   String8       color_name = shape->shape_has_color ? PushStr8Copy(scratch.arena, shape->shape_color_name) : Str8Zero();
+   if (params->change == Edit_ShapeChange_Color) {
+      color_name = (params->named_idx < DECK_NAMED_COLOR_COUNT) ? Deck_NamedColorFromIdx(params->named_idx).name : Str8Zero();
+   } else if (params->change == Edit_ShapeChange_Outline) {
+      outline = !outline;
+   } else if (params->change == Edit_ShapeChange_Turn) {
+      way = (way + 1) % DECK_SHAPE_WAY_COUNT;
+   }
+   String8 line = PushStr8F(scratch.arena, "@shape %S%s%S%s%s%S", Deck_ShapeName(shape->shape), is_line ? " " : "",
+                            is_line ? Deck_ShapeWayName(way) : Str8Zero(), (!is_line && outline) ? " outline" : "",
+                            color_name.size != 0 ? " " : "", color_name);
+
+   // The words of the line, from its first to its end.
+   String8 text = Editor_Text(editor);
+   U64     start = Min(shape->range.min, text.size);
+   while (start > 0 && text.str[start - 1] != '\n') start -= 1;
+   while (start < text.size && (text.str[start] == ' ' || text.str[start] == '\t')) start += 1;
+   U64 end = start;
+   while (end < text.size && text.str[end] != '\n') end += 1;
+
+   B32 was_picked = Edit_PickedIsGood(app_state);
+   _Edit_ReplaceKeepingCursor(editor, start, end, line);
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+   ScratchEnd(scratch);
+}
+STATE_OP(Edit_ChangeShape)
+
+typedef struct Edit_AddShapeOpParams Edit_AddShapeOpParams;
+struct Edit_AddShapeOpParams {
+   Deck_ShapeKind kind;
+   Rng2F32        place; // in parts of the page
+};
+// A shape from the menu on the slide showing: its @place line and its
+// @shape line at the end of the slide's lines, after an empty line - an
+// @place right under a picture with none would be that one's.
+void
+Edit_AddShape(App_State* app_state, StateOp_List* ops, Edit_AddShapeOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count) {
+      return;
+   }
+   Temp    scratch = ScratchBegin(0, 0);
+   Rng1U64 range = _Edit_TextRangeFromSlide(editor, deck, app_state->slide_idx);
+   String8 text = Editor_Text(editor);
+   String8 piece = Str8Substr(text, range);
+   B32     ends_line = (piece.size == 0 || piece.str[piece.size - 1] == '\n');
+   B32     ends_empty = (piece.size >= 2 && piece.str[piece.size - 1] == '\n' && piece.str[piece.size - 2] == '\n');
+   String8 before = !ends_line ? Str8Lit("\n\n") : !ends_empty ? Str8Lit("\n") : Str8Lit("");
+   String8 after = (range.max < text.size) ? Str8Lit("\n") : Str8Lit("");
+   Rng2F32 place = params->place;
+   String8 place_line = PushStr8F(scratch.arena, "@place picture %.3f %.3f %.3f %.3f\n", place.min.x, place.min.y,
+                                  place.max.x - place.min.x, place.max.y - place.min.y);
+   String8 shape_line = PushStr8F(scratch.arena, "@shape %S", Deck_ShapeName(params->kind));
+   String8 added = PushStr8F(scratch.arena, "%S%S%S\n%S", before, place_line, shape_line, after);
+   Editor_ReplaceRange(editor, range.max, range.max, added);
+   // At the end of its @shape line, where more of its words would go.
+   Editor_SetCursor(editor, range.max + before.size + place_line.size + shape_line.size);
+   editor->last_input_us = NowTimeUS();
+   ScratchEnd(scratch);
+}
+STATE_OP(Edit_AddShape)
+
 // The notes strip under the slide. A click on a note: the cursor to pos,
 // the end of its line, to go on typing it. With adds, a new "@note " line
 // at the end of the slide the cursor is on first, and the cursor after it.
@@ -2240,8 +2345,7 @@ Edit_DropPicture(App_State* app_state, StateOp_List* ops, Edit_DropPictureOpPara
             // one's (deck.h).
             U64 above_first = above;
             while (above_first < line_start && text.str[above_first] == ' ') above_first += 1;
-            B32 picture_above = (line_start > 0 && above_first + 1 < line_start && text.str[above_first] == '!' &&
-                                 text.str[above_first + 1] == '[');
+            B32 picture_above = (line_start > 0 && above_first < line_start && Deck_PictureLineAt(text, above_first));
             String8 line = PushStr8F(scratch.arena, "%s@place picture %.3f %.3f %.3f %.3f\n", picture_above ? "\n" : "", place.min.x,
                                      place.min.y, place.max.x - place.min.x, place.max.y - place.min.y);
             _Edit_ReplaceKeepingCursor(editor, line_start, line_start, line);
@@ -3550,6 +3654,8 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_PickAll,
    _Edit_MenuItem_Lift,      // the pieces picked, to a slide of their own
    _Edit_MenuItem_BoardHome, // a board moved back to its page
+   _Edit_MenuItem_AddShape,  // with value: a Deck_ShapeKind, where the menu was opened
+   _Edit_MenuItem_ShapeChange, // with value: an Edit_ShapeChange of the shape picked
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -3730,10 +3836,23 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
       // with what it is now beside it.
       if (picked == 1 && g_edit_view.menu_kind == Deck_PlaceKind_Picture && app_state->slide_idx < app_state->deck->slide_count &&
           g_edit_view.menu_idx < app_state->deck->slides[app_state->slide_idx].picture_count) {
-         Deck_Slide* menu_slide = &app_state->deck->slides[app_state->slide_idx];
-         String8     path = menu_slide->pictures[g_edit_view.menu_idx].path;
+         Deck_Slide*   menu_slide = &app_state->deck->slides[app_state->slide_idx];
+         Deck_Picture* menu_picture = &menu_slide->pictures[g_edit_view.menu_idx];
+         String8       path = menu_picture->path;
          _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
-         _Edit_MenuAdd(_Edit_MenuItem_ReplacePicture, "Replace with another...", "");
+         if (menu_picture->is_shape) {
+            // A shape: its colour, and filled or not - or which way it goes.
+            _Edit_MenuAdd(_Edit_MenuItem_Colors, "", "");
+            if (menu_picture->shape == Deck_ShapeKind_Rect || menu_picture->shape == Deck_ShapeKind_Oval) {
+               _Edit_MenuAddValue(_Edit_MenuItem_ShapeChange, Edit_ShapeChange_Outline, "Outline only", "");
+               items[count - 1].keys = menu_picture->shape_outline ? Str8Lit("on") : Str8Lit("off");
+            } else {
+               _Edit_MenuAddValue(_Edit_MenuItem_ShapeChange, Edit_ShapeChange_Turn, "Turn", "");
+               items[count - 1].keys = Deck_ShapeWayName(menu_picture->shape_way);
+            }
+         } else {
+            _Edit_MenuAdd(_Edit_MenuItem_ReplacePicture, "Replace with another...", "");
+         }
          if (Video_NameIsVideo(path) && !Video_NameIsMovingPicture(path)) {
             items[count].keys = menu_slide->video_loop ? Str8Lit("on") : Str8Lit("off");
             items[count].value = Edit_VideoWord_Loop;
@@ -3762,6 +3881,10 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             _Edit_MenuAdd(_Edit_MenuItem_Paste, "Paste", "Ctrl+V");
          }
          _Edit_MenuAdd(_Edit_MenuItem_AddPicture, "Add a picture or video...", "");
+         _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Rect, "Add a rectangle", "");
+         _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Oval, "Add an oval", "");
+         _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Line, "Add a line", "");
+         _Edit_MenuAddValue(_Edit_MenuItem_AddShape, Deck_ShapeKind_Arrow, "Add an arrow", "");
          if (g_edit_view.is_board) {
             _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the board", "");
             _Edit_MenuAdd(_Edit_MenuItem_BoardHome, "Back to the page, at its size", "");
@@ -3849,6 +3972,14 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
        app_state->slide_idx < app_state->deck->slide_count) {
       piece_look = Look_Of(&app_state->deck->slides[app_state->slide_idx], g_edit_view.menu_kind, g_edit_view.menu_idx);
    }
+   // Or the shape it was opened on: the row of colours is its colour.
+   Deck_Picture* menu_shape = 0;
+   if (!has_text && g_edit_view.menu_has_piece && g_edit_view.menu_kind == Deck_PlaceKind_Picture &&
+       app_state->slide_idx < app_state->deck->slide_count &&
+       g_edit_view.menu_idx < app_state->deck->slides[app_state->slide_idx].picture_count &&
+       app_state->deck->slides[app_state->slide_idx].pictures[g_edit_view.menu_idx].is_shape) {
+      menu_shape = &app_state->deck->slides[app_state->slide_idx].pictures[g_edit_view.menu_idx];
+   }
 
    Rng2F32 within = layout->preview;
    F32     x = Clamp(within.min.x, g_edit_view.menu_pos.x, Max(within.max.x - width, within.min.x));
@@ -3887,9 +4018,11 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          if (is_colors) {
             for (U64 k = 0; k < DECK_NAMED_COLOR_COUNT; k += 1) {
                Vec4F32 color = Deck_NamedColorFromIdx(k).color;
-               B32     is_now = has_text ? Look_ColorIsNow(app_state, k)
-                                         : (piece_look != 0 && piece_look->has_color && piece_look->color.x == color.x &&
-                                            piece_look->color.y == color.y && piece_look->color.z == color.z);
+               B32     is_now = has_text     ? Look_ColorIsNow(app_state, k)
+                                : menu_shape ? (menu_shape->shape_has_color && menu_shape->shape_color.x == color.x &&
+                                                menu_shape->shape_color.y == color.y && menu_shape->shape_color.z == color.z)
+                                             : (piece_look != 0 && piece_look->has_color && piece_look->color.x == color.x &&
+                                                piece_look->color.y == color.y && piece_look->color.z == color.z);
                F32     top = (F32)(S32)(row_y + (row_h - swatch) * 0.5f);
                Rng2F32 rect = R2F32P(at_x, top, at_x + swatch, top + swatch);
                UI_SetNextBackgroundColor(color);
@@ -3905,7 +4038,9 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
                }
                at_x += swatch + swatch_gap;
             }
-            B32 is_usual = has_text ? Look_ColorIsNow(app_state, DECK_NAMED_COLOR_COUNT) : (piece_look != 0 && !piece_look->has_color);
+            B32 is_usual = has_text     ? Look_ColorIsNow(app_state, DECK_NAMED_COLOR_COUNT)
+                           : menu_shape ? !menu_shape->shape_has_color
+                                        : (piece_look != 0 && !piece_look->has_color);
             if (_Edit_BuildMenuWord(font, px, at_x, row_y, row_h, ui, usual_name, is_usual, i, 0, &word_w)) {
                picked_value = DECK_NAMED_COLOR_COUNT;
             }
@@ -3922,7 +4057,13 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
                at_x += word_w + word_gap;
             }
          }
-         if (picked_value >= 0 && is_colors) {
+         if (picked_value >= 0 && is_colors && menu_shape != 0) {
+            Edit_ChangeShapeOpParams* change = StateOp_Edit_ChangeShape(ops);
+            change->idx = g_edit_view.menu_idx;
+            change->change = Edit_ShapeChange_Color;
+            change->named_idx = (U64)picked_value;
+            closes = 1;
+         } else if (picked_value >= 0 && is_colors) {
             Look_SetColorOpParams* set = StateOp_Look_SetColor(ops);
             set->named_idx = (U64)picked_value;
             set->has_piece = !has_text;
@@ -4054,6 +4195,32 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          case _Edit_MenuItem_BoardHome: {
             // The screen's own, with no op: back over the page, at its size.
             g_edit_view.board_zoom = 0;
+         } break;
+         case _Edit_MenuItem_AddShape: {
+            // Its top left where the menu was opened: a line or an arrow
+            // flat, the others square on the page.
+            Vec2F32 page_dim = Dim2F32(g_edit_view.page);
+            if (page_dim.x > 0 && page_dim.y > 0) {
+               B32 is_line = (item->value == Deck_ShapeKind_Line || item->value == Deck_ShapeKind_Arrow);
+               F32 w = 0.25f;
+               F32 h = is_line ? DECK_PLACE_MIN : w * page_dim.x / page_dim.y;
+               F32 x = (g_edit_view.menu_pos.x - g_edit_view.page.min.x) / page_dim.x;
+               F32 y = (g_edit_view.menu_pos.y - g_edit_view.page.min.y) / page_dim.y;
+               if (!g_edit_view.is_board) {
+                  x = Clamp(0.0f, x, 1.0f - w);
+                  y = Clamp(0.0f, y, 1.0f - h);
+               }
+               Edit_AddShapeOpParams* add = StateOp_Edit_AddShape(ops);
+               add->kind = (Deck_ShapeKind)item->value;
+               add->place = R2F32P(x, y, x + w, y + h);
+            }
+         } break;
+         case _Edit_MenuItem_ShapeChange: {
+            Edit_ChangeShapeOpParams* change = StateOp_Edit_ChangeShape(ops);
+            change->idx = g_edit_view.menu_idx;
+            change->change = (Edit_ShapeChange)item->value;
+            // Left open: what it is now is beside it.
+            closes = 0;
          } break;
          default: break;
          }

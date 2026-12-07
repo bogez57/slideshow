@@ -123,6 +123,17 @@
 //                       their dots. "@align title right" is the title's, as
 //                       with @size and @color. Without the line: as the
 //                       slide's layout has it
+//    @shape rect red    a shape on the slide, as a picture is: one of its
+//                       pictures, placed by an @place picture line as one
+//                       is, and drawn where its line is among the others.
+//                       Its words, in any order after the kind: rect, oval,
+//                       line or arrow; for rect and oval, outline (else it
+//                       is filled); for line and arrow, the way it goes, from
+//                       one side or corner of its place to the other: right
+//                       (as with none), left, up, down, up-right, up-left,
+//                       down-right, down-left - an arrow points that way; and
+//                       a colour, as @color has them (else the theme's
+//                       accent). One with no @place line is in the middle
 //    @note Say this     a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
@@ -281,10 +292,24 @@ struct Deck_Box {
    F32 scroll;
 };
 
-// One of a slide's pictures.
+// What an @shape line draws. The names, as written after @shape, are in
+// deck.c (Deck_ShapeName), in this order.
+typedef enum Deck_ShapeKind {
+   Deck_ShapeKind_Rect,
+   Deck_ShapeKind_Oval,
+   Deck_ShapeKind_Line,
+   Deck_ShapeKind_Arrow,
+   Deck_ShapeKind_COUNT,
+} Deck_ShapeKind;
+
+// The ways a line or an arrow can go, from one side or corner of its place
+// to the other, in turn round from right: as written after @shape.
+#define DECK_SHAPE_WAY_COUNT 8
+
+// One of a slide's pictures - or a shape (is_shape), which is one too.
 typedef struct Deck_Picture Deck_Picture;
 struct Deck_Picture {
-   String8   path;        // of the file
+   String8   path;        // of the file. Empty for a shape
    Image_Image image;       // zero until loaded
    B32       load_failed; // tried once and could not be: not tried again
 
@@ -295,8 +320,19 @@ struct Deck_Picture {
    Video_Video* video;
 
    // Where in the deck's text the path is: as Deck_Item's text_range. Zero
-   // in a folder of images.
+   // in a folder of images. A shape's: the words after @shape.
    Rng1U64 range;
+
+   // From an @shape line: no file, nothing to load. shape_way: which of
+   // the DECK_SHAPE_WAY_COUNT ways a line or an arrow goes (Deck_ShapeWayName).
+   // shape_color_name: the colour as written, empty with none.
+   B32            is_shape;
+   Deck_ShapeKind shape;
+   U32            shape_way;
+   B32            shape_outline;
+   B32            shape_has_color;
+   Vec4F32        shape_color;
+   String8        shape_color_name;
 
    // From its @place line.
    Deck_Place place;
@@ -408,6 +444,17 @@ Deck_Align Deck_AlignOf(Deck_Slide* slide, Deck_Look* look);
 
 // As written after @place.
 String8 Deck_PlaceName(Deck_PlaceKind kind);
+
+// As written after @shape: the kind, and the way a line or an arrow goes.
+// Deck_ShapeWayStep: way's two ends, the end from the start, as -1, 0 or 1
+// across and down: right is 1, 0.
+String8 Deck_ShapeName(Deck_ShapeKind kind);
+String8 Deck_ShapeWayName(U32 way);
+Vec2F32 Deck_ShapeWayStep(U32 way);
+
+// Whether the line of the deck's text that has its first character other
+// than a space at text[at] is a picture's: ![...](...) or @shape.
+B32 Deck_PictureLineAt(String8 text, U64 at);
 
 // The colours with names, idx under DECK_NAMED_COLOR_COUNT.
 Deck_NamedColor Deck_NamedColorFromIdx(U64 idx);
