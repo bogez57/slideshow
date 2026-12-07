@@ -18,6 +18,9 @@ typedef enum Vim_Mode {
    Vim_Mode_Visual,
 } Vim_Mode;
 
+// The longest text / looks for, in bytes.
+#define VIM_FIND_MAX 128
+
 // In App_State. Changed by ops only.
 typedef struct Vim_State Vim_State;
 struct Vim_State {
@@ -30,6 +33,18 @@ struct Vim_State {
    // The start of a command of more than one key, as typed so far: d, y, g.
    U8  pending[8];
    U64 pending_size;
+
+   // /: what is typed after it so far, and where the cursor was when it was
+   // pressed, for Esc to go back to. The cursor is on the first match as it
+   // is typed.
+   B32 finding;
+   U8  find_typed[VIM_FIND_MAX];
+   U64 find_typed_size;
+   U64 find_from;
+
+   // What the last / looked for, for n and N.
+   U8  last_find[VIM_FIND_MAX];
+   U64 last_find_size;
 };
 
 // The mode's name, for the status line, and the tag of the colour it is
@@ -37,9 +52,14 @@ struct Vim_State {
 String8 Vim_ModeName(const App_State* app_state);
 String8 Vim_ModeTag(const App_State* app_state);
 
-// Esc has something of vim's to leave: insert or visual mode, or the start
-// of a command. Then Esc is vim's (Vim_Escape) and nothing else's.
+// Esc has something of vim's to leave: insert or visual mode, the start of
+// a command, or a / being typed. Then Esc is vim's (Vim_Escape) and nothing
+// else's.
 B32 Vim_WantsEsc(const App_State* app_state);
+
+// A / being typed: the line to show in the status line ("/words"), on arena.
+// Empty when there is none.
+String8 Vim_FindLine(Arena* arena, const App_State* app_state);
 
 // For ops only.
 //
@@ -65,5 +85,5 @@ void Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B3
 //~ bgz: state ops (vim.c)
 
 // Esc: insert and visual mode back to command mode, and the start of a
-// command dropped.
+// command dropped. A / being typed is given up, the cursor back where it was.
 void StateOp_Vim_Escape(StateOp_List* ops);

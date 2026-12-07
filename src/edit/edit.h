@@ -142,6 +142,7 @@ struct Edit_View {
    Vec2F32        menu_pos;
    B32            menu_has_piece;
    B32            menu_has_text; // opened on words selected: about them, and their lines
+   B32            menu_on_thumb; // opened on a small slide: that slide's lines only
    Deck_PlaceKind menu_kind;
    U64            menu_idx;
 

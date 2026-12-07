@@ -17,6 +17,12 @@
 //    i  a  A  o       insert mode: at the cursor, after it, at the line's
 //                     end, on a new line under this one
 //    Esc              back to command mode
+//    /                find: type what to look for, and the cursor is on the
+//                     first of it after where it was, the slide too. Return
+//                     keeps it there, Esc goes back. Lower case finds either
+//                     case; a capital letter makes it exact
+//    n  N             the next one, and the one before. Past the end it goes
+//                     on from the top
 //
 //    command mode
 //    x                takes out the character under the cursor
@@ -118,6 +124,66 @@ _Vim_PrevWordStart(Editor_Editor* editor, U64 pos) {
       while (scan > line_start && _Vim_CharClassFromByte(editor->text[scan - 1]) == class_here) scan -= 1;
    }
    return scan;
+}
+
+// Whether needle is in text at pos. ignore_case: its capitals are found as
+// lower case letters (needle then has none).
+PRIVATE B32
+_Vim_MatchesAt(String8 text, U64 pos, String8 needle, B32 ignore_case) {
+   B32 result = (needle.size != 0 && pos + needle.size <= text.size);
+   for (U64 i = 0; i < needle.size && result; i += 1) {
+      U8 c = text.str[pos + i];
+      if (ignore_case && c >= 'A' && c <= 'Z') {
+         c += 'a' - 'A';
+      }
+      result = (c == needle.str[i]);
+   }
+   return result;
+}
+
+// The first place needle is at from from on - backward: from from back - and
+// past the text's end round from its start. A capital in needle makes it
+// exact, as the editor project's find has it. -1: nowhere. wrapped_out: it
+// was found only by going round.
+PRIVATE S64
+_Vim_Find(Editor_Editor* editor, String8 needle, S64 from, B32 backward, B32* wrapped_out) {
+   String8 text = Editor_Text(editor);
+   S64     result = -1;
+   *wrapped_out = 0;
+   if (needle.size == 0 || needle.size > text.size) {
+      return result;
+   }
+
+   B32 ignore_case = 1;
+   for (U64 i = 0; i < needle.size; i += 1) {
+      ignore_case &= !(needle.str[i] >= 'A' && needle.str[i] <= 'Z');
+   }
+
+   S64 last = (S64)(text.size - needle.size);
+   if (!backward) {
+      S64 start = Clamp(0, from, last + 1);
+      for (S64 pos = start; pos <= last && result < 0; pos += 1) {
+         if (_Vim_MatchesAt(text, (U64)pos, needle, ignore_case)) result = pos;
+      }
+      for (S64 pos = 0; pos < start && result < 0; pos += 1) {
+         if (_Vim_MatchesAt(text, (U64)pos, needle, ignore_case)) {
+            result = pos;
+            *wrapped_out = 1;
+         }
+      }
+   } else {
+      S64 start = Clamp(-1, from, last);
+      for (S64 pos = start; pos >= 0 && result < 0; pos -= 1) {
+         if (_Vim_MatchesAt(text, (U64)pos, needle, ignore_case)) result = pos;
+      }
+      for (S64 pos = last; pos > start && result < 0; pos -= 1) {
+         if (_Vim_MatchesAt(text, (U64)pos, needle, ignore_case)) {
+            result = pos;
+            *wrapped_out = 1;
+         }
+      }
+   }
+   return result;
 }
 
 // How many characters there are from the line's start to pos.
@@ -233,17 +299,29 @@ Vim_ModeTag(const App_State* app_state) {
 
 B32
 Vim_WantsEsc(const App_State* app_state) {
-   B32 result = (app_state->editor != 0 && (app_state->vim.mode != Vim_Mode_Command || app_state->vim.pending_size != 0));
+   const Vim_State* vim = &app_state->vim;
+   B32 result = (app_state->editor != 0 && (vim->mode != Vim_Mode_Command || vim->pending_size != 0 || vim->finding));
+   return result;
+}
+
+String8
+Vim_FindLine(Arena* arena, const App_State* app_state) {
+   String8 result = {0};
+   if (app_state->editor != 0 && app_state->vim.finding) {
+      result = PushStr8F(arena, "/%S", Str8((U8*)app_state->vim.find_typed, app_state->vim.find_typed_size));
+   }
    return result;
 }
 
 void
 Vim_EditorOpened(App_State* app_state) {
+   app_state->vim.finding = 0;
    _Vim_SetMode(app_state, Vim_Mode_Command, 0);
 }
 
 void
 Vim_StartTyping(App_State* app_state) {
+   app_state->vim.finding = 0;
    if (app_state->vim.mode != Vim_Mode_Insert) {
       _Vim_SetMode(app_state, Vim_Mode_Insert, 0);
    }
@@ -252,6 +330,8 @@ Vim_StartTyping(App_State* app_state) {
 void
 Vim_AfterTextMouse(App_State* app_state) {
    Editor_Editor* editor = app_state->editor;
+   // A / being typed is done with, the cursor where the mouse put it.
+   app_state->vim.finding = 0;
    if (editor != 0) {
       B32 has_selection = (editor->cursor != editor->mark);
       if (app_state->vim.mode == Vim_Mode_Command && has_selection) {
@@ -791,6 +871,122 @@ Vim_TypeCommand(App_State* app_state, StateOp_List* ops, Vim_TypeCommandOpParams
 }
 STATE_OP(Vim_TypeCommand)
 
+//- bgz: find
+
+typedef struct Vim_FindNextOpParams Vim_FindNextOpParams;
+struct Vim_FindNextOpParams {
+   B32 backward; // N
+};
+
+// n and N: what the last / looked for, after the cursor or before it.
+void
+Vim_FindNext(App_State* app_state, StateOp_List* ops, Vim_FindNextOpParams* params) {
+   Editor_Editor* editor = app_state->editor;
+   Vim_State*     vim = &app_state->vim;
+   if (editor == 0) {
+      return;
+   }
+
+   if (vim->last_find_size == 0) {
+      StateOp_App_Notice(ops)->notice = Str8Lit("Nothing to find again: / and what to look for first");
+   } else {
+      B32 wrapped = 0;
+      S64 from = params->backward ? (S64)editor->cursor - 1 : (S64)editor->cursor + 1;
+      S64 found = _Vim_Find(editor, Str8(vim->last_find, vim->last_find_size), from, params->backward, &wrapped);
+      if (found < 0) {
+         StateOp_App_Notice(ops)->notice = Str8Lit("Not found");
+      } else {
+         _Vim_MoveTo(app_state, (U64)found);
+         if (wrapped) {
+            StateOp_App_Notice(ops)->notice = params->backward ? Str8Lit("Found from the bottom") : Str8Lit("Found from the top");
+         }
+      }
+   }
+   _Vim_AfterKey(app_state);
+}
+STATE_OP(Vim_FindNext)
+
+typedef enum Vim_FindKeyKind {
+   Vim_FindKeyKind_Open,   // /: begins, with nothing typed
+   Vim_FindKeyKind_Type,   // text, after what is typed
+   Vim_FindKeyKind_Erase,  // Backspace: the last character - with none, given up
+   Vim_FindKeyKind_Accept, // Return: done, the cursor where it is
+} Vim_FindKeyKind;
+
+typedef struct Vim_FindKeyOpParams Vim_FindKeyOpParams;
+struct Vim_FindKeyOpParams {
+   Vim_FindKeyKind kind;
+   String8         text; // Type: on the queue's arena
+};
+
+// A key of a / being typed. As it changes, the cursor goes to the first
+// match after where it was when / was pressed, or back there with none.
+void
+Vim_FindKey(App_State* app_state, StateOp_List* ops, Vim_FindKeyOpParams* params) {
+   Editor_Editor* editor = app_state->editor;
+   Vim_State*     vim = &app_state->vim;
+   if (editor == 0 || (params->kind != Vim_FindKeyKind_Open && !vim->finding)) {
+      return;
+   }
+
+   B32 looks = 0;
+   switch (params->kind) {
+   case Vim_FindKeyKind_Open: {
+      vim->finding = 1;
+      vim->find_typed_size = 0;
+      vim->find_from = editor->cursor;
+      vim->pending_size = 0;
+   } break;
+
+   case Vim_FindKeyKind_Type: {
+      U64 size = Min(params->text.size, ArrayCount(vim->find_typed) - vim->find_typed_size);
+      MemoryCopy(vim->find_typed + vim->find_typed_size, params->text.str, size);
+      vim->find_typed_size += size;
+      looks = 1;
+   } break;
+
+   case Vim_FindKeyKind_Erase: {
+      if (vim->find_typed_size == 0) {
+         vim->finding = 0;
+      } else {
+         // The whole of a character of more than one byte.
+         U64 size = vim->find_typed_size - 1;
+         while (size > 0 && (vim->find_typed[size] & 0xC0) == 0x80) size -= 1;
+         vim->find_typed_size = size;
+         looks = 1;
+      }
+   } break;
+
+   case Vim_FindKeyKind_Accept: {
+      vim->finding = 0;
+      String8 typed = Str8(vim->find_typed, vim->find_typed_size);
+      if (typed.size != 0) {
+         MemoryCopy(vim->last_find, typed.str, typed.size);
+         vim->last_find_size = typed.size;
+         B32 wrapped = 0;
+         if (_Vim_Find(editor, typed, (S64)vim->find_from + 1, 0, &wrapped) < 0) {
+            StateOp_App_Notice(ops)->notice = Str8Lit("Not found");
+         } else if (wrapped) {
+            StateOp_App_Notice(ops)->notice = Str8Lit("Found from the top");
+         }
+      } else if (vim->last_find_size != 0) {
+         // Nothing typed: the last one, again, as n.
+         StateOp_Vim_FindNext(ops)->backward = 0;
+      }
+   } break;
+   }
+
+   if (looks) {
+      B32 wrapped = 0;
+      S64 found = _Vim_Find(editor, Str8(vim->find_typed, vim->find_typed_size), (S64)vim->find_from + 1, 0, &wrapped);
+      _Vim_MoveTo(app_state, (found >= 0) ? (U64)found : Min(vim->find_from, editor->size));
+   } else if (!vim->finding && params->kind == Vim_FindKeyKind_Erase) {
+      _Vim_MoveTo(app_state, Min(vim->find_from, editor->size));
+   }
+   _Vim_AfterKey(app_state);
+}
+STATE_OP(Vim_FindKey)
+
 void
 Vim_Escape(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
@@ -800,7 +996,12 @@ Vim_Escape(App_State* app_state, StateOp_List* ops) {
       return;
    }
 
-   if (vim->mode == Vim_Mode_Insert) {
+   if (vim->finding) {
+      // Only the / given up, back where it began: the mode stays.
+      vim->finding = 0;
+      _Vim_MoveTo(app_state, Min(vim->find_from, editor->size));
+      _Vim_AfterKey(app_state);
+   } else if (vim->mode == Vim_Mode_Insert) {
       // Back onto the character just typed, but not off the line.
       U64 pos = Min(editor->cursor, editor->mark);
       if (pos > Editor_LineStart(editor, pos)) {
@@ -826,6 +1027,28 @@ STATE_OP_NO_PARAMS(Vim_Escape)
 // far will leave them, so that each key in a frame is read as the one
 // before it leaves things: the letter of the i that began insert mode is not
 // typed, the second d of dd finishes it.
+
+// A character typed, as UTF-8, into utf8. Returns how many bytes: 0 for one
+// outside the first 65536 (an emoji), half of a pair that makes it - the
+// font here would not draw it.
+PRIVATE U64
+_Vim_Utf8FromChar(U32 c, U8 utf8[4]) {
+   U64 size = 0;
+   if (c < 0x80) {
+      utf8[0] = (U8)c;
+      size = 1;
+   } else if (c < 0x800) {
+      utf8[0] = (U8)(0xC0 | (c >> 6));
+      utf8[1] = (U8)(0x80 | (c & 0x3F));
+      size = 2;
+   } else if (c < 0xD800 || (c >= 0xE000 && c < 0x10000)) {
+      utf8[0] = (U8)(0xE0 | (c >> 12));
+      utf8[1] = (U8)(0x80 | ((c >> 6) & 0x3F));
+      utf8[2] = (U8)(0x80 | (c & 0x3F));
+      size = 3;
+   }
+   return size;
+}
 
 PRIVATE S64
 _Vim_Step(B32 is_shift, B32 is_ctrl, S64 bare, S64 with_shift, S64 with_ctrl) {
@@ -990,6 +1213,10 @@ _Vim_InputPress(StateOp_List* ops, WM_Event* event, Vim_Mode* mode) {
       }
    } break;
 
+   case WM_Key_N: {
+      StateOp_Vim_FindNext(ops)->backward = is_shift;
+   } break;
+
    // The editor's keys that change the text: not in these modes.
    case WM_Key_Backspace:
    case WM_Key_Delete:
@@ -1027,22 +1254,7 @@ _Vim_InputEditorKeys(const App_State* app_state, StateOp_List* ops, Editor_Box b
          U32 c = event->character;
          if (c >= 32 && c != 127 && (!is_ctrl || is_alt)) {
             U8  utf8[4];
-            U64 size = 0;
-            if (c < 0x80) {
-               utf8[0] = (U8)c;
-               size = 1;
-            } else if (c < 0x800) {
-               utf8[0] = (U8)(0xC0 | (c >> 6));
-               utf8[1] = (U8)(0x80 | (c & 0x3F));
-               size = 2;
-            } else if (c < 0xD800 || (c >= 0xE000 && c < 0x10000)) {
-               utf8[0] = (U8)(0xE0 | (c >> 12));
-               utf8[1] = (U8)(0x80 | ((c >> 6) & 0x3F));
-               utf8[2] = (U8)(0x80 | (c & 0x3F));
-               size = 3;
-            }
-            // Half of a pair that makes a character outside the first 65536
-            // (an emoji) is dropped: the font here would not draw it.
+            U64 size = _Vim_Utf8FromChar(c, utf8);
             if (size != 0) {
                Vim_InsertTextOpParams* insert = StateOp_Vim_InsertText(ops);
                insert->kind = Vim_InsertKind_Typed;
@@ -1174,6 +1386,14 @@ Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B32 esc
    // frame: that letter is not for the text.
    B32 drops_text = 0;
 
+   // A / being typed takes every key, and how many characters it has says
+   // whether Backspace gives it up.
+   B32 finding = (app_state->vim.finding && !escaped);
+   U64 find_chars = 0;
+   for (U64 i = 0; i < app_state->vim.find_typed_size; i += 1) {
+      find_chars += ((app_state->vim.find_typed[i] & 0xC0) != 0x80);
+   }
+
    WM_Event* next_event = 0;
    for (WM_Event* event = events->first; event != 0; event = next_event) {
       next_event = event->next;
@@ -1186,15 +1406,42 @@ Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B32 esc
          pending_size = 0;
       }
 
-      if (mode == Vim_Mode_Insert) {
+      if (finding) {
+         if (event->kind == WM_EventKind_Text) {
+            U32 c = event->character;
+            U8  utf8[4];
+            U64 size = (c >= 32 && c != 127 && (!is_ctrl || is_alt)) ? _Vim_Utf8FromChar(c, utf8) : 0;
+            if (size != 0) {
+               Vim_FindKeyOpParams* key = StateOp_Vim_FindKey(ops);
+               key->kind = Vim_FindKeyKind_Type;
+               key->text = PushStr8Copy(ops->arena, Str8(utf8, size));
+               find_chars += 1;
+            }
+            used = 1;
+         } else if (event->kind == WM_EventKind_Press && event->key < WM_Key_LeftMouseButton) {
+            if (event->key == WM_Key_Backspace) {
+               StateOp_Vim_FindKey(ops)->kind = Vim_FindKeyKind_Erase;
+               finding = (find_chars != 0);
+               find_chars -= (find_chars != 0);
+            } else if (event->key == WM_Key_Return) {
+               StateOp_Vim_FindKey(ops)->kind = Vim_FindKeyKind_Accept;
+               finding = 0;
+            }
+            used = 1;
+         }
+      } else if (mode == Vim_Mode_Insert) {
          used = (drops_text && event->kind == WM_EventKind_Text);
       } else if (event->kind == WM_EventKind_Text) {
          // Nothing is typed into the text in these modes: only the keys of
-         // a command of more than one, which start with d, y or g.
+         // a command of more than one, which start with d, y or g, and /.
          used = 1;
          U32 c = event->character;
          B32 starts_command = (c == 'd' || c == 'y' || c == 'g');
-         if (mode == Vim_Mode_Command && !is_ctrl && !is_alt && (pending_size != 0 || starts_command)) {
+         if (c == '/' && !is_ctrl && !is_alt && pending_size == 0) {
+            StateOp_Vim_FindKey(ops)->kind = Vim_FindKeyKind_Open;
+            finding = 1;
+            find_chars = 0;
+         } else if (mode == Vim_Mode_Command && !is_ctrl && !is_alt && (pending_size != 0 || starts_command)) {
             StateOp_Vim_TypeCommand(ops)->character = c;
             pending_size = (c > 127 || pending_size + 1 >= 2) ? 0 : pending_size + 1;
          }

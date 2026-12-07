@@ -127,6 +127,8 @@
 //                     is changed for it
 //    add a slide      click the + at the end of the row of small slides
 //    move a slide     Alt+Left earlier, Alt+Right later
+//    a slide's menu   right-click a small slide: a new one after it, a copy
+//                     of it, it deleted, it made a board
 //    bold, code       Ctrl+B and Ctrl+E: ** or ` around what is selected.
 //                     Ctrl+B in insert mode only: else it is vim's
 //    size, colour     Ctrl+] and Ctrl+[ make the words the cursor is in
@@ -3074,8 +3076,8 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
 
    //- bgz: a piece of the slide picked whole - a picture clicked, or a box
    // clicked away from its words: Delete or Backspace takes it out, instead
-   // of a letter
-   if (Edit_PickedIsGood(app_state) && g_place_view.drag.state != Place_DragState_Dragging) {
+   // of a letter. Not while a / is typed: its keys are its own.
+   if (Edit_PickedIsGood(app_state) && g_place_view.drag.state != Place_DragState_Dragging && !app_state->vim.finding) {
       B32 is_delete = Core_WM_KeyPress(events, window, 0, WM_Key_Delete);
       B32 is_backspace = Core_WM_KeyPress(events, window, 0, WM_Key_Backspace);
       if (is_delete || is_backspace) {
@@ -3173,7 +3175,8 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
 //       header   "Format: ...": a click opens and closes the panel (as F1)
 //       rows     the format's lines - or, in their place, the list of
 //                pictures (UI_ScrollRows), while it is open
-//       status   a notice if one is up, else the file's name and the keys
+//       status   a / being typed (vim), a notice if one is up, else the
+//                file's name and the keys
 
 // A line of text across a box, at the left, with optional text at the right.
 PRIVATE void
@@ -3571,6 +3574,7 @@ Edit_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_Place
    g_edit_view.menu_pos = pos;
    g_edit_view.menu_has_piece = has_piece;
    g_edit_view.menu_has_text = 0;
+   g_edit_view.menu_on_thumb = 0;
    g_edit_view.menu_kind = kind;
    g_edit_view.menu_idx = idx;
    // On words selected in this piece: about them, and they stay selected.
@@ -3751,22 +3755,26 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
       _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       _Edit_MenuAdd(_Edit_MenuItem_PutBack, "Put back where the layout has it", "");
    } else {
-      if (g_edit_view.clip_count != 0) {
-         _Edit_MenuAdd(_Edit_MenuItem_Paste, "Paste", "Ctrl+V");
-      }
-      _Edit_MenuAdd(_Edit_MenuItem_AddPicture, "Add a picture or video...", "");
-      if (g_edit_view.is_board) {
-         _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the board", "");
-         _Edit_MenuAdd(_Edit_MenuItem_BoardHome, "Back to the page, at its size", "");
-      } else {
-         _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the slide", "");
+      // On a small slide, only the slide itself: the slide showing is that
+      // one, Edit_GoToSlide having run first.
+      if (!g_edit_view.menu_on_thumb) {
+         if (g_edit_view.clip_count != 0) {
+            _Edit_MenuAdd(_Edit_MenuItem_Paste, "Paste", "Ctrl+V");
+         }
+         _Edit_MenuAdd(_Edit_MenuItem_AddPicture, "Add a picture or video...", "");
+         if (g_edit_view.is_board) {
+            _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the board", "");
+            _Edit_MenuAdd(_Edit_MenuItem_BoardHome, "Back to the page, at its size", "");
+         } else {
+            _Edit_MenuAdd(_Edit_MenuItem_PickAll, "Select everything on the slide", "");
+         }
+         _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       }
       // The slide itself.
-      _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       _Edit_MenuAdd(_Edit_MenuItem_NewSlide, "New slide after this one", "");
       _Edit_MenuAddValue(_Edit_MenuItem_SlideChange, Edit_SlideChange_Duplicate, "Duplicate slide", "");
       _Edit_MenuAddValue(_Edit_MenuItem_SlideChange, Edit_SlideChange_Delete, "Delete slide", "");
-      if (g_edit_view.is_board) {
+      if (layout->is_board) {
          _Edit_MenuAddValue(_Edit_MenuItem_SlideChange, Edit_SlideChange_Board, "Make this board a slide", "---");
       } else {
          _Edit_MenuAddValue(_Edit_MenuItem_SlideChange, Edit_SlideChange_Board, "Make this slide a board", "@canvas");
@@ -4339,6 +4347,16 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
             }
             if (signal.f & UI_SignalFlag_LeftPressed) {
                StateOp_Edit_GoToSlide(ops)->slide_idx = i;
+            }
+            // A right-click goes to it too, and opens the menu of the slide
+            // itself there: new after it, duplicate, delete, board.
+            if (signal.f & UI_SignalFlag_RightPressed) {
+               StateOp_Edit_GoToSlide(ops)->slide_idx = i;
+               g_edit_view.menu_open = 1;
+               g_edit_view.menu_pos = Core_WM_MouseFromWindow(app_state->window);
+               g_edit_view.menu_has_piece = 0;
+               g_edit_view.menu_has_text = 0;
+               g_edit_view.menu_on_thumb = 1;
             }
          }
       }
@@ -4985,7 +5003,11 @@ Edit_Build(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim, B3
          UI_Box* status = UI_BuildBoxFromStringf(UI_BoxFlag_DrawBackground | UI_BoxFlag_Clip, "###edit status");
          UI_Parent(status) {
             String8 notice = FR_CurrentNotice(app_state);
-            if (notice.size != 0) {
+            String8 find_line = Vim_FindLine(scratch.arena, app_state);
+            if (find_line.size != 0) {
+               // A / being typed (vim\vim.c), over a notice too.
+               _Edit_BuildBarText(pad, Str8Lit(""), find_line, UI_TopFont(), Str8Lit("Return keeps it    Esc goes back"));
+            } else if (notice.size != 0) {
                _Edit_BuildBarText(pad, Str8Lit("notice"), notice, UI_TopFont(), Str8Zero());
             } else {
                String8 name = Str8SkipLastSlash(Str8(editor->file.str, editor->file.size));
