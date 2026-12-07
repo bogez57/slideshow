@@ -57,6 +57,130 @@ _View_Faded(Vec4F32 color, F32 alpha) {
    return color;
 }
 
+//- bgz: animations (deck's @animate)
+View_Motion
+View_MotionNone(void) {
+   View_Motion result = {0};
+   result.alpha = 1.0f;
+   result.zoom = 1.0f;
+   result.wipe = R2F32P(0, 0, 1, 1);
+   return result;
+}
+
+void
+View_MotionsNone(View_Motions* motions) {
+   motions->title = View_MotionNone();
+   for (U64 i = 0; i < ArrayCount(motions->boxes); i += 1) {
+      motions->boxes[i] = View_MotionNone();
+   }
+   for (U64 i = 0; i < ArrayCount(motions->pictures); i += 1) {
+      motions->pictures[i] = View_MotionNone();
+   }
+}
+
+View_Motion*
+View_MotionOf(View_Motions* motions, Deck_PlaceKind kind, U64 idx) {
+   View_Motion* result = 0;
+   if (kind == Deck_PlaceKind_Picture && idx < ArrayCount(motions->pictures)) {
+      result = &motions->pictures[idx];
+   } else if (kind == Deck_PlaceKind_Text && idx < ArrayCount(motions->boxes)) {
+      result = &motions->boxes[idx];
+   } else if (kind == Deck_PlaceKind_Title) {
+      result = &motions->title;
+   }
+   return result;
+}
+
+void
+View_MotionAdd(View_Motion* motion, Deck_Anim* anim, F32 t) {
+   t = Clamp(0.0f, t, 1.0f);
+   F32 away = 1.0f - t;
+   switch (anim->effect) {
+   default:
+   case Deck_AnimEffect_Fade: {
+      motion->alpha *= t;
+   } break;
+   case Deck_AnimEffect_Fly: {
+      // From a page's width or height away on its side: off the page.
+      switch (anim->side) {
+      default:
+      case Deck_Side_Left: motion->fly.x -= away; break;
+      case Deck_Side_Right: motion->fly.x += away; break;
+      case Deck_Side_Top: motion->fly.y -= away; break;
+      case Deck_Side_Bottom: motion->fly.y += away; break;
+      }
+   } break;
+   case Deck_AnimEffect_Zoom: {
+      motion->zoom *= t;
+   } break;
+   case Deck_AnimEffect_Wipe: {
+      // Shown from its side across.
+      switch (anim->side) {
+      default:
+      case Deck_Side_Left: motion->wipe.max.x = Min(motion->wipe.max.x, t); break;
+      case Deck_Side_Right: motion->wipe.min.x = Max(motion->wipe.min.x, away); break;
+      case Deck_Side_Top: motion->wipe.max.y = Min(motion->wipe.max.y, t); break;
+      case Deck_Side_Bottom: motion->wipe.min.y = Max(motion->wipe.min.y, away); break;
+      }
+   } break;
+   }
+}
+
+F32
+View_AnimRate(Deck_AnimSpeed speed, F32 dt) {
+   // Half of what is left each half_life: VIEW_ANIM_DONE of the way, all but
+   // a fiftieth, is 5.64 of them (2 to the 5.64 is 50).
+   F32 seconds = (speed == Deck_AnimSpeed_Slow) ? 0.8f : (speed == Deck_AnimSpeed_Fast) ? 0.2f : 0.4f;
+   F32 half_life = seconds / 5.64f;
+   return 1.0f - PowF32(2.0f, -dt / half_life);
+}
+
+// rect as motion has it: made larger or smaller about middle, then moved.
+PRIVATE Rng2F32
+_View_MovedAbout(Rng2F32 rect, Vec2F32 middle, F32 zoom, View_Motion* motion, Rng2F32 page) {
+   Vec2F32 off = V2F32(motion->fly.x * Dim2F32(page).x, motion->fly.y * Dim2F32(page).y);
+   if (zoom != 1.0f) {
+      rect = R2F32P(middle.x + (rect.min.x - middle.x) * zoom, middle.y + (rect.min.y - middle.y) * zoom,
+                    middle.x + (rect.max.x - middle.x) * zoom, middle.y + (rect.max.y - middle.y) * zoom);
+   }
+   return R2F32P(rect.min.x + off.x, rect.min.y + off.y, rect.max.x + off.x, rect.max.y + off.y);
+}
+
+PRIVATE Rng2F32
+_View_Moved(Rng2F32 rect, View_Motion* motion, Rng2F32 page) {
+   Vec2F32 middle = V2F32((rect.min.x + rect.max.x) * 0.5f, (rect.min.y + rect.max.y) * 0.5f);
+   return _View_MovedAbout(rect, middle, motion->zoom, motion, page);
+}
+
+// What of a piece drawn at rect - moved already - shows, within the clip
+// there is: the part a wipe leaves of rect, and only the page once it is
+// moved, so it comes in from the page's edge and not from the window's.
+PRIVATE Rng2F32
+_View_MotionClip(Rng2F32 rect, View_Motion* motion, Rng2F32 page) {
+   Rng2F32 result = Core_D_TopClip();
+   Rng2F32 wipe = motion->wipe;
+   if (wipe.min.x > 0 || wipe.min.y > 0 || wipe.max.x < 1 || wipe.max.y < 1) {
+      Vec2F32 dim = Dim2F32(rect);
+      result = Intersect2F32(result, R2F32P(rect.min.x + dim.x * wipe.min.x, rect.min.y + dim.y * wipe.min.y,
+                                            rect.min.x + dim.x * wipe.max.x, rect.min.y + dim.y * wipe.max.y));
+   }
+   if (motion->fly.x != 0 || motion->fly.y != 0) {
+      result = Intersect2F32(result, page);
+   }
+   return result;
+}
+
+// Words drawn larger or smaller come at a sixteenth of their size at a
+// time: every size is a size more for the font cache to keep.
+PRIVATE F32
+_View_TextZoom(View_Motion* motion) {
+   F32 result = motion->zoom;
+   if (result != 1.0f) {
+      result = (F32)(S32)(result * 16.0f + 0.5f) / 16.0f;
+   }
+   return result;
+}
+
 F32
 View_ScaleFromDim(Vec2F32 dim) {
    F32 result = Min(dim.x / VIEW_PAGE_W, dim.y / VIEW_PAGE_H);
@@ -905,18 +1029,21 @@ _View_DrawThickLine(Vec2F32 a, Vec2F32 b, F32 thickness, Vec4F32 color) {
    }
 }
 
-// A shape (an @shape line, deck.h): in its place, or in the middle of the
-// page with none. Returns where it was drawn, which is its place.
+// Where a shape (an @shape line, deck.h) goes: in its place, or in the
+// middle of the page with none.
 PRIVATE Rng2F32
-_View_DrawShape(Deck_Picture* shape, Rng2F32 page, F32 scale, Vec4F32 accent, F32 alpha) {
-   Rng2F32 rect = R2F32P(0.35f, 0.35f, 0.65f, 0.65f);
-   if (shape->place.is_set) {
-      rect = shape->place.rect;
-   }
+_View_ShapeRect(Deck_Picture* shape, Rng2F32 page) {
    Deck_Place place = {0};
-   place.rect = rect;
-   rect = _View_PlacedRect(page, &place);
+   place.rect = R2F32P(0.35f, 0.35f, 0.65f, 0.65f);
+   if (shape->place.is_set) {
+      place.rect = shape->place.rect;
+   }
+   return _View_PlacedRect(page, &place);
+}
 
+// The shape, at rect.
+PRIVATE void
+_View_DrawShape(Deck_Picture* shape, Rng2F32 rect, F32 scale, Vec4F32 accent, F32 alpha) {
    Vec4F32 color = _View_Faded(shape->shape_has_color ? shape->shape_color : accent, alpha);
    F32     thickness = Max(_VIEW_SHAPE_THICKNESS * scale, 1.5f);
    Vec2F32 dim = Dim2F32(rect);
@@ -954,7 +1081,6 @@ _View_DrawShape(Deck_Picture* shape, Rng2F32 page, F32 scale, Vec4F32 accent, F3
          _View_DrawThickLine(to, V2F32(to.x + (back_x * c + back_y * s) * head, to.y + (-back_x * s + back_y * c) * head), thickness, color);
       }
    }
-   return rect;
 }
 
 // A sound file of the slide (Deck_Picture's is_sound), on the edit screen: a
@@ -1148,31 +1274,35 @@ _View_Title(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Sli
 }
 
 PRIVATE void _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect,
-                                F32 alpha, U32 step, View_HitList* hits);
+                                F32 alpha, U32 step, View_Motions* motions, View_HitList* hits);
 
 void
 View_DrawSlide(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 rect, F32 alpha, U32 step,
-               View_HitList* hits) {
-   _View_DrawSlideAt(arena, fonts, theme, slide, View_PageRectFromRect(rect), rect, alpha, step, hits);
+               View_Motions* motions, View_HitList* hits) {
+   _View_DrawSlideAt(arena, fonts, theme, slide, View_PageRectFromRect(rect), rect, alpha, step, motions, hits);
 }
 
 void
 View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect, F32 alpha,
-                 View_HitList* hits) {
-   _View_DrawSlideAt(arena, fonts, theme, slide, page, rect, alpha, VIEW_ALL_STEPS, hits);
+                 View_Motions* motions, View_HitList* hits) {
+   _View_DrawSlideAt(arena, fonts, theme, slide, page, rect, alpha, VIEW_ALL_STEPS, motions, hits);
 }
 
 // What of the slide comes in later than step (deck's @step) takes its room
 // and is not seen: drawn at no alpha, with no hits, runs or links for its
-// words, so a link that is not there yet is not clicked.
+// words, so a link that is not there yet is not clicked. So is a piece
+// whose motion is hidden.
 PRIVATE void
 _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect, F32 alpha,
-                  U32 step, View_HitList* hits) {
+                  U32 step, View_Motions* motions, View_HitList* hits) {
    Vec2F32 rect_dim = Dim2F32(rect);
    Vec2F32 page_dim = Dim2F32(page);
    if (rect_dim.x <= 0 || rect_dim.y <= 0 || page_dim.x <= 0 || page_dim.y <= 0) {
       return;
    }
+   View_Motion  none = View_MotionNone();
+#define _View_MotionFor(kind_, idx_) \
+   ((motions != 0 && View_MotionOf(motions, (kind_), (idx_)) != 0) ? View_MotionOf(motions, (kind_), (idx_)) : &none)
 
    Core_D_PushClip(rect);
 
@@ -1216,8 +1346,12 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
    if (behind_idx != max_U64) {
       Deck_Picture* picture = &slide->pictures[behind_idx];
       if (Image_IsLoaded(&picture->image)) {
-         F32 behind_alpha = (picture->step <= step) ? alpha : 0.0f;
-         _View_DrawPictureFill(picture, page, behind_alpha * (picture->has_opacity ? picture->opacity : 1.0f));
+         View_Motion* motion = _View_MotionFor(Deck_PlaceKind_Picture, behind_idx);
+         F32          behind_alpha = (picture->step <= step && !motion->hidden) ? alpha * motion->alpha : 0.0f;
+         Rng2F32      moved = _View_Moved(page, motion, page);
+         Core_D_PushClip(_View_MotionClip(moved, motion, page));
+         _View_DrawPictureFill(picture, moved, behind_alpha * (picture->has_opacity ? picture->opacity : 1.0f));
+         Core_D_PopClip();
          if (has_text) {
             Core_D_Rect(page, R2F32P(0, 0, 1, 1), _View_Faded(colors.background, _VIEW_BEHIND_SCRIM * alpha));
          }
@@ -1352,11 +1486,16 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
          B32           is_loaded = Image_IsLoaded(&picture->image);
          Rng2F32       room = picture_rect;
          F32           picture_alpha = alpha * (picture->has_opacity ? picture->opacity : 1.0f); // @opacity picture
-         if (picture->step > step) {
+         View_Motion*  motion = _View_MotionFor(Deck_PlaceKind_Picture, i);
+         picture_alpha *= motion->alpha;
+         if (picture->step > step || motion->hidden || motion->zoom <= 0) {
             picture_alpha = 0;
          }
          if (picture->is_shape) {
-            Rng2F32 drawn = _View_DrawShape(picture, page, scale, colors.accent, picture_alpha);
+            Rng2F32 drawn = _View_Moved(_View_ShapeRect(picture, page), motion, page);
+            Core_D_PushClip(_View_MotionClip(drawn, motion, page));
+            _View_DrawShape(picture, drawn, scale * motion->zoom, colors.accent, picture_alpha);
+            Core_D_PopClip();
             _View_PushHit(arena, hits, drawn, picture->range);
             _View_PushBox(hits, Deck_PlaceKind_Picture, i, drawn, 0, drawn, 0);
             continue;
@@ -1364,7 +1503,7 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
          // Only where it can be clicked: the edit screen's slide.
          if (picture->is_sound) {
             if (hits != 0) {
-               Rng2F32 drawn = _View_DrawSound(fonts, &colors, picture, sound_nth, page, scale, alpha);
+               Rng2F32 drawn = _View_DrawSound(fonts, &colors, picture, sound_nth, page, scale, alpha * motion->alpha);
                _View_PushHit(arena, hits, drawn, picture->range);
                _View_PushBox(hits, Deck_PlaceKind_Picture, i, drawn, 0, drawn, 0);
             }
@@ -1389,15 +1528,22 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
             room.max.y = room.min.y + shown_size.y * fit;
          }
 
+         // As far through its animations as it is: its room moved, and the
+         // picture cut to the part a wipe leaves of it as drawn.
+         room = _View_Moved(room, motion, page);
          Rng2F32 drawn = room;
          if (is_loaded) {
+            Core_D_PushClip(_View_MotionClip(_View_FitSize(shown_size, room), motion, page));
             drawn = _View_DrawPictureFit(picture, room, picture_alpha);
+            Core_D_PopClip();
          } else if (picture->load_failed) {
             // In the page, for the one picture that would fill the window.
             if (!has_text && !is_placed && beside_count == 1) {
-               drawn = page;
+               drawn = _View_Moved(page, motion, page);
             }
-            _View_DrawMissingPicture(fonts, &colors, picture->path, drawn, scale, (picture->step <= step) ? alpha : 0.0f);
+            Core_D_PushClip(_View_MotionClip(drawn, motion, page));
+            _View_DrawMissingPicture(fonts, &colors, picture->path, drawn, scale, (picture->step <= step && !motion->hidden) ? alpha * motion->alpha : 0.0f);
+            Core_D_PopClip();
          }
          // A placed picture's hit is the picture as drawn. One that is not
          // placed keeps all of its room, as before there were places - which,
@@ -1412,6 +1558,14 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
             continue;
          }
          F32 text_size = block->look.has_size ? block->look.size : 1.0f;
+         // As far through its animations as it is: its words drawn moved, and
+         // at a size of their own, about the middle of their room.
+         View_Motion*  motion = _View_MotionFor(Deck_PlaceKind_Text, i);
+         B32           moves = (motion->zoom != 1.0f || motion->fly.x != 0 || motion->fly.y != 0 || motion->wipe.min.x > 0 ||
+                      motion->wipe.min.y > 0 || motion->wipe.max.x < 1 || motion->wipe.max.y < 1);
+         F32           zoom = _View_TextZoom(motion);
+         F32           block_alpha = (motion->hidden || zoom <= 0) ? 0.0f : alpha * motion->alpha;
+         View_HitList* block_hits = (motion->hidden || zoom <= 0) ? 0 : hits;
          if (block->place.is_set) {
             Rng2F32 room = _View_PlacedRect(page, &block->place);
             if (is_board) {
@@ -1420,20 +1574,40 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
                F32 words_y = _View_Body(arena, fonts, &colors, slide, block, i, room, R2F32P(0, 0, 0, 0), scale, 0, step, 0);
                room.max.y = Max(room.max.y, words_y + 8.0f * scale);
             }
-            Rng2F32 shown = Intersect2F32(room, rect);
+            Vec2F32 middle = V2F32((room.min.x + room.max.x) * 0.5f, (room.min.y + room.max.y) * 0.5f);
+            Rng2F32 moved_room = _View_MovedAbout(room, middle, zoom, motion, page);
+            Rng2F32 shown = Intersect2F32(Intersect2F32(moved_room, rect), _View_MotionClip(moved_room, motion, page));
             Rng2F32 block_rect = room;
             block_rect.min.y -= is_board ? 0 : block->scroll * scale;
+            block_rect = _View_MovedAbout(block_rect, middle, zoom, motion, page);
             Core_D_PushClip(shown);
-            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, alpha, step, hits);
+            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale * zoom, block_alpha, step, block_hits);
             Core_D_PopClip();
             _View_PushBox(hits, Deck_PlaceKind_Text, i, room, text_size, room, end_y);
-            _View_ScrollBar(hits, &colors, room, page, end_y - block_rect.min.y, block->scroll * scale, scale, alpha);
+            _View_ScrollBar(hits, &colors, moved_room, page, end_y - block_rect.min.y, block->scroll * scale * zoom, scale * zoom,
+                            block_alpha);
          } else {
             Rng2F32 shown = Intersect2F32(body_rect, rect);
             Rng2F32 block_rect = R2F32P(body_rect.min.x, y_at, body_rect.max.x, body_rect.max.y);
-            Core_D_PushClip(shown);
-            F32 end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, alpha, step, hits);
-            Core_D_PopClip();
+            F32     end_y = 0;
+            if (moves) {
+               // Where its words end as it is, for the blocks under it and
+               // its middle: measured first, with nothing drawn.
+               F32     words_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, R2F32P(0, 0, 0, 0), scale, 0, step, 0);
+               Vec2F32 middle = V2F32((block_rect.min.x + block_rect.max.x) * 0.5f, (block_rect.min.y + words_y) * 0.5f);
+               Rng2F32 words = _View_MovedAbout(R2F32P(block_rect.min.x, block_rect.min.y, block_rect.max.x, words_y), middle, zoom, motion, page);
+               Rng2F32 moved_shown = Intersect2F32(Intersect2F32(_View_MovedAbout(body_rect, middle, zoom, motion, page), rect),
+                                                   _View_MotionClip(words, motion, page));
+               Core_D_PushClip(moved_shown);
+               _View_Body(arena, fonts, &colors, slide, block, i, _View_MovedAbout(block_rect, middle, zoom, motion, page), moved_shown,
+                          scale * zoom, block_alpha, step, block_hits);
+               Core_D_PopClip();
+               end_y = words_y;
+            } else {
+               Core_D_PushClip(shown);
+               end_y = _View_Body(arena, fonts, &colors, slide, block, i, block_rect, shown, scale, block_alpha, step, block_hits);
+               Core_D_PopClip();
+            }
             y_at = end_y + _View_BlockGap(fonts, scale);
 
             // The box to move it by: as tall as the words, not all the room
@@ -1461,10 +1635,24 @@ _View_DrawSlideAt(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_
 
    //- bgz: the title, over them
    if (has_title) {
-      B32 title_is_in = (slide->title_look.step <= step);
-      _View_Title(arena, fonts, &colors, slide, title_rect, scale, title_is_big, centered || title_is_big, title_is_in ? alpha : 0.0f, 0,
-                  title_is_in ? hits : 0);
+      // As far through its animations as it is, as a block is.
+      View_Motion* motion = _View_MotionFor(Deck_PlaceKind_Title, 0);
+      F32          zoom = _View_TextZoom(motion);
+      B32          title_is_in = (slide->title_look.step <= step && !motion->hidden && zoom > 0);
+      B32          is_wiped = (motion->wipe.min.x > 0 || motion->wipe.min.y > 0 || motion->wipe.max.x < 1 || motion->wipe.max.y < 1);
+      F32          title_y = title_rect.max.y;
+      if (zoom != 1.0f || is_wiped) {
+         // Where its words end, for their middle: measured first.
+         title_y = _View_Title(arena, fonts, &colors, slide, title_rect, scale, title_is_big, centered || title_is_big, 0, 1, 0);
+      }
+      Vec2F32      middle = V2F32((title_rect.min.x + title_rect.max.x) * 0.5f, (title_rect.min.y + title_y) * 0.5f);
+      Rng2F32      words = _View_MovedAbout(R2F32P(title_rect.min.x, title_rect.min.y, title_rect.max.x, title_y), middle, zoom, motion, page);
+      Core_D_PushClip(_View_MotionClip(words, motion, page));
+      _View_Title(arena, fonts, &colors, slide, _View_MovedAbout(title_rect, middle, zoom, motion, page), scale * zoom, title_is_big,
+                  centered || title_is_big, title_is_in ? alpha * motion->alpha : 0.0f, 0, title_is_in ? hits : 0);
+      Core_D_PopClip();
    }
 
+#undef _View_MotionFor
    Core_D_PopClip();
 }

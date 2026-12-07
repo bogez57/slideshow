@@ -19,6 +19,12 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 - A picture's @crop, @rotate and @flip (deck's `crop`, `turns`, `flip_x`, `flip_y`): only the cropped part of the file is drawn, turned then mirrored - a still picture's texture is turned already (image turns its pixels when it is decoded, deck's `Deck_PictureTurns` says by how much, and a video or a gif is not turned), the crop is turned the same way to find its part of the texture, and a mirror is that part drawn with its source rect's sides swapped - and its shape - its fit in its place, the stack's sizes, a picture behind the words - is that of the part, turned. Its hit and its place are that box, so picking and the handles follow it. The same everywhere a slide is drawn; a video's frames and a gif's are cropped and mirrored too, not turned.
 - `VIEW_MARGIN_X`, `VIEW_MARGIN_TOP`, `VIEW_MARGIN_BOTTOM`: the page's margins.
 
+## Animations
+
+- `View_DrawSlide` and `View_DrawSlideOn` take a `View_Motions`, or 0 for a slide drawn as it is: of each piece, how its animations (deck's @animate) have it now - a `View_Motion`, from `View_MotionNone`, with each animation `View_MotionAdd`'ed at how far through it is, 0 to 1: fade multiplies its alpha, fly moves it from a page away on its side, zoom grows it from its middle, wipe shows it from a side. `hidden`: not drawn at all, before its first animation. `View_MotionOf` finds a piece's. Who works them out is the caller: frame.c presenting, edit for the Animate panel's Play.
+- A moved piece is clipped to the page; its hits and boxes stay where it ends up. Words are zoomed in steps of 1/16, so the font cache holds few sizes.
+- `View_AnimRate`: the UI's rate for an animation's value at a speed - about 0.4 s to `VIEW_ANIM_DONE` of the way, 0.8 slow, 0.2 fast, slowing to its end.
+
 ## Used by
 
 - frame.c: the presentation.

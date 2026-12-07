@@ -139,14 +139,14 @@ _Presenter_DrawSlide(UI_Box* box, void* user_data) {
       // The slide showing: with its links kept.
       View_HitList hits = {0};
       Caret_BeforeDrawOf(app_state, s->slide_idx);
-      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step,
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step, 0,
                      &hits);
       Caret_AfterDrawOf(app_state, s->slide_idx);
       MemoryCopyArray(_presenter_links, hits.links);
       _presenter_link_count = hits.link_count;
       _presenter_links_slide_idx = s->slide_idx;
    } else {
-      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step, 0);
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step, 0, 0);
    }
    if (s->bar > 0) {
       Core_D_Rect(R2F32P(s->rect.min.x, s->rect.max.y - s->bar, s->rect.max.x, s->rect.max.y), R2F32P(0, 0, 1, 1), box->border_color);

@@ -45,7 +45,14 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 
 - `@step 2`, `@step title 2`, `@step picture 2` (the format at the top of deck.h): presenting, the block, the title or a picture (a video, a shape) comes in on the slide's second press of the next key, not at once. Read into `Deck_Look`'s and `Deck_Picture`'s `has_step`, `step`, `step_line`, found as @opacity's are; 0 is at once, as with no line, and no more than `DECK_STEP_MAX`.
 - `@step bullets`, anywhere on the slide: its bullets come in a press at a time, in order. `Deck_Slide`'s `step_bullets`, `step_bullets_line`, and each bullet's `Deck_Item` `step`, from 1. A bullet of a block with a step of its own comes in no sooner than the block.
-- `Deck_Slide`'s `step_count`: the latest step of anything on the slide, worked out when the text is read. 0 for a slide that is all there at once, and for a board.
+- `Deck_Slide`'s `step_count`: the latest step of anything on the slide, its animations' too, worked out when the text is read. 0 for a slide that is all there at once, and for a board.
+- A piece's `step` is the press it comes in on: the sooner of its @step's and its animations' (below). Its @step line's own number is in the line.
+
+## Animations
+
+- `@animate fly left`, `@animate title fade`, `@animate picture zoom click 2 after slow` (the format at the top of deck.h): presenting, how a block, the title or a picture (a video, a shape) comes in. Whose is found as @opacity's is; then the words in any order: an effect (`Deck_AnimEffect`: fade, fly, zoom, wipe), a side for fly and wipe (`Deck_Side`: left, right, top, bottom; up and down too; bottom for fly and left for wipe with none), `click N` (the press it plays on; without it, with the piece's @step, or with the slide), `after` (waits for the animation before it on the same press to end; else plays with it), and a speed (`Deck_AnimSpeed`: slow, fast). Words not known are passed over.
+- Every line counts: `Deck_Slide`'s `anims`, `anim_count` (up to `DECK_MAX_ANIMS`), in the order of their lines. Each `Deck_Anim` has whose it is (`kind`, `idx`), its words, `step` (the press it plays on, worked out when the text is read) and `line`.
+- `Deck_AnimWords`: the words of a line for an animation, as edit writes them; `Deck_AnimEffectName`, `Deck_SideName`, `Deck_AnimSpeedName`.
 - `Deck_StepFrom`: where one press on or back goes from a slide and a step - the slide's next or last step, else the next slide shown at its start, or the one before with all its steps.
 
 ## Shapes

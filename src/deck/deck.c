@@ -223,6 +223,45 @@ Deck_AlignName(Deck_Align align) {
    return names[(align < Deck_Align_COUNT) ? align : 0];
 }
 
+String8
+Deck_AnimEffectName(Deck_AnimEffect effect) {
+   String8 names[Deck_AnimEffect_COUNT] = {Str8Lit("fade"), Str8Lit("fly"), Str8Lit("zoom"), Str8Lit("wipe")};
+   return names[(effect < Deck_AnimEffect_COUNT) ? effect : 0];
+}
+
+String8
+Deck_SideName(Deck_Side side) {
+   String8 names[Deck_Side_COUNT] = {Str8Lit("left"), Str8Lit("right"), Str8Lit("top"), Str8Lit("bottom")};
+   return names[(side < Deck_Side_COUNT) ? side : 0];
+}
+
+String8
+Deck_AnimSpeedName(Deck_AnimSpeed speed) {
+   String8 names[Deck_AnimSpeed_COUNT] = {Str8Lit("normal"), Str8Lit("slow"), Str8Lit("fast")};
+   return names[(speed < Deck_AnimSpeed_COUNT) ? speed : 0];
+}
+
+String8
+Deck_AnimWords(Arena* arena, Deck_Anim* anim) {
+   String8List words = {0};
+   Str8ListPush(arena, &words, Deck_AnimEffectName(anim->effect));
+   if (anim->effect == Deck_AnimEffect_Fly || anim->effect == Deck_AnimEffect_Wipe) {
+      Str8ListPush(arena, &words, Deck_SideName(anim->side));
+   }
+   if (anim->has_click) {
+      Str8ListPushF(arena, &words, "click %u", anim->click);
+   }
+   if (anim->after) {
+      Str8ListPush(arena, &words, Str8Lit("after"));
+   }
+   if (anim->speed != Deck_AnimSpeed_Normal) {
+      Str8ListPush(arena, &words, Deck_AnimSpeedName(anim->speed));
+   }
+   StringJoin join = {0};
+   join.sep = Str8Lit(" ");
+   return Str8ListJoin(arena, &words, &join);
+}
+
 Deck_Align
 Deck_AlignOf(Deck_Slide* slide, Deck_Look* look) {
    Deck_Align result = (slide->layout == Deck_Layout_Center) ? Deck_Align_Center : Deck_Align_Left;
@@ -270,7 +309,7 @@ Deck_PictureLineAt(String8 text, U64 at) {
 }
 
 // Whether the line after the one that ends at at is a picture's: past
-// @opacity, @crop, @rotate, @flip and @step lines on the way, and @place lines too with
+// @opacity, @crop, @rotate, @flip, @step and @animate lines on the way, and @place lines too with
 // skips_place - those are about the picture under them as well.
 PRIVATE B32
 _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
@@ -282,6 +321,7 @@ _Deck_PictureLineIsNext(String8 text, U64 at, B32 skips_place) {
                       Str8Match(Str8Prefix(rest, 7), Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive) ||
                       Str8Match(Str8Prefix(rest, 5), Str8Lit("@flip"), StringMatchFlag_CaseInsensitive) ||
                       Str8Match(Str8Prefix(rest, 5), Str8Lit("@step"), StringMatchFlag_CaseInsensitive) ||
+                      Str8Match(Str8Prefix(rest, 8), Str8Lit("@animate"), StringMatchFlag_CaseInsensitive) ||
                       (skips_place && Str8Match(Str8Prefix(rest, 6), Str8Lit("@place"), StringMatchFlag_CaseInsensitive)));
       if (!is_about) {
          break;
@@ -488,12 +528,27 @@ PRIVATE B32
 _Deck_IsAboutWord(String8 word) {
    String8 words[] = {Str8Lit("@place"), Str8Lit("@size"), Str8Lit("@color"), Str8Lit("@colour"),
                       Str8Lit("@align"), Str8Lit("@layout"), Str8Lit("@video"), Str8Lit("@opacity"),
-                      Str8Lit("@crop"), Str8Lit("@rotate"), Str8Lit("@flip"), Str8Lit("@step")};
+                      Str8Lit("@crop"), Str8Lit("@rotate"), Str8Lit("@flip"), Str8Lit("@step"), Str8Lit("@animate")};
    B32 result = 0;
    for (U64 i = 0; i < ArrayCount(words) && !result; i += 1) {
       result = Str8Match(word, words[i], StringMatchFlag_CaseInsensitive);
    }
    return result;
+}
+
+// An @animate line onto the slide's, with whose it is: past DECK_MAX_ANIMS
+// it is passed over.
+PRIVATE void
+_Deck_PushAnim(Arena* arena, Deck_Slide* slide, Deck_Anim* anim, Deck_PlaceKind kind, U64 idx) {
+   if (slide->anims == 0) {
+      slide->anims = PushArray(arena, Deck_Anim, DECK_MAX_ANIMS);
+   }
+   if (slide->anim_count < DECK_MAX_ANIMS) {
+      slide->anims[slide->anim_count] = *anim;
+      slide->anims[slide->anim_count].kind = kind;
+      slide->anims[slide->anim_count].idx = idx;
+      slide->anim_count += 1;
+   }
 }
 
 Deck_Deck*
@@ -541,6 +596,13 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
    // And for an @step bullets line.
    B32     has_waiting_step_bullets = 0;
    Rng1U64 waiting_step_bullets_line = {0};
+   // And for @animate lines: a picture's for the next picture, and the
+   // title's, the first block's and those that do not say whose (as
+   // waiting_bare_look) for the slide.
+   Deck_Anim waiting_picture_anims[DECK_MAX_ANIMS];
+   U64       waiting_picture_anim_count = 0;
+   Deck_Anim waiting_slide_anims[DECK_MAX_ANIMS]; // kind Title, Text, or COUNT for whose not said
+   U64       waiting_slide_anim_count = 0;
    // And for @place lines. A picture's waits for the slide's first picture,
    // which can be a few lines on in a slide that has started already.
    Deck_Place waiting_places[Deck_PlaceKind_COUNT] = {0};
@@ -620,9 +682,11 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          waiting_video_mute = 0;
          waiting_video_manual = 0;
          has_waiting_step_bullets = 0;
+         waiting_slide_anim_count = 0;
          MemoryZeroArray(waiting_places);
          MemoryZeroStruct(&waiting_picture_place);
          MemoryZeroStruct(&waiting_picture_look);
+         waiting_picture_anim_count = 0;
          MemoryZeroStruct(&waiting_title_look);
          MemoryZeroStruct(&waiting_text_look);
          MemoryZeroStruct(&waiting_bare_look);
@@ -635,6 +699,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          gap_before = 0;
          MemoryZeroStruct(&waiting_picture_place);
          MemoryZeroStruct(&waiting_picture_look);
+         waiting_picture_anim_count = 0;
          last_picture_passed_over = 0;
          has_rule_pos = 1;
          rule_pos = line_start;
@@ -690,6 +755,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                gap_before = 0;
                MemoryZeroStruct(&waiting_picture_place);
                MemoryZeroStruct(&waiting_picture_look);
+               waiting_picture_anim_count = 0;
                last_picture_passed_over = 0;
                has_rule_pos = 1;
                rule_pos = line_start;
@@ -941,6 +1007,91 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             }
             continue;
          }
+         if (Str8Match(word, Str8Lit("@animate"), StringMatchFlag_CaseInsensitive)) {
+            // Whose, found as @opacity's are, then its words in any order. One
+            // that is not known is passed over; of several effects, sides or
+            // speeds the last counts.
+            U64 kind_end = 0;
+            while (kind_end < name.size && name.str[kind_end] != ' ' && name.str[kind_end] != '\t') kind_end += 1;
+            String8 kind_name = Str8Prefix(name, kind_end);
+            B32     is_picture_kind = (Str8Match(kind_name, Str8Lit("picture"), StringMatchFlag_CaseInsensitive) ||
+                                   Str8Match(kind_name, Str8Lit("video"), StringMatchFlag_CaseInsensitive) ||
+                                   Str8Match(kind_name, Str8Lit("shape"), StringMatchFlag_CaseInsensitive));
+            B32     is_title_kind = Str8Match(kind_name, Str8Lit("title"), StringMatchFlag_CaseInsensitive);
+            B32     is_text_kind = Str8Match(kind_name, Str8Lit("text"), StringMatchFlag_CaseInsensitive);
+            String8 words = (is_picture_kind || is_title_kind || is_text_kind) ? Str8Skip(name, kind_end) : name;
+
+            Deck_Anim anim = {0};
+            anim.line = line_range;
+            B32 has_side = 0;
+            B32 click_is_next = 0;
+            for (U64 i = 0; i < words.size;) {
+               while (i < words.size && (words.str[i] == ' ' || words.str[i] == '\t' || words.str[i] == ',')) i += 1;
+               U64 option_start = i;
+               while (i < words.size && words.str[i] != ' ' && words.str[i] != '\t' && words.str[i] != ',') i += 1;
+               String8 option = Str8Substr(words, R1U64(option_start, i));
+               if (option.size == 0) {
+                  continue;
+               }
+               F32     number = 0;
+               String8 as_number = option;
+               if (click_is_next && _Deck_TakeNumber(&as_number, &number)) {
+                  anim.has_click = 1;
+                  anim.click = (U32)Clamp(0.0f, number, (F32)DECK_STEP_MAX);
+               }
+               click_is_next = Str8Match(option, Str8Lit("click"), StringMatchFlag_CaseInsensitive);
+               for (U64 k = 0; k < Deck_AnimEffect_COUNT; k += 1) {
+                  if (Str8Match(option, Deck_AnimEffectName((Deck_AnimEffect)k), StringMatchFlag_CaseInsensitive)) {
+                     anim.effect = (Deck_AnimEffect)k;
+                  }
+               }
+               for (U64 k = 0; k < Deck_Side_COUNT; k += 1) {
+                  if (Str8Match(option, Deck_SideName((Deck_Side)k), StringMatchFlag_CaseInsensitive)) {
+                     anim.side = (Deck_Side)k;
+                     has_side = 1;
+                  }
+               }
+               if (Str8Match(option, Str8Lit("up"), StringMatchFlag_CaseInsensitive)) {
+                  anim.side = Deck_Side_Top;
+                  has_side = 1;
+               }
+               if (Str8Match(option, Str8Lit("down"), StringMatchFlag_CaseInsensitive)) {
+                  anim.side = Deck_Side_Bottom;
+                  has_side = 1;
+               }
+               for (U64 k = 0; k < Deck_AnimSpeed_COUNT; k += 1) {
+                  if (Str8Match(option, Deck_AnimSpeedName((Deck_AnimSpeed)k), StringMatchFlag_CaseInsensitive)) {
+                     anim.speed = (Deck_AnimSpeed)k;
+                  }
+               }
+               anim.after |= Str8Match(option, Str8Lit("after"), StringMatchFlag_CaseInsensitive);
+            }
+            if (!has_side) {
+               anim.side = (anim.effect == Deck_AnimEffect_Wipe) ? Deck_Side_Left : Deck_Side_Bottom;
+            }
+
+            if (is_picture_kind) {
+               if (_Deck_PictureLineIsNext(text, pos, 1)) {
+                  if (waiting_picture_anim_count < DECK_MAX_ANIMS) {
+                     waiting_picture_anims[waiting_picture_anim_count] = anim;
+                     waiting_picture_anim_count += 1;
+                  }
+               } else if (slide != 0 && slide->picture_count != 0 && !last_picture_passed_over) {
+                  _Deck_PushAnim(arena, slide, &anim, Deck_PlaceKind_Picture, slide->picture_count - 1);
+               }
+            } else if (slide != 0) {
+               if (is_title_kind) {
+                  _Deck_PushAnim(arena, slide, &anim, Deck_PlaceKind_Title, 0);
+               } else {
+                  _Deck_PushAnim(arena, slide, &anim, Deck_PlaceKind_Text, slide->box_count - 1);
+               }
+            } else if (waiting_slide_anim_count < DECK_MAX_ANIMS) {
+               anim.kind = is_title_kind ? Deck_PlaceKind_Title : is_text_kind ? Deck_PlaceKind_Text : Deck_PlaceKind_COUNT;
+               waiting_slide_anims[waiting_slide_anim_count] = anim;
+               waiting_slide_anim_count += 1;
+            }
+            continue;
+         }
          B32 is_crop = Str8Match(word, Str8Lit("@crop"), StringMatchFlag_CaseInsensitive);
          B32 is_rotate = Str8Match(word, Str8Lit("@rotate"), StringMatchFlag_CaseInsensitive);
          B32 is_flip = Str8Match(word, Str8Lit("@flip"), StringMatchFlag_CaseInsensitive);
@@ -1152,6 +1303,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             // What waited for a picture waited on the slide before.
             MemoryZeroStruct(&waiting_picture_place);
             MemoryZeroStruct(&waiting_picture_look);
+            waiting_picture_anim_count = 0;
          }
          last_picture_passed_over = 0;
 
@@ -1205,6 +1357,13 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
          if (waiting_bare_place.is_set && !bare_place->is_set) {
             *bare_place = waiting_bare_place;
          }
+         for (U64 i = 0; i < waiting_slide_anim_count; i += 1) {
+            Deck_PlaceKind kind = waiting_slide_anims[i].kind;
+            if (kind == Deck_PlaceKind_COUNT) {
+               kind = is_title ? Deck_PlaceKind_Title : Deck_PlaceKind_Text;
+            }
+            _Deck_PushAnim(arena, slide, &waiting_slide_anims[i], kind, 0);
+         }
       }
       MemoryZeroStruct(&waiting_bare_look);
       MemoryZeroStruct(&waiting_bare_place);
@@ -1216,6 +1375,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       waiting_video_mute = 0;
       waiting_video_manual = 0;
       has_waiting_step_bullets = 0;
+      waiting_slide_anim_count = 0;
       has_rule_pos = 0;
 
       //- bgz: add it
@@ -1240,6 +1400,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             // What waited for it is passed over with it.
             MemoryZeroStruct(&waiting_picture_place);
             MemoryZeroStruct(&waiting_picture_look);
+            waiting_picture_anim_count = 0;
          }
          if (slide->picture_count < DECK_MAX_PICTURES) {
             Deck_Picture* picture = &slide->pictures[slide->picture_count];
@@ -1321,7 +1482,11 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                picture->step = waiting_picture_look.step;
                picture->step_line = waiting_picture_look.step_line;
             }
+            for (U64 i = 0; i < waiting_picture_anim_count; i += 1) {
+               _Deck_PushAnim(arena, slide, &waiting_picture_anims[i], Deck_PlaceKind_Picture, slide->picture_count - 1);
+            }
             MemoryZeroStruct(&waiting_picture_look);
+            waiting_picture_anim_count = 0;
          }
       } else {
          Deck_Item* item = PushArray(arena, Deck_Item, 1);
@@ -1363,6 +1528,61 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       Deck_Slide* done = &deck->slides[slide_idx];
       slide_idx += 1;
 
+      //- bgz: its animations, in the order of their lines, each on its press:
+      // its click, else its piece's @step. A piece with them comes in with
+      // the soonest of them, or of its @step
+      for (U64 i = 1; i < done->anim_count; i += 1) {
+         for (U64 k = i; k > 0 && done->anims[k - 1].line.min > done->anims[k].line.min; k -= 1) {
+            Deck_Anim swap = done->anims[k - 1];
+            done->anims[k - 1] = done->anims[k];
+            done->anims[k] = swap;
+         }
+      }
+      for (U64 i = 0; i < done->anim_count; i += 1) {
+         Deck_Anim* anim = &done->anims[i];
+         U32*       piece_step = 0;
+         B32        piece_has_step = 0;
+         if (anim->kind == Deck_PlaceKind_Picture && anim->idx < done->picture_count) {
+            piece_step = &done->pictures[anim->idx].step;
+            piece_has_step = done->pictures[anim->idx].has_step;
+         } else if (anim->kind == Deck_PlaceKind_Text && anim->idx < done->box_count) {
+            piece_step = &done->boxes[anim->idx].look.step;
+            piece_has_step = done->boxes[anim->idx].look.has_step;
+         } else if (anim->kind == Deck_PlaceKind_Title) {
+            piece_step = &done->title_look.step;
+            piece_has_step = done->title_look.has_step;
+         }
+         anim->step = anim->has_click ? anim->click : piece_has_step ? *piece_step : 0;
+      }
+      {
+         U32 title_step = done->title_look.has_step ? done->title_look.step : max_U32;
+         U32 box_steps[DECK_MAX_BOXES];
+         U32 picture_steps[DECK_MAX_PICTURES];
+         for (U64 i = 0; i < done->box_count; i += 1) {
+            box_steps[i] = done->boxes[i].look.has_step ? done->boxes[i].look.step : max_U32;
+         }
+         for (U64 i = 0; i < done->picture_count; i += 1) {
+            picture_steps[i] = done->pictures[i].has_step ? done->pictures[i].step : max_U32;
+         }
+         for (U64 i = 0; i < done->anim_count; i += 1) {
+            Deck_Anim* anim = &done->anims[i];
+            if (anim->kind == Deck_PlaceKind_Picture && anim->idx < done->picture_count) {
+               picture_steps[anim->idx] = Min(picture_steps[anim->idx], anim->step);
+            } else if (anim->kind == Deck_PlaceKind_Text && anim->idx < done->box_count) {
+               box_steps[anim->idx] = Min(box_steps[anim->idx], anim->step);
+            } else if (anim->kind == Deck_PlaceKind_Title) {
+               title_step = Min(title_step, anim->step);
+            }
+         }
+         done->title_look.step = (title_step == max_U32) ? 0 : title_step;
+         for (U64 i = 0; i < done->box_count; i += 1) {
+            done->boxes[i].look.step = (box_steps[i] == max_U32) ? 0 : box_steps[i];
+         }
+         for (U64 i = 0; i < done->picture_count; i += 1) {
+            done->pictures[i].step = (picture_steps[i] == max_U32) ? 0 : picture_steps[i];
+         }
+      }
+
       //- bgz: its steps: the bullets' in turn, and the latest of them all
       U32 bullet_step = 0;
       U32 step_count = done->title_look.step;
@@ -1380,6 +1600,9 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       }
       for (U64 i = 0; i < done->picture_count; i += 1) {
          step_count = Max(step_count, done->pictures[i].step);
+      }
+      for (U64 i = 0; i < done->anim_count; i += 1) {
+         step_count = Max(step_count, done->anims[i].step);
       }
       done->step_count = done->is_canvas ? 0 : step_count;
    }

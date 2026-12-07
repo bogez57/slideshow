@@ -162,6 +162,39 @@ struct View_HitList {
    B32 bars_by_caller;
 };
 
+// How a piece is drawn part of the way through its @animate lines (deck's
+// Deck_Anim): each one's effect, View_MotionAdd'ed at how far through it is,
+// t from 0 to 1. A piece with none is drawn as it is (View_MotionNone).
+// hidden: not come in yet - not drawn, and no hits, runs or links.
+typedef struct View_Motion View_Motion;
+struct View_Motion {
+   B32     hidden;
+   F32     alpha; // times the piece's
+   Vec2F32 fly;   // how far it is moved, in page widths and heights
+   F32     zoom;  // how large, about its middle: 1 as it is
+   Rng2F32 wipe;  // the part of it that shows, in parts of it: 0,0 to 1,1 all of it
+};
+// One for each piece of a slide, as Deck_Anim's kind and idx say.
+typedef struct View_Motions View_Motions;
+struct View_Motions {
+   View_Motion title;
+   View_Motion boxes[DECK_MAX_BOXES];
+   View_Motion pictures[DECK_MAX_PICTURES];
+};
+
+View_Motion  View_MotionNone(void);
+void         View_MotionsNone(View_Motions* motions);
+// The piece's motion, by Deck_Anim's kind and idx. 0 for none such.
+View_Motion* View_MotionOf(View_Motions* motions, Deck_PlaceKind kind, U64 idx);
+void         View_MotionAdd(View_Motion* motion, Deck_Anim* anim, F32 t);
+
+// How far an animation is part of the way to its end in a frame dt seconds
+// long, as the UI layer's animations take it (UI_AnimParams' rate): it
+// slows to its end, and is VIEW_ANIM_DONE of the way in about 0.4 seconds,
+// twice that slow and half that fast.
+#define VIEW_ANIM_DONE 0.98f
+F32 View_AnimRate(Deck_AnimSpeed speed, F32 dt);
+
 // The slide is drawn with whichever of its pictures are loaded: loading is
 // the caller's business (Deck_LoadSlide). alpha is as for
 // View_DrawImageFit, for the whole slide. Line lists for wrapped text go on
@@ -182,13 +215,18 @@ struct View_HitList {
 // step is how many of the slide's steps (deck's @step, Deck_Slide's
 // step_count) have come in: what comes in later keeps its room and is not
 // seen. VIEW_ALL_STEPS for the slide with all of them.
+//
+// motions, if not 0, are its pieces part of the way through their
+// animations: a piece moved, made larger or smaller, or cut, is so only as it
+// is drawn, and its hits are where it was drawn. A piece moved is cut to the
+// page.
 #define VIEW_ALL_STEPS max_U32
 void View_DrawSlide(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 rect, F32 alpha, U32 step,
-                    View_HitList* hits);
+                    View_Motions* motions, View_HitList* hits);
 
 // The same with the page anywhere: not fitted to rect, which is only what
 // is drawn in - the page can be larger than it, or partly off it. For a
 // board (Deck_Slide's is_canvas), which is moved about under the window
 // and has pieces off its page: the edit screen's. With all its steps.
 void View_DrawSlideOn(Arena* arena, const Text_Fonts* fonts, Deck_Theme theme, Deck_Slide* slide, Rng2F32 page, Rng2F32 rect, F32 alpha,
-                      View_HitList* hits);
+                      View_Motions* motions, View_HitList* hits);

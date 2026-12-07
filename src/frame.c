@@ -72,6 +72,12 @@ struct FR_State {
    View_Link links[VIEW_MAX_LINKS];
    U64       link_count;
    U64       links_slide_idx;
+
+   // Presenting: the slide showing's pieces as far through their
+   // animations as this frame's UI build has them (_FR_AnimateSlide), and
+   // which slide that is. max_U64: none.
+   View_Motions motions;
+   U64          motions_slide_idx;
 };
 
 PRIVATE FR_State _frame_state;
@@ -688,6 +694,91 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
 // size: in a small window the slides can be read small, a list of keys not.
 #define _FR_MIN_OVERLAY_SCALE 0.7f
 
+// The slide showing's animations (deck's @animate, Deck_Anim), in the UI
+// build: each is a value of the UI layer's (UI_Anim) on its way to 1 once it
+// has started, and to 0 when a step back takes its press away - so it plays
+// out backwards - into _frame_state.motions for the draw. Those of a press
+// start when it comes - with the slide, once the slide's fade is over - in
+// the order of their lines: the first at once, one after another with
+// "after" once that one is VIEW_ANIM_DONE of the way, the others together
+// with it. Come to with its presses in already - a step back from the next
+// slide - what has played shows at its end, and plays nothing again. A
+// piece with an animation on the press it comes in on is not seen until one
+// of those starts; one on a later press plays it in again from nothing.
+PRIVATE void
+_FR_AnimateSlide(const App_State* app_state) {
+   Deck_Deck* deck = app_state->deck;
+   _frame_state.motions_slide_idx = max_U64;
+   if (app_state->slide_idx >= deck->slide_count || deck->slides[app_state->slide_idx].anim_count == 0) {
+      return;
+   }
+   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+   U32         step = app_state->step_idx;
+   B32         slide_is_in = !FR_IsFading(app_state);
+   View_MotionsNone(&_frame_state.motions);
+   _frame_state.motions_slide_idx = app_state->slide_idx;
+
+   // Of each press, the last animation gone through: whether it has started,
+   // and how far it is.
+   B32 seen[DECK_STEP_MAX + 1] = {0};
+   B32 started_of[DECK_STEP_MAX + 1] = {0};
+   F32 t_of[DECK_STEP_MAX + 1] = {0};
+   // Of each piece: whether it has an animation on the press it comes in
+   // on, and whether one of those has started or is still playing out.
+   B32 has_entrance[1 + DECK_MAX_BOXES + DECK_MAX_PICTURES] = {0};
+   B32 entered[1 + DECK_MAX_BOXES + DECK_MAX_PICTURES] = {0};
+
+   for (U64 i = 0; i < slide->anim_count; i += 1) {
+      Deck_Anim*   anim = &slide->anims[i];
+      U32          press = Min(anim->step, DECK_STEP_MAX);
+      View_Motion* motion = View_MotionOf(&_frame_state.motions, anim->kind, anim->idx);
+      U32          piece_step = 0;
+      U64          piece = 0;
+      if (anim->kind == Deck_PlaceKind_Picture && anim->idx < slide->picture_count) {
+         piece_step = slide->pictures[anim->idx].step;
+         piece = 1 + DECK_MAX_BOXES + anim->idx;
+      } else if (anim->kind == Deck_PlaceKind_Text && anim->idx < slide->box_count) {
+         piece_step = slide->boxes[anim->idx].look.step;
+         piece = 1 + anim->idx;
+      } else if (anim->kind != Deck_PlaceKind_Title || motion == 0) {
+         continue;
+      } else {
+         piece_step = slide->title_look.step;
+      }
+
+      B32 has_come = (press == 0) ? slide_is_in : (press <= step);
+      B32 started = has_come;
+      if (seen[press]) {
+         started = anim->after ? (started_of[press] && t_of[press] >= VIEW_ANIM_DONE) : started_of[press];
+      }
+      UI_AnimParams params = {0};
+      params.target = started ? 1.0f : 0.0f;
+      params.initial = (step > 0 && press <= step) ? 1.0f : 0.0f;
+      params.rate = View_AnimRate(anim->speed, UI_Dt());
+      F32 t = UI_Anim_(UI_KeyFromStringf(UI_KeyZero(), "present anim %llu %llu", (unsigned long long)app_state->slide_idx, (unsigned long long)i), &params);
+      seen[press] = 1;
+      started_of[press] = started;
+      t_of[press] = t;
+
+      B32 is_entrance = (anim->step == piece_step);
+      if (started || (is_entrance && t > 0.001f)) {
+         View_MotionAdd(motion, anim, t);
+      }
+      if (is_entrance) {
+         has_entrance[piece] = 1;
+         entered[piece] |= (started || t > 0.001f);
+      }
+   }
+
+   _frame_state.motions.title.hidden = (has_entrance[0] && !entered[0]);
+   for (U64 i = 0; i < DECK_MAX_BOXES; i += 1) {
+      _frame_state.motions.boxes[i].hidden = (has_entrance[1 + i] && !entered[1 + i]);
+   }
+   for (U64 i = 0; i < DECK_MAX_PICTURES; i += 1) {
+      _frame_state.motions.pictures[i].hidden = (has_entrance[1 + DECK_MAX_BOXES + i] && !entered[1 + DECK_MAX_BOXES + i]);
+   }
+}
+
 // The slide, and the one fading out under it: the custom draw of the
 // window's box.
 PRIVATE void
@@ -727,7 +818,7 @@ _FR_DrawSlide(UI_Box* box, void* user_data) {
       // As far down its blocks' words as it was: not back at their top.
       Caret_BeforeDrawOf(app_state, app_state->fade_from_idx);
       View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->fade_from_idx],
-                     window_rect, 1.0f - fade_t, app_state->fade_from_step, 0);
+                     window_rect, 1.0f - fade_t, app_state->fade_from_step, 0, 0);
       Caret_AfterDrawOf(app_state, app_state->fade_from_idx);
    }
    if (app_state->slide_idx < deck->slide_count) {
@@ -737,8 +828,9 @@ _FR_DrawSlide(UI_Box* box, void* user_data) {
       // the wheel over it moves it.
       View_HitList hits = {0};
       Caret_BeforeDraw(app_state);
+      View_Motions* motions = (_frame_state.motions_slide_idx == app_state->slide_idx) ? &_frame_state.motions : 0;
       View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], window_rect,
-                     fade_t, app_state->step_idx, &hits);
+                     fade_t, app_state->step_idx, motions, &hits);
       Caret_PresentAfterDraw(app_state, &hits);
       MemoryCopyArray(_frame_state.links, hits.links);
       _frame_state.link_count = hits.link_count;
@@ -1056,7 +1148,8 @@ _FR_BuildPresentation(const App_State* app_state, Vec2F32 window_dim) {
       }
    }
 
-   //- bgz: the slide, under all of it
+   //- bgz: the slide, under all of it, as far through its animations as it is
+   _FR_AnimateSlide(app_state);
    UI_Box* slide_box = FR_BuildRectBox(0, R2F32P(0, 0, window_dim.x, window_dim.y), "###present slide");
    // Handed on as the UI hands any box's own data on: _FR_DrawSlide reads it
    // as const again.

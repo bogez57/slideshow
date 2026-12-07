@@ -180,7 +180,24 @@
 //                       than the block. Anywhere on the slide. The edit
 //                       screen and the small slides show a slide with all
 //                       of its steps (Deck_Slide's step_count)
-//    @note Say this    a note for whoever presents, on the slide it is in: not
+//    @animate fly left  how a piece comes in, presenting: whose and which,
+//                       as for @step ("@animate picture zoom", "@animate
+//                       title wipe"), then its words in any order: the
+//                       effect - fade (as with none), fly, zoom or wipe;
+//                       for fly and wipe the side it comes in from - left,
+//                       right, top or bottom (fly from the bottom and wipe
+//                       from the left with none); "click 2" for the second
+//                       press of the next key ("click 0" with the slide),
+//                       else when its @step says, else with the slide, once
+//                       the slide has faded in; "after" to start when the
+//                       animation before it of the same press has finished,
+//                       else together with it; slow or fast. A piece can
+//                       have several, which go together as one way in. It
+//                       is not seen until the first of them starts, and one
+//                       with a later press than that plays it in again then
+//                       (Deck_Anim). The edit screen writes these from the
+//                       right-click menu's Animate...
+//    @note Say this   a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
 //    **words**          in a paragraph or a bullet: drawn bold
@@ -306,7 +323,8 @@ struct Deck_Look {
 
    // From an @step line: which press of the next key, presenting, the title
    // or the block comes in on. 0 (as with no such line): at once. Of a
-   // title or a block only, as opacity.
+   // title or a block only, as opacity. With @animate lines (Deck_Anim),
+   // step is the soonest of theirs and the line's: when it comes in.
    B32     has_step;
    U32     step;
    Rng1U64 step_line;
@@ -314,6 +332,53 @@ struct Deck_Look {
 
 // The largest press an @step line can say.
 #define DECK_STEP_MAX 99
+
+// How a piece comes in, from an @animate line. The names, as written after
+// @animate, are in deck.c (Deck_AnimEffectName, Deck_SideName,
+// Deck_AnimSpeedName), in this order.
+typedef enum Deck_AnimEffect {
+   Deck_AnimEffect_Fade,
+   Deck_AnimEffect_Fly,  // from a side of the page
+   Deck_AnimEffect_Zoom, // from nothing, about its middle
+   Deck_AnimEffect_Wipe, // shown a part at a time, from a side
+   Deck_AnimEffect_COUNT,
+} Deck_AnimEffect;
+
+typedef enum Deck_Side {
+   Deck_Side_Left,
+   Deck_Side_Right,
+   Deck_Side_Top,
+   Deck_Side_Bottom,
+   Deck_Side_COUNT,
+} Deck_Side;
+
+typedef enum Deck_AnimSpeed {
+   Deck_AnimSpeed_Normal,
+   Deck_AnimSpeed_Slow,
+   Deck_AnimSpeed_Fast,
+   Deck_AnimSpeed_COUNT,
+} Deck_AnimSpeed;
+
+// One @animate line: whose, and how and when it comes in.
+typedef struct Deck_Anim Deck_Anim;
+struct Deck_Anim {
+   Deck_PlaceKind  kind; // a picture (video, shape), a block of the body, or the title
+   U64             idx;  // which picture or block. 0 for the title
+   Deck_AnimEffect effect;
+   Deck_Side       side;
+   B32             has_click; // "click N" said, with click N. 0 is with the slide
+   U32             click;
+   // Which press it plays on, presenting: its click, else its piece's @step,
+   // else 0 - with the slide.
+   U32             step;
+   B32             after; // once the one before it of the same press has finished
+   Deck_AnimSpeed  speed;
+   Rng1U64         line; // where in the deck's text its line is, without its ending
+};
+
+// How many @animate lines a slide can have: lines past these are passed
+// over.
+#define DECK_MAX_ANIMS 64
 
 // The smallest and the largest an @size line can make words.
 #define DECK_SIZE_MIN 0.25f
@@ -445,7 +510,7 @@ struct Deck_Picture {
    B32     flip_y;
    Rng1U64 flip_line;
 
-   // From its @step picture line: as Deck_Look's.
+   // From its @step picture line, and its @animate lines: as Deck_Look's.
    B32     has_step;
    U32     step;
    Rng1U64 step_line;
@@ -509,9 +574,14 @@ struct Deck_Slide {
    B32     step_bullets;
    Rng1U64 step_bullets_line;
    // How many presses of the next key the slide has before the next slide:
-   // the latest step of its title, blocks, bullets and pictures. 0 for a
-   // slide that is all there at once.
+   // the latest step of its title, blocks, bullets, pictures and
+   // animations. 0 for a slide that is all there at once.
    U32 step_count;
+
+   // The slide's @animate lines, in the order of their lines, on the deck's
+   // arena: anim_count of them.
+   Deck_Anim* anims;
+   U64        anim_count;
 
    // The slide's @note lines, in order: for whoever presents, not on the
    // slide.
@@ -558,6 +628,14 @@ String8 Deck_ThemeName(Deck_Theme theme);
 String8 Deck_LayoutName(Deck_Layout layout);
 // As written after @align.
 String8 Deck_AlignName(Deck_Align align);
+// As written after @animate.
+String8 Deck_AnimEffectName(Deck_AnimEffect effect);
+String8 Deck_SideName(Deck_Side side);
+String8 Deck_AnimSpeedName(Deck_AnimSpeed speed);
+// An @animate line's words after whose, as the line would have them: the
+// effect, its side for fly and wipe, "click N" if it has one, "after",
+// and a speed other than normal. On arena.
+String8 Deck_AnimWords(Arena* arena, Deck_Anim* anim);
 
 // How a title's or a block's lines are set across their room: its @align
 // line's, or with none, in the middle on a slide whose layout is center and

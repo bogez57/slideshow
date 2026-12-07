@@ -16,7 +16,7 @@ struct Edit_ClipPiece {
    B32     is_picture;
    Rng2F32 rect;  // where it was, in parts of the page: its @place line's
    String8 lines; // its own lines, as the text had them: a block's words, or the picture's line. Each ends with \n
-   String8 looks; // a block's @size text and @color text lines, each ending with \n, or none
+   String8 looks; // a block's @size text, @color text and @animate lines, each ending with \n, or none
 };
 
 // The edit screen's own, which is not app state, written with no state op:
@@ -169,6 +169,25 @@ struct Edit_View {
    B32            opacity_put;
    B32            opacity_had;
    F32            opacity_was;
+
+   // The Animate panel the menu's Animate... opens, for the piece the menu
+   // was on: where its top left is (edit.c, "the Animate panel").
+   B32            anim_open;
+   Vec2F32        anim_pos;
+   Deck_PlaceKind anim_kind;
+   U64            anim_idx;
+   // A piece's animations played in the preview, from the panel: the
+   // anim_play_nth-th of the piece's (max_U64: all of them, one after
+   // another as presenting) on slide anim_play_slide_idx, each a value of the
+   // UI layer's keyed by anim_play_count - a new one for each play - and the
+   // piece as far through them as they are, for the preview's draw.
+   B32            anim_playing;
+   U64            anim_play_slide_idx;
+   Deck_PlaceKind anim_play_kind;
+   U64            anim_play_idx;
+   U64            anim_play_nth;
+   U64            anim_play_count;
+   View_Motions   anim_motions;
 
    // Crop mode, which the menu's "Crop..." starts (edit.c, "crop mode"),
    // for the crop_idx-th picture of slide crop_slide_idx, while the text is

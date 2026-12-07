@@ -893,6 +893,13 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
          if (slide->title_look.has_step) {
             _Edit_PieceLinesAdd(lines, text, slide->title_look.step_line.min, none);
          }
+      } else {
+         continue;
+      }
+      for (U64 i = 0; i < slide->anim_count; i += 1) {
+         if (slide->anims[i].kind == kind && slide->anims[i].idx == idx) {
+            _Edit_PieceLinesAdd(lines, text, slide->anims[i].line.min, none);
+         }
       }
    }
 
@@ -1065,6 +1072,21 @@ _Edit_ColorLineAsText(Arena* arena, String8 text, Rng1U64 line, B32 for_line) {
    return PushStr8F(arena, "@color %s%S\n", for_line ? "line " : "", Str8Skip(whole, at));
 }
 
+// The press an @step line says, its last number: the deck's step of a piece
+// is the sooner of that and its animations' (deck.h).
+PRIVATE U32
+_Edit_StepWritten(String8 text, Rng1U64 line) {
+   U32 result = 0;
+   U64 end = Min(line.max, text.size);
+   while (end > line.min && !CharIsDigit(text.str[end - 1], 10)) end -= 1;
+   U64 start = end;
+   while (start > line.min && CharIsDigit(text.str[start - 1], 10)) start -= 1;
+   for (U64 i = start; i < end && result < DECK_STEP_MAX; i += 1) {
+      result = result * 10 + (U32)(text.str[i] - '0');
+   }
+   return Min(result, DECK_STEP_MAX);
+}
+
 // The pieces picked, as they are written (Edit_ClipPiece), into pieces, on
 // arena: how many. The deck, the text and the preview's boxes have to be of
 // the text as it is.
@@ -1115,7 +1137,12 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
                                                   slide->pictures[idx].flip_y ? " down" : ""));
          }
          if (slide->pictures[idx].has_step) {
-            Str8ListPush(arena, &lines, PushStr8F(arena, "@step picture %u\n", slide->pictures[idx].step));
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@step picture %u\n", _Edit_StepWritten(text, slide->pictures[idx].step_line)));
+         }
+         for (U64 n = 0; n < slide->anim_count; n += 1) {
+            if (slide->anims[n].kind == kind && slide->anims[n].idx == idx) {
+               Str8ListPush(arena, &lines, PushStr8F(arena, "@animate picture %S\n", Deck_AnimWords(arena, &slide->anims[n])));
+            }
          }
          Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, slide->pictures[idx].range.min));
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
@@ -1157,7 +1184,12 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
          Str8ListPush(arena, &looks, PushStr8F(arena, "@opacity %.0f\n", look->opacity * 100.0f));
       }
       if (look != 0 && look->has_step) {
-         Str8ListPush(arena, &looks, PushStr8F(arena, "@step %u\n", look->step));
+         Str8ListPush(arena, &looks, PushStr8F(arena, "@step %u\n", _Edit_StepWritten(text, look->step_line)));
+      }
+      for (U64 n = 0; n < slide->anim_count && look != 0; n += 1) {
+         if (slide->anims[n].kind == kind && slide->anims[n].idx == idx) {
+            Str8ListPush(arena, &looks, PushStr8F(arena, "@animate %S\n", Deck_AnimWords(arena, &slide->anims[n])));
+         }
       }
       piece.lines = Str8ListJoin(arena, &lines, 0);
       piece.looks = Str8ListJoin(arena, &looks, 0);
@@ -2168,7 +2200,8 @@ Edit_SetOpacity(App_State* app_state, StateOp_List* ops, Edit_SetOpacityOpParams
 STATE_OP(Edit_SetOpacity)
 
 // Which press, presenting, a piece of the slide showing comes in on: its
-// @step line's, or 0 (at once). Into has_out and line_out, its line.
+// @step line's, or 0 (at once) - not its animations'. Into has_out and
+// line_out, its line.
 PRIVATE U32
 _Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_out, Rng1U64* line_out) {
    Deck_Deck* deck = app_state->deck;
@@ -2180,7 +2213,6 @@ _Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_
       if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
          *has_out = slide->pictures[idx].has_step;
          *line_out = slide->pictures[idx].step_line;
-         result = slide->pictures[idx].step;
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          look = &slide->boxes[idx].look;
       } else if (kind == Deck_PlaceKind_Title && slide->title.size != 0) {
@@ -2190,7 +2222,9 @@ _Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_
    if (look != 0) {
       *has_out = look->has_step;
       *line_out = look->step_line;
-      result = look->step;
+   }
+   if (*has_out && app_state->editor != 0) {
+      result = _Edit_StepWritten(Editor_Text(app_state->editor), *line_out);
    }
    return result;
 }
@@ -2236,6 +2270,76 @@ Edit_SetStep(App_State* app_state, StateOp_List* ops, Edit_SetStepOpParams* para
    editor->last_input_us = NowTimeUS();
 }
 STATE_OP(Edit_SetStep)
+
+// The nth of a piece of the slide showing's @animate lines, in the order the
+// text has them, or 0 when it has fewer. How many it has to count_out.
+PRIVATE Deck_Anim*
+_Edit_AnimOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U64 nth, U64* count_out) {
+   Deck_Deck* deck = app_state->deck;
+   Deck_Anim* result = 0;
+   U64        count = 0;
+   if (app_state->slide_idx < deck->slide_count) {
+      Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+      for (U64 i = 0; i < slide->anim_count; i += 1) {
+         if (slide->anims[i].kind == kind && slide->anims[i].idx == idx) {
+            if (count == nth) {
+               result = &slide->anims[i];
+            }
+            count += 1;
+         }
+      }
+   }
+   *count_out = count;
+   return result;
+}
+
+typedef struct Edit_SetAnimOpParams Edit_SetAnimOpParams;
+struct Edit_SetAnimOpParams {
+   Deck_PlaceKind kind;   // a picture (a video, a shape), a block of the body, or the title
+   U64            idx;    // of the slide showing's pictures or blocks
+   U64            nth;    // which of the piece's animations; as many as it has: a new one
+   B32            remove; // the nth taken out
+   Deck_Anim      anim;   // its effect, side, click, after and speed
+};
+// The nth of the piece's @animate lines (deck.h) written over, or as a new
+// line under the piece's others, or taken out: one step to undo. What is
+// picked stays picked: the Animate panel is on it.
+void
+Edit_SetAnim(App_State* app_state, StateOp_List* ops, Edit_SetAnimOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0) {
+      return;
+   }
+   FR_SyncDeck(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count) {
+      return;
+   }
+   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+   B32         is_there = ((params->kind == Deck_PlaceKind_Picture && params->idx < slide->picture_count) ||
+                   (params->kind == Deck_PlaceKind_Text && params->idx < slide->box_count) ||
+                   (params->kind == Deck_PlaceKind_Title && slide->title.size != 0));
+   U64         count = 0;
+   Deck_Anim*  old = _Edit_AnimOf(app_state, params->kind, params->idx, params->nth, &count);
+   if (!is_there || params->nth > count || (old == 0 && params->remove)) {
+      return;
+   }
+
+   B32 was_picked = Edit_PickedIsGood(app_state);
+   if (params->remove) {
+      Edit_TakeOutLine(editor, old->line);
+   } else {
+      Temp    scratch = ScratchBegin(0, 0);
+      char*   whose = (params->kind == Deck_PlaceKind_Picture) ? "picture " : (params->kind == Deck_PlaceKind_Title) ? "title " : "";
+      String8 line = PushStr8F(scratch.arena, "@animate %s%S", whose, Deck_AnimWords(scratch.arena, &params->anim));
+      Edit_PutLineFor(editor, slide, params->kind, params->idx, old != 0, (old != 0) ? old->line : R1U64(0, 0), line);
+      ScratchEnd(scratch);
+   }
+   Edit_KeepPicked(app_state, was_picked);
+   editor->last_input_us = NowTimeUS();
+}
+STATE_OP(Edit_SetAnim)
 
 // The slide showing's @step bullets line (deck.h) written, or taken out when
 // it has one: one step to undo.
@@ -3756,6 +3860,10 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
       g_edit_view.opacity_open = 0;
       g_edit_view.opacity_held = 0;
    }
+   // And the Animate panel.
+   if (g_edit_view.anim_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
+      g_edit_view.anim_open = 0;
+   }
    // And crop mode: Esc leaves the picture as it was, Return writes the crop.
    if (g_edit_view.crop_open) {
       if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
@@ -4154,7 +4262,10 @@ _Edit_DrawSlide(UI_Box* box, void* user_data) {
       Place_PutDrag(app_state, app_state->slide_idx);
       _Edit_PutOpacity(app_state, app_state->slide_idx);
       _Edit_PutCrop(app_state, app_state->slide_idx);
-      View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], slide->page, slide->board, 1.0f, &hits);
+      // A piece playing its animations from the Animate panel, as far through them as it is.
+      View_Motions* motions = (g_edit_view.anim_playing && g_edit_view.anim_play_slide_idx == app_state->slide_idx) ? &g_edit_view.anim_motions : 0;
+      View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], slide->page, slide->board, 1.0f,
+                       motions, &hits);
       _Edit_TakeCrop(app_state, app_state->slide_idx);
       _Edit_TakeOpacity(app_state, app_state->slide_idx);
       Place_TakeDrag(app_state, app_state->slide_idx);
@@ -4192,7 +4303,7 @@ _Edit_DrawThumb(UI_Box* box, void* user_data) {
    _Edit_PutOpacity(app_state, thumb->slide_idx);
    _Edit_PutCrop(app_state, thumb->slide_idx);
    View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[thumb->slide_idx], rect, is_showing ? 1.0f : 0.8f,
-                  VIEW_ALL_STEPS, 0);
+                  VIEW_ALL_STEPS, 0, 0);
    _Edit_TakeCrop(app_state, thumb->slide_idx);
    _Edit_TakeOpacity(app_state, thumb->slide_idx);
    Place_TakeDrag(app_state, thumb->slide_idx);
@@ -4247,7 +4358,7 @@ _Edit_LayoutPreview(const App_State* app_state, Rng2F32 page, F32 ui) {
    _Edit_PutCrop(app_state, app_state->slide_idx);
    Core_D_BucketScope(bucket) {
       Caret_BeforeDraw(app_state);
-      View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, slide, page, g_edit_view.board, 1.0f, &hits);
+      View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, slide, page, g_edit_view.board, 1.0f, 0, &hits);
       if (Caret_Follow(app_state, &hits)) {
          // A block's words moved to follow the caret, or back to where they
          // end: the slide again, as it now is - or for a frame the caret's
@@ -4256,7 +4367,7 @@ _Edit_LayoutPreview(const App_State* app_state, Rng2F32 page, F32 ui) {
          MemoryZeroStruct(&hits);
          hits.bars_by_caller = 1;
          Caret_BeforeDraw(app_state);
-         View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, slide, page, g_edit_view.board, 1.0f, &hits);
+         View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, slide, page, g_edit_view.board, 1.0f, 0, &hits);
       }
    }
    _Edit_TakeCrop(app_state, app_state->slide_idx);
@@ -4364,6 +4475,7 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_Background,  // with value: 1 the picture the menu is on made the slide's background, 0 the slide's taken off
    _Edit_MenuItem_Step,        // with value: the press presenting the piece the menu is on comes in on, 0 at once
    _Edit_MenuItem_StepBullets, // the slide's @step bullets, on or off
+   _Edit_MenuItem_Animate,     // the Animate panel, for the piece the menu is on
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -4387,6 +4499,7 @@ Edit_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_Place
    g_edit_view.menu_open = 1;
    g_edit_view.menu_pos = pos;
    g_edit_view.opacity_open = 0;
+   g_edit_view.anim_open = 0;
    if (g_edit_view.crop_open) {
       _Edit_CropDone(app_state);
    }
@@ -4536,6 +4649,11 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          if (now_step > 0) {
             _Edit_MenuAddValue(_Edit_MenuItem_Step, now_step - 1, "Comes in a press sooner", "");
          }
+         // How it comes in (@animate), with how many animations it has beside it.
+         U64 anim_count = 0;
+         _Edit_AnimOf(app_state, g_edit_view.menu_kind, g_edit_view.menu_idx, 0, &anim_count);
+         _Edit_MenuAdd(_Edit_MenuItem_Animate, "Animate...", "");
+         items[count - 1].keys = (anim_count == 0) ? Str8Lit("none") : PushStr8F(UI_BuildArena(), "%llu", (unsigned long long)anim_count);
       }
       if (has_words && g_edit_view.is_board) {
          // On a board Ctrl and the wheel zoom.
@@ -4926,6 +5044,12 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             g_edit_view.opacity_kind = g_edit_view.menu_kind;
             g_edit_view.opacity_idx = g_edit_view.menu_idx;
             g_edit_view.opacity_held = 0;
+         } break;
+         case _Edit_MenuItem_Animate: {
+            g_edit_view.anim_open = 1;
+            g_edit_view.anim_pos = V2F32(x, y);
+            g_edit_view.anim_kind = g_edit_view.menu_kind;
+            g_edit_view.anim_idx = g_edit_view.menu_idx;
          } break;
          case _Edit_MenuItem_VideoWord: {
             // Left open: what it is now is beside it.
@@ -5486,6 +5610,269 @@ _Edit_BuildOpacity(const App_State* app_state, _Edit_Layout* layout, B32 interac
    }
 }
 
+////////////////////////////////
+//~ bgz: the Animate panel
+//
+// What the menu's Animate... opens, where the menu was, for the piece it was
+// on: its @animate lines (deck.h), one row each, in the order the text has
+// them, and words to click to change them:
+//
+//    Animate                          Add   Play
+//    1   fly   left   click 1  - +   together   normal   x
+//    2   fade         with the slide  after     slow     x
+//
+// The number plays that one in the preview; the effect, the side (of fly
+// and wipe), the press it comes in on, together or after the one before it,
+// and the speed each go to the next of theirs; x takes it out; Add puts a
+// fade at the end. Each change is one step to undo (Edit_SetAnim), and plays
+// what it changed. Play plays them all, each after the one before it unless
+// it goes together with it. Esc, a click anywhere else, or the piece no longer
+// picked closes it.
+
+// The piece's animations played (g_edit_view.anim_play_*): each a value of
+// the UI's from 0 to 1, the piece's motion from those, into
+// g_edit_view.anim_motions, for the preview's draw. Done when the last is.
+PRIVATE void
+_Edit_AnimatePlay(const App_State* app_state) {
+   Deck_Deck* deck = app_state->deck;
+   if (!g_edit_view.anim_playing) {
+      return;
+   }
+   if (g_edit_view.anim_play_slide_idx != app_state->slide_idx || app_state->slide_idx >= deck->slide_count) {
+      g_edit_view.anim_playing = 0;
+      return;
+   }
+   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+   View_MotionsNone(&g_edit_view.anim_motions);
+   View_Motion* motion = View_MotionOf(&g_edit_view.anim_motions, g_edit_view.anim_play_kind, g_edit_view.anim_play_idx);
+   B32          is_all = (g_edit_view.anim_play_nth == max_U64);
+   U64          nth = 0;
+   U64          played = 0;
+   B32          prev_started = 0;
+   F32          prev_t = 0;
+   Deck_Anim*   prev = 0;
+   for (U64 i = 0; i < slide->anim_count && motion != 0; i += 1) {
+      Deck_Anim* anim = &slide->anims[i];
+      if (anim->kind != g_edit_view.anim_play_kind || anim->idx != g_edit_view.anim_play_idx) {
+         continue;
+      }
+      nth += 1;
+      if (!is_all && nth - 1 != g_edit_view.anim_play_nth) {
+         continue;
+      }
+      B32 started = 1;
+      if (prev != 0) {
+         started = (!anim->after && anim->step == prev->step) ? prev_started : (prev_started && prev_t >= VIEW_ANIM_DONE);
+      }
+      UI_AnimParams params = {0};
+      params.target = started ? 1.0f : 0.0f;
+      params.rate = View_AnimRate(anim->speed, UI_Dt());
+      F32 t = UI_Anim_(UI_KeyFromStringf(UI_KeyZero(), "edit anim %llu %llu", (unsigned long long)g_edit_view.anim_play_count, (unsigned long long)played),
+                       &params);
+      if (started) {
+         View_MotionAdd(motion, anim, t);
+      }
+      prev = anim;
+      prev_started = started;
+      prev_t = t;
+      played += 1;
+   }
+   // None yet, as the deck is not made again until after the change that
+   // plays it: next frame.
+   B32 is_stale = (app_state->editor != 0 && app_state->editor->edit_count != app_state->parsed_edit_count);
+   if ((played == 0 && !is_stale) || (played != 0 && prev_started && prev_t >= VIEW_ANIM_DONE)) {
+      g_edit_view.anim_playing = 0;
+   }
+}
+
+PRIVATE void
+_Edit_BuildAnimate(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
+   Deck_PlaceKind kind = g_edit_view.anim_kind;
+   U64            idx = g_edit_view.anim_idx;
+   if (g_edit_view.anim_open && (!interactive || !Edit_PieceIsPicked(app_state, kind, idx))) {
+      g_edit_view.anim_open = 0;
+   }
+   if (!g_edit_view.anim_open) {
+      g_edit_view.anim_playing = 0;
+      return;
+   }
+   _Edit_AnimatePlay(app_state);
+   Deck_Deck* deck = app_state->deck;
+   if (app_state->slide_idx >= deck->slide_count) {
+      return;
+   }
+   Deck_Slide*   slide = &deck->slides[app_state->slide_idx];
+   StateOp_List* ops = app_state->op_list;
+   F32           ui = layout->ui;
+   FNT_Tag       font = app_state->fonts.regular;
+   F32           px = layout->ui_px;
+   F32           line_h = Text_LineHeight(font, px);
+   F32           row_h = (F32)(S32)(line_h * 1.8f);
+   F32           pad = (F32)(S32)(12.0f * ui);
+   F32           gap = (F32)(S32)(4.0f * ui);
+   F32           word_pad = (F32)(S32)(8.0f * ui) * 2.0f;
+   U64           count = 0;
+   _Edit_AnimOf(app_state, kind, idx, 0, &count);
+
+   // As wide as the widest row can be: the number, the effect, the side, the
+   // press with - and +, together, the speed, x.
+   String8 widest[] = {Str8LitComp("99"), Str8LitComp("zoom"), Str8LitComp("bottom"), Str8LitComp("with the slide"), Str8LitComp("-"),
+                       Str8LitComp("+"), Str8LitComp("together"), Str8LitComp("normal"), Str8LitComp("x")};
+   F32     width = pad * 2.0f;
+   for (U64 i = 0; i < ArrayCount(widest); i += 1) {
+      width += (F32)(S32)(Text_Width(font, px, widest[i]) + word_pad) + gap;
+   }
+   F32 height = row_h * (F32)(count + 1) + pad;
+
+   Rng2F32 within = layout->preview;
+   F32     x = (F32)(S32)Clamp(within.min.x, g_edit_view.anim_pos.x, Max(within.max.x - width, within.min.x));
+   F32     y = (F32)(S32)Clamp(within.min.y, g_edit_view.anim_pos.y, Max(within.max.y - height, within.min.y));
+   Rng2F32 panel = R2F32P(x, y, x + width, y + height);
+   F32     row_y = y + (F32)(S32)(pad * 0.5f);
+   F32     word_w = 0;
+   B32     changed = 0;
+   Edit_SetAnimOpParams change = {0};
+   change.kind = kind;
+   change.idx = idx;
+
+   //- bgz: the top row: Add, and Play
+   Vec4F32 name_color = V4F32(0.93f, 0.93f, 0.93f, 1.0f);
+   FR_BuildWords(font, px, V2F32(x + pad, (F32)(S32)(row_y + (row_h - line_h) * 0.5f)), name_color, Str8Lit("Animate"), "###edit anim label");
+   F32 word_x = x + width - pad;
+   if (count != 0) {
+      word_x -= (F32)(S32)(Text_Width(font, px, Str8Lit("Play")) + word_pad);
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("Play"), 0, 1000, 1, &word_w)) {
+         g_edit_view.anim_playing = 1;
+         g_edit_view.anim_play_slide_idx = app_state->slide_idx;
+         g_edit_view.anim_play_kind = kind;
+         g_edit_view.anim_play_idx = idx;
+         g_edit_view.anim_play_nth = max_U64;
+         g_edit_view.anim_play_count += 1;
+      }
+      word_x -= gap;
+   }
+   if (slide->anim_count < DECK_MAX_ANIMS) {
+      word_x -= (F32)(S32)(Text_Width(font, px, Str8Lit("Add")) + word_pad);
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("Add"), 0, 1000, 0, &word_w)) {
+         changed = 1;
+         change.nth = count;
+         change.anim.effect = Deck_AnimEffect_Fade;
+         change.anim.side = Deck_Side_Bottom;
+      }
+   }
+   row_y += row_h;
+
+   //- bgz: a row for each of the piece's animations
+   U64 nth = 0;
+   for (U64 i = 0; i < slide->anim_count; i += 1) {
+      Deck_Anim* anim = &slide->anims[i];
+      if (anim->kind != kind || anim->idx != idx) {
+         continue;
+      }
+      U64     row = 1001 + nth;
+      U64     word = 0;
+      Deck_Anim next = *anim;
+      B32     is_changed = 0;
+      word_x = x + pad;
+
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, PushStr8F(UI_BuildArena(), "%llu", (unsigned long long)(nth + 1)), 0, row, word++, &word_w)) {
+         g_edit_view.anim_playing = 1;
+         g_edit_view.anim_play_slide_idx = app_state->slide_idx;
+         g_edit_view.anim_play_kind = kind;
+         g_edit_view.anim_play_idx = idx;
+         g_edit_view.anim_play_nth = nth;
+         g_edit_view.anim_play_count += 1;
+      }
+      word_x += word_w + gap;
+
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Deck_AnimEffectName(anim->effect), 0, row, word++, &word_w)) {
+         next.effect = (Deck_AnimEffect)((anim->effect + 1) % Deck_AnimEffect_COUNT);
+         is_changed = 1;
+      }
+      word_x += word_w + gap;
+
+      if (anim->effect == Deck_AnimEffect_Fly || anim->effect == Deck_AnimEffect_Wipe) {
+         if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Deck_SideName(anim->side), 0, row, word++, &word_w)) {
+            next.side = (Deck_Side)((anim->side + 1) % Deck_Side_COUNT);
+            is_changed = 1;
+         }
+         word_x += word_w + gap;
+      }
+
+      // Without a click of its own it comes in with the piece: with the
+      // slide, or on its @step's press.
+      String8 when = anim->has_click ? PushStr8F(UI_BuildArena(), "click %u", anim->click)
+                     : (anim->step == 0) ? Str8Lit("with the slide")
+                                         : PushStr8F(UI_BuildArena(), "with press %u", anim->step);
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, when, 0, row, word++, &word_w)) {
+         next.has_click = !anim->has_click;
+         next.click = Min(slide->step_count + 1, DECK_STEP_MAX);
+         is_changed = 1;
+      }
+      word_x += word_w + gap;
+      if (anim->has_click) {
+         if (anim->click > 1 && _Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("-"), 0, row, word, &word_w)) {
+            next.click = anim->click - 1;
+            is_changed = 1;
+         }
+         word += 1;
+         word_x += (F32)(S32)(Text_Width(font, px, Str8Lit("-")) + word_pad) + gap;
+         if (anim->click < DECK_STEP_MAX && _Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("+"), 0, row, word, &word_w)) {
+            next.click = anim->click + 1;
+            is_changed = 1;
+         }
+         word += 1;
+         word_x += (F32)(S32)(Text_Width(font, px, Str8Lit("+")) + word_pad) + gap;
+      }
+
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, anim->after ? Str8Lit("after") : Str8Lit("together"), 0, row, word++, &word_w)) {
+         next.after = !anim->after;
+         is_changed = 1;
+      }
+      word_x += word_w + gap;
+
+      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Deck_AnimSpeedName(anim->speed), 0, row, word++, &word_w)) {
+         next.speed = (Deck_AnimSpeed)((anim->speed + 1) % Deck_AnimSpeed_COUNT);
+         is_changed = 1;
+      }
+
+      F32 remove_x = x + width - pad - (F32)(S32)(Text_Width(font, px, Str8Lit("x")) + word_pad);
+      if (_Edit_BuildMenuWord(font, px, remove_x, row_y, row_h, ui, Str8Lit("x"), 0, row, word++, &word_w)) {
+         changed = 1;
+         change.nth = nth;
+         change.remove = 1;
+      }
+      if (is_changed) {
+         changed = 1;
+         change.nth = nth;
+         change.anim = next;
+      }
+      row_y += row_h;
+      nth += 1;
+   }
+
+   if (changed) {
+      *StateOp_Edit_SetAnim(ops) = change;
+      g_edit_view.anim_playing = !change.remove;
+      g_edit_view.anim_play_slide_idx = app_state->slide_idx;
+      g_edit_view.anim_play_kind = kind;
+      g_edit_view.anim_play_idx = idx;
+      g_edit_view.anim_play_nth = change.nth;
+      g_edit_view.anim_play_count += 1;
+   }
+
+   //- bgz: its edge and its ground, as the menu's
+   FR_BuildEdge(panel, 1.0f, V4F32(1, 1, 1, 0.22f), "###edit anim edge");
+   UI_SetNextBackgroundColor(V4F32(0.13f, 0.14f, 0.17f, 1.0f));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_MouseClickable, panel, "###edit anim ground");
+
+   //- bgz: anywhere else: a click closes it, and is not a click on what is there
+   UI_Signal away = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable, R2F32P(0, 0, 100000.0f, 100000.0f), "###edit anim away"));
+   if (away.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_RightPressed)) {
+      g_edit_view.anim_open = 0;
+   }
+}
+
 PRIVATE void
 _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
    Editor_Editor* editor = app_state->editor;
@@ -5494,7 +5881,7 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
    F32            ui = layout->ui;
 
    //- bgz: the mouse on a link: its address, over everything
-   B32 links_are_good = interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.crop_open &&
+   B32 links_are_good = interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.anim_open && !g_edit_view.crop_open &&
                         !g_edit_view.is_drawing && g_place_view.drag.state == Place_DragState_None &&
                         g_edit_view.hits_edit_count == app_state->parsed_edit_count;
    if (links_are_good) {
@@ -5511,10 +5898,11 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
       }
    }
 
-   //- bgz: crop mode, the opacity slider and the right-click menu, over
-   // everything else here
+   //- bgz: crop mode, the opacity slider, the Animate panel and the
+   // right-click menu, over everything else here
    _Edit_BuildCrop(app_state, layout, interactive);
    _Edit_BuildOpacity(app_state, layout, interactive);
+   _Edit_BuildAnimate(app_state, layout, interactive);
    _Edit_BuildMenu(app_state, layout, interactive);
 
    //- bgz: with Ctrl down, the slide's links, over its pieces: a click on one

@@ -180,6 +180,20 @@ center puts every line in the middle of the slide
 @step picture 5
 ![](circles.png)
 
+# Pieces that move in
+
+@animate title fly left
+@animate fade after
+
+- While presenting, the title flies in, then these words fade in
+- Each press brings in the picture, then wipes in the other
+- Right-click a piece and pick Animate... to change how it comes in
+
+@animate picture zoom click 1
+![](hills.png)
+@animate picture wipe left click 2
+![](bars.jpg)
+
 # Notes to yourself
 
 @note This line is a note: it is not on the slide.

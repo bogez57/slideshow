@@ -21,6 +21,7 @@ PRIVATE Complete_Item _complete_lines[] = {
     {Str8LitComp("@rotate"), Str8LitComp("turns the picture under this line: 90, 180 or 270"), 1},
     {Str8LitComp("@flip"), Str8LitComp("mirrors the picture under this line: across, down or both"), 1},
     {Str8LitComp("@step"), Str8LitComp("presenting, this block comes in on a later press: 1, 2, ..."), 1},
+    {Str8LitComp("@animate"), Str8LitComp("presenting, how this block comes in: fade, fly, zoom or wipe"), 1},
     {Str8LitComp("@layout"), Str8LitComp("how this slide is laid out"), 1},
     {Str8LitComp("@theme"), Str8LitComp("the whole deck's colours"), 1},
     {Str8LitComp("@video"), Str8LitComp("how this slide's video plays"), 1},
@@ -68,8 +69,32 @@ PRIVATE Complete_Item _complete_step[] = {
     {Str8LitComp("title"), Str8LitComp("the slide's title, then which press"), 1},
 };
 
-PRIVATE Complete_Item _complete_crop[] = {
-    {Str8LitComp("picture"), Str8LitComp("then left top width height of the file's picture, 0 to 1"), 1},
+// @animate is the block's unless it says whose; then its words, in any order.
+PRIVATE Complete_Item _complete_animate[] = {
+    {Str8LitComp("picture"), Str8LitComp("the picture, video or shape under this line"), 1},
+    {Str8LitComp("title"), Str8LitComp("the slide's title"), 1},
+    {Str8LitComp("fade"), Str8LitComp("fades in"), 1},
+    {Str8LitComp("fly"), Str8LitComp("comes in from a side of the slide"), 1},
+    {Str8LitComp("zoom"), Str8LitComp("grows from its middle"), 1},
+    {Str8LitComp("wipe"), Str8LitComp("shown bit by bit, from a side"), 1},
+};
+
+PRIVATE Complete_Item _complete_animate_more[] = {
+    {Str8LitComp("fade"), Str8LitComp("fades in"), 1},
+    {Str8LitComp("fly"), Str8LitComp("comes in from a side of the slide"), 1},
+    {Str8LitComp("zoom"), Str8LitComp("grows from its middle"), 1},
+    {Str8LitComp("wipe"), Str8LitComp("shown bit by bit, from a side"), 1},
+    {Str8LitComp("left"), Str8LitComp("fly and wipe: from the left"), 0},
+    {Str8LitComp("right"), Str8LitComp("fly and wipe: from the right"), 0},
+    {Str8LitComp("top"), Str8LitComp("fly and wipe: from the top"), 0},
+    {Str8LitComp("bottom"), Str8LitComp("fly and wipe: from the bottom"), 0},
+    {Str8LitComp("click"), Str8LitComp("then which press it plays on; else with the slide"), 1},
+    {Str8LitComp("after"), Str8LitComp("waits for the one before it to end"), 0},
+    {Str8LitComp("slow"), Str8LitComp("twice as long"), 0},
+    {Str8LitComp("fast"), Str8LitComp("half as long"), 0},
+};
+
+PRIVATE Complete_Item _complete_crop[] = {    {Str8LitComp("picture"), Str8LitComp("then left top width height of the file's picture, 0 to 1"), 1},
 };
 
 PRIVATE Complete_Item _complete_rotate[] = {
@@ -203,6 +228,10 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
       _Complete_From(_complete_opacity);
    } else if (word_count == 1 && _Complete_WordIs(0, "@step")) {
       _Complete_From(_complete_step);
+   } else if (word_count == 1 && _Complete_WordIs(0, "@animate")) {
+      _Complete_From(_complete_animate);
+   } else if (word_count >= 2 && word_count < _COMPLETE_MAX_WORDS && _Complete_WordIs(0, "@animate") && !_Complete_WordIs(word_count - 1, "click")) {
+      _Complete_From(_complete_animate_more);
    } else if (word_count == 1 && _Complete_WordIs(0, "@crop")) {
       _Complete_From(_complete_crop);
    } else if ((word_count == 1 || (word_count == 2 && (_Complete_WordIs(1, "picture") || _Complete_WordIs(1, "video")))) &&
@@ -253,10 +282,11 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
    result.v = PushArray(arena, Complete_Item, from_count);
    for (U64 i = 0; i < from_count; i += 1) {
       String8 name = from[i].name;
-      // Not what the line has already: the second of @video loop mute.
+      // Not what the line has already: the second of @video loop mute, or of
+      // @animate fly left.
       B32 is_written = 0;
       for (U64 word_idx = 1; word_idx < word_count; word_idx += 1) {
-         is_written |= (from == _complete_video && Str8Match(words[word_idx], name, StringMatchFlag_CaseInsensitive));
+         is_written |= ((from == _complete_video || from == _complete_animate_more) && Str8Match(words[word_idx], name, StringMatchFlag_CaseInsensitive));
       }
       // A file is picked in the line's place: not once the line has more.
       if (is_written || (from[i].picks_file && word_count > 1)) {
@@ -338,6 +368,8 @@ _Complete_HintFromState(const App_State* app_state, Arena* arena) {
    } else if (_Complete_WordIs(0, "@step") && line.word_count == 2 && at_space && !_Complete_IsNumber(line.words[1]) &&
               !_Complete_WordIs(1, "bullets")) {
       result = Str8Lit("2    which press of the next key it comes in on, presenting");
+   } else if (_Complete_WordIs(0, "@animate") && line.word_count >= 2 && at_space && _Complete_WordIs(line.word_count - 1, "click")) {
+      result = Str8Lit("1    which press of the next key it plays on, presenting");
    } else if (_Complete_WordIs(0, "@note") && line.word_count == 1 && at_space) {
       result = Str8Lit("what to say here: shown beside the slide, not on it");
    }
