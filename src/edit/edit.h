@@ -146,6 +146,25 @@ struct Edit_View {
    Deck_PlaceKind menu_kind;
    U64            menu_idx;
 
+   // The opacity slider the menu's Opacity opens, for the piece the menu was
+   // on: where its top left is. While its bar is held, held_percent is drawn
+   // on the piece (_Edit_PutOpacity) and nothing is written; when the button
+   // comes up, Edit_SetOpacity writes it, one step to undo. put, had, was:
+   // the piece's own while the slide is drawn with the held one.
+   B32            opacity_open;
+   Vec2F32        opacity_pos;
+   Deck_PlaceKind opacity_kind;
+   U64            opacity_idx;
+   B32            opacity_held;
+   U32            opacity_held_percent;
+   // Let go of, and the op that writes it not run yet: still drawn, until
+   // the editor's edit_count is past written_edit_count.
+   B32            opacity_written;
+   U64            opacity_written_edit_count;
+   B32            opacity_put;
+   B32            opacity_had;
+   F32            opacity_was;
+
    // The pieces copied whole, on clip_arena, and the text put on the
    // system's clipboard for them: Ctrl+V pastes them as pieces while the
    // clipboard still has that text, else it is text again, the editor's.

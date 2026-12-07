@@ -2088,6 +2088,60 @@ Edit_SetOpacity(App_State* app_state, StateOp_List* ops, Edit_SetOpacityOpParams
 }
 STATE_OP(Edit_SetOpacity)
 
+// A piece's opacity fields, into has_out and opacity_out: 0 if there is no
+// such piece.
+PRIVATE B32
+_Edit_OpacityFields(Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32** has_out, F32** opacity_out) {
+   B32 result = 1;
+   if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
+      *has_out = &slide->pictures[idx].has_opacity;
+      *opacity_out = &slide->pictures[idx].opacity;
+   } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
+      *has_out = &slide->boxes[idx].look.has_opacity;
+      *opacity_out = &slide->boxes[idx].look.opacity;
+   } else if (kind == Deck_PlaceKind_Title) {
+      *has_out = &slide->title_look.has_opacity;
+      *opacity_out = &slide->title_look.opacity;
+   } else {
+      result = 0;
+   }
+   return result;
+}
+
+// While the slider's bar is held: the slide is drawn with the opacity the
+// mouse has, as a piece being dragged is drawn where the mouse has it
+// (place\place.c), around every drawing of slide_idx. The deck's text is not
+// changed until the button comes up.
+PRIVATE void
+_Edit_PutOpacity(const App_State* app_state, U64 slide_idx) {
+   Deck_Deck* deck = app_state->deck;
+   B32*       has = 0;
+   F32*       opacity = 0;
+   B32 is_written = (g_edit_view.opacity_written && app_state->editor != 0 &&
+                     app_state->editor->edit_count == g_edit_view.opacity_written_edit_count);
+   if (g_edit_view.opacity_open && (g_edit_view.opacity_held || is_written) && slide_idx == app_state->slide_idx && slide_idx < deck->slide_count &&
+       _Edit_OpacityFields(&deck->slides[slide_idx], g_edit_view.opacity_kind, g_edit_view.opacity_idx, &has, &opacity)) {
+      g_edit_view.opacity_had = *has;
+      g_edit_view.opacity_was = *opacity;
+      *has = 1;
+      *opacity = (F32)g_edit_view.opacity_held_percent / 100.0f;
+      g_edit_view.opacity_put = 1;
+   }
+}
+
+PRIVATE void
+_Edit_TakeOpacity(const App_State* app_state, U64 slide_idx) {
+   Deck_Deck* deck = app_state->deck;
+   B32*       has = 0;
+   F32*       opacity = 0;
+   if (g_edit_view.opacity_put && slide_idx < deck->slide_count &&
+       _Edit_OpacityFields(&deck->slides[slide_idx], g_edit_view.opacity_kind, g_edit_view.opacity_idx, &has, &opacity)) {
+      *has = g_edit_view.opacity_had;
+      *opacity = g_edit_view.opacity_was;
+   }
+   g_edit_view.opacity_put = 0;
+}
+
 // The notes strip under the slide. A click on a note: the cursor to pos,
 // the end of its line, to go on typing it. With adds, a new "@note " line
 // at the end of the slide the cursor is on first, and the cursor after it.
@@ -3182,6 +3236,11 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    if (g_edit_view.menu_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
       g_edit_view.menu_open = 0;
    }
+   // And the opacity slider: what a held bar had is not written.
+   if (g_edit_view.opacity_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
+      g_edit_view.opacity_open = 0;
+      g_edit_view.opacity_held = 0;
+   }
 
    //- bgz: a piece of the slide dragged by the mouse (place\place.c): Esc
    // gives it up, before Esc does anything else
@@ -3564,7 +3623,9 @@ _Edit_DrawSlide(UI_Box* box, void* user_data) {
       hits.bars_by_caller = 1;
       Caret_BeforeDraw(app_state);
       Place_PutDrag(app_state, app_state->slide_idx);
+      _Edit_PutOpacity(app_state, app_state->slide_idx);
       View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], slide->page, slide->board, 1.0f, &hits);
+      _Edit_TakeOpacity(app_state, app_state->slide_idx);
       Place_TakeDrag(app_state, app_state->slide_idx);
       Caret_AfterDrawOf(app_state, app_state->slide_idx);
    }
@@ -3597,7 +3658,9 @@ _Edit_DrawThumb(UI_Box* box, void* user_data) {
    Core_D_Rect(rect, R2F32P(0, 0, 1, 1), View_ColorsFromTheme(deck->theme).background);
    B32 is_showing = (thumb->slide_idx == app_state->slide_idx);
    Place_PutDrag(app_state, thumb->slide_idx);
+   _Edit_PutOpacity(app_state, thumb->slide_idx);
    View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[thumb->slide_idx], rect, is_showing ? 1.0f : 0.8f, 0);
+   _Edit_TakeOpacity(app_state, thumb->slide_idx);
    Place_TakeDrag(app_state, thumb->slide_idx);
 }
 
@@ -3747,7 +3810,7 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_BoardHome, // a board moved back to its page
    _Edit_MenuItem_AddShape,  // with value: a Deck_ShapeKind, where the menu was opened
    _Edit_MenuItem_ShapeChange, // with value: an Edit_ShapeChange of the shape picked
-   _Edit_MenuItem_Opacity,     // with value: the percent the piece the menu is on goes to
+   _Edit_MenuItem_Opacity,     // the opacity slider, for the piece the menu is on
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -3770,6 +3833,7 @@ void
 Edit_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_PlaceKind kind, U64 idx) {
    g_edit_view.menu_open = 1;
    g_edit_view.menu_pos = pos;
+   g_edit_view.opacity_open = 0;
    g_edit_view.menu_has_piece = has_piece;
    g_edit_view.menu_has_text = 0;
    g_edit_view.menu_on_thumb = 0;
@@ -3896,12 +3960,10 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
       _Edit_MenuAdd(_Edit_MenuItem_Separator, "", "");
       _Edit_MenuAdd(_Edit_MenuItem_Front, "Bring to front", "Ctrl+Shift+]");
       _Edit_MenuAdd(_Edit_MenuItem_Back, "Send to back", "Ctrl+Shift+[");
-      // How much of it shows: each click a step less, from a quarter back
-      // to all of it.
+      // How much of it shows, beside it: a click opens the slider.
       if (picked == 1) {
          U32 now = _Edit_OpacityPercent(app_state, g_edit_view.menu_kind, g_edit_view.menu_idx);
-         U32 next = (now > 75) ? 75 : (now > 50) ? 50 : (now > 25) ? 25 : 100;
-         _Edit_MenuAddValue(_Edit_MenuItem_Opacity, next, "Opacity", "");
+         _Edit_MenuAdd(_Edit_MenuItem_Opacity, "Opacity...", "");
          items[count - 1].keys = PushStr8F(UI_BuildArena(), "%u%%", now);
       }
       if (has_words && g_edit_view.is_board) {
@@ -4254,12 +4316,12 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             ScratchEnd(pick_scratch);
          } break;
          case _Edit_MenuItem_Opacity: {
-            // Left open: what it is now is beside it.
-            Edit_SetOpacityOpParams* set = StateOp_Edit_SetOpacity(ops);
-            set->kind = g_edit_view.menu_kind;
-            set->idx = g_edit_view.menu_idx;
-            set->percent = (U32)item->value;
-            closes = 0;
+            // The slider, where the menu was: the screen's own, with no op.
+            g_edit_view.opacity_open = 1;
+            g_edit_view.opacity_pos = V2F32(x, y);
+            g_edit_view.opacity_kind = g_edit_view.menu_kind;
+            g_edit_view.opacity_idx = g_edit_view.menu_idx;
+            g_edit_view.opacity_held = 0;
          } break;
          case _Edit_MenuItem_VideoWord: {
             // Left open: what it is now is beside it.
@@ -4487,6 +4549,119 @@ _Edit_BuildNotes(const App_State* app_state, _Edit_Layout* layout, B32 interacti
    FR_BuildRectBox(UI_BoxFlag_DrawBackground, strip, "###edit notes ground");
 }
 
+////////////////////////////////
+//~ bgz: the opacity slider
+//
+// What the menu's Opacity opens, where the menu was, for the piece it was on:
+//
+//    Opacity  ======O------------  60%  Usual
+//
+// A press on the bar, and a drag along it, draw the piece at that much
+// (_Edit_PutOpacity) without writing anything; letting go writes its
+// @opacity line (Edit_SetOpacity), so a whole drag is one step to undo.
+// Usual takes the line out. Esc, a click anywhere else, or the piece no
+// longer picked closes it.
+
+PRIVATE void
+_Edit_BuildOpacity(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
+   if (!g_edit_view.opacity_open) {
+      return;
+   }
+   Deck_PlaceKind kind = g_edit_view.opacity_kind;
+   U64            idx = g_edit_view.opacity_idx;
+   if (!g_edit_view.opacity_held && (!interactive || !Edit_PieceIsPicked(app_state, kind, idx))) {
+      g_edit_view.opacity_open = 0;
+      return;
+   }
+   StateOp_List* ops = app_state->op_list;
+   F32           ui = layout->ui;
+   FNT_Tag       font = app_state->fonts.regular;
+   F32           px = layout->ui_px;
+   F32           line_h = Text_LineHeight(font, px);
+   F32           row_h = (F32)(S32)(line_h * 1.8f);
+   F32           pad = (F32)(S32)(12.0f * ui);
+   String8       label = Str8Lit("Opacity");
+   F32           label_w = (F32)(S32)Text_Width(font, px, label);
+   F32           bar_w = (F32)(S32)(220.0f * ui);
+   F32           value_w = (F32)(S32)Text_Width(font, px, Str8Lit("100%"));
+   F32           usual_w = (F32)(S32)(Text_Width(font, px, Str8Lit("Usual")) + 16.0f * ui);
+   F32           width = pad + label_w + pad + bar_w + pad + value_w + pad + usual_w + pad;
+   F32           height = row_h + pad;
+
+   Rng2F32 within = layout->preview;
+   F32     x = (F32)(S32)Clamp(within.min.x, g_edit_view.opacity_pos.x, Max(within.max.x - width, within.min.x));
+   F32     y = (F32)(S32)Clamp(within.min.y, g_edit_view.opacity_pos.y, Max(within.max.y - height, within.min.y));
+   Rng2F32 panel = R2F32P(x, y, x + width, y + height);
+   F32     row_y = y + (F32)(S32)(pad * 0.5f);
+   F32     text_y = (F32)(S32)(row_y + (row_h - line_h) * 0.5f);
+   F32     bar_x = x + pad + label_w + pad;
+   Rng2F32 bar = R2F32P(bar_x, row_y, bar_x + bar_w, row_y + row_h);
+   B32     closes = 0;
+
+   //- bgz: the bar, held: what the mouse has, drawn; let go of: written
+   UI_Signal signal = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable, bar, "###edit opacity bar"));
+   if (signal.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_LeftDragging)) {
+      F32 part = Clamp(0.0f, (UI_Mouse().x - bar.min.x) / bar_w, 1.0f);
+      g_edit_view.opacity_held = 1;
+      g_edit_view.opacity_written = 0;
+      g_edit_view.opacity_held_percent = (U32)(part * 100.0f + 0.5f);
+   }
+   if ((signal.f & UI_SignalFlag_LeftReleased) && g_edit_view.opacity_held) {
+      Edit_SetOpacityOpParams* set = StateOp_Edit_SetOpacity(ops);
+      set->kind = kind;
+      set->idx = idx;
+      set->percent = g_edit_view.opacity_held_percent;
+      g_edit_view.opacity_held = 0;
+      // Drawn as let go of until the op has written it: not back as it was for a frame.
+      g_edit_view.opacity_written = (app_state->editor != 0);
+      g_edit_view.opacity_written_edit_count = (app_state->editor != 0) ? app_state->editor->edit_count : 0;
+   }
+   B32 is_written = (g_edit_view.opacity_written && app_state->editor != 0 &&
+                     app_state->editor->edit_count == g_edit_view.opacity_written_edit_count);
+   U32 now = (g_edit_view.opacity_held || is_written) ? g_edit_view.opacity_held_percent : _Edit_OpacityPercent(app_state, kind, idx);
+
+   //- bgz: the words, and Usual
+   Vec4F32 name_color = V4F32(0.93f, 0.93f, 0.93f, 1.0f);
+   FR_BuildWords(font, px, V2F32(x + pad, text_y), name_color, label, "###edit opacity label");
+   String8 value = PushStr8F(UI_BuildArena(), "%u%%", now);
+   FR_BuildWords(font, px, V2F32(bar.max.x + pad + value_w - Text_Width(font, px, value), text_y), name_color, value, "###edit opacity value");
+   F32 usual_got_w = 0;
+   if (_Edit_BuildMenuWord(font, px, bar.max.x + pad + value_w + pad, row_y, row_h, ui, Str8Lit("Usual"), now == 100, 900, 0, &usual_got_w)) {
+      Edit_SetOpacityOpParams* set = StateOp_Edit_SetOpacity(ops);
+      set->kind = kind;
+      set->idx = idx;
+      set->percent = 100;
+      g_edit_view.opacity_written = 0;
+   }
+
+   //- bgz: the knob, the part that shows, the track: over each other in that order
+   F32 knob = (F32)(S32)Max(12.0f * ui, 8.0f);
+   F32 track_h = (F32)(S32)Max(3.0f * ui, 2.0f);
+   F32 track_y = (F32)(S32)(row_y + (row_h - track_h) * 0.5f);
+   F32 fill_x = (F32)(S32)(bar.min.x + bar_w * (F32)now / 100.0f);
+   F32 knob_y = (F32)(S32)(row_y + (row_h - knob) * 0.5f);
+   UI_SetNextBackgroundColor(V4F32(1, 1, 1, 1));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(fill_x - knob * 0.5f, knob_y, fill_x + knob * 0.5f, knob_y + knob), "###edit opacity knob");
+   UI_SetNextBackgroundColor(V4F32(0.30f, 0.50f, 0.95f, 1.0f));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(bar.min.x, track_y, fill_x, track_y + track_h), "###edit opacity fill");
+   UI_SetNextBackgroundColor(V4F32(1, 1, 1, 0.25f));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(bar.min.x, track_y, bar.max.x, track_y + track_h), "###edit opacity track");
+
+   //- bgz: its edge and its ground, as the menu's
+   FR_BuildEdge(panel, 1.0f, V4F32(1, 1, 1, 0.22f), "###edit opacity edge");
+   UI_SetNextBackgroundColor(V4F32(0.13f, 0.14f, 0.17f, 1.0f));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_MouseClickable, panel, "###edit opacity ground");
+
+   //- bgz: anywhere else: a click closes it, and is not a click on what is there
+   UI_Signal away = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable, R2F32P(0, 0, 100000.0f, 100000.0f), "###edit opacity away"));
+   if (!g_edit_view.opacity_held && (away.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_RightPressed))) {
+      closes = 1;
+   }
+   if (closes) {
+      g_edit_view.opacity_open = 0;
+   }
+}
+
 PRIVATE void
 _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
    Editor_Editor* editor = app_state->editor;
@@ -4494,7 +4669,8 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
    StateOp_List*  ops = app_state->op_list;
    F32            ui = layout->ui;
 
-   //- bgz: the right-click menu, over everything else here
+   //- bgz: the opacity slider and the right-click menu, over everything else here
+   _Edit_BuildOpacity(app_state, layout, interactive);
    _Edit_BuildMenu(app_state, layout, interactive);
 
    //- bgz: the slide's notes, under it
