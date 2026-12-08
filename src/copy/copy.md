@@ -4,8 +4,10 @@ Files copied into the deck's folder in the background. A video dropped on the ed
 
 ## State
 
-- `App_State`'s `first_copy`: the copies under way, a `Copy_Job` each (its fields are copy.c's), each with a thread.
-- `quit_warned_copy`: closing while one is under way has been warned about once.
+`App_State`'s `copy`, a `Copy_State`:
+
+- `first`: the copies under way, a `Copy_Job` each (its fields are copy.c's), each with a thread.
+- `quit_warned`: closing while one is under way has been warned about once.
 
 ## Functions
 

@@ -153,7 +153,7 @@ _Place_HasHandle(Rng2F32 box, U32 handle, F32 ui) {
 B32
 Place_BoxesAreGood(const App_State* app_state) {
    return (app_state->editor != 0 && app_state->editor->edit_count == g_edit_view.hits_edit_count &&
-           !app_state->show_open && app_state->slide_idx < app_state->deck->slide_count &&
+           !app_state->open.show && app_state->slide_idx < app_state->deck->slide_count &&
            Dim2F32(g_edit_view.page).x > 0 && Dim2F32(g_edit_view.page).y > 0);
 }
 
@@ -1083,7 +1083,7 @@ Place_BeforeLayout(const App_State* app_state, F32 ui) {
    }
 
    B32 is_same = (editor != 0 && editor->edit_count == drag->edit_count && drag->slide_idx == app_state->slide_idx &&
-                  drag->slide_idx < deck->slide_count && !app_state->show_open);
+                  drag->slide_idx < deck->slide_count && !app_state->open.show);
    if (drag->state == Place_DragState_Selecting) {
       // The box that was pressed says where the mouse has gone while it is
       // held (_Place_Signal). Here only its end, should that box have gone
@@ -1484,7 +1484,7 @@ B32
 Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover) {
    B32             result = 0;
    Place_Drag* drag = &g_place_view.drag;
-   if (app_state->show_open || app_state->slide_idx >= app_state->deck->slide_count) {
+   if (app_state->open.show || app_state->slide_idx >= app_state->deck->slide_count) {
       return 0;
    }
 

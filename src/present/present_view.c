@@ -384,7 +384,7 @@ Present_Build(const App_State* app_state, Vec2F32 window_dim) {
    // once it has been started: not in the frame or two before it is. Not
    // clicked: a click is the next slide. Lit where the mouse is.
    Video_Video* video = Deck_VideoFromSlide(deck, app_state->slide_idx);
-   if (video != 0 && app_state->video_auto_slide == app_state->slide_idx + 1) {
+   if (video != 0 && app_state->slide_video.auto_slide == app_state->slide_idx + 1) {
       U64 strip_us = (U64)(SVID_STRIP_SECONDS * 1000000.0f);
       B32 key_was_recent = (_present_view.video_key_us != 0 && NowTimeUS() - _present_view.video_key_us < strip_us);
       // Paused: all of the slide's videos, not only the first, which may be

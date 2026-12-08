@@ -138,7 +138,7 @@ _Open_Scan(const App_State* app_state) {
    }
    Arena* arena = _open_view.arena;
    ArenaClear(arena);
-   String8 folder = app_state->open_folder;
+   String8 folder = app_state->open.folder;
 
    //- bgz: what is in the folder
    String8List folder_names = {0};
@@ -163,7 +163,7 @@ _Open_Scan(const App_State* app_state) {
    Deck_SortNames(decks);
 
    //- bgz: the rows
-   U64       recent_count = Min(app_state->recents.count, _OPEN_RECENTS_SHOWN);
+   U64       recent_count = Min(app_state->recents.paths.count, _OPEN_RECENTS_SHOWN);
    U64       row_cap = recent_count + folders.count + decks.count + 12;
    Open_Row* rows = PushArray(arena, Open_Row, row_cap);
    U64       row_count = 0;
@@ -175,7 +175,7 @@ _Open_Scan(const App_State* app_state) {
    {
       B32 has_label = 0;
       for (U64 i = 0; i < recent_count; i += 1) {
-         String8 path = app_state->recents.v[i];
+         String8 path = app_state->recents.paths.v[i];
          if (FilePathExists(path)) {
             if (!has_label) {
                _Open_PushRow(arena, rows, &row_count, row_cap, Open_RowKind_Label, Str8Lit("Recent"), Str8Zero());
@@ -248,11 +248,11 @@ Open_GoToFolder(App_State* app_state, StateOp_List* ops, Open_GoToFolderOpParams
 
    // The folder asked for may be in the arena cleared here.
    String8 folder = PushStr8Copy(scratch.arena, params->folder);
-   if (app_state->open_arena == 0) {
-      app_state->open_arena = ArenaAlloc();
+   if (app_state->open.arena == 0) {
+      app_state->open.arena = ArenaAlloc();
    }
-   ArenaClear(app_state->open_arena);
-   app_state->open_folder = PushStr8Copy(app_state->open_arena, folder);
+   ArenaClear(app_state->open.arena);
+   app_state->open.folder = PushStr8Copy(app_state->open.arena, folder);
 
    // A new folder's list starts at its top, and is read when next built.
    MemoryZeroStruct(&_open_view.scroll);
@@ -274,7 +274,7 @@ Open_Show(App_State* app_state, StateOp_List* ops) {
       folder = app_state->deck->folder;
    }
 
-   app_state->show_open = 1;
+   app_state->open.show = 1;
    Open_GoToFolderOpParams go = {0};
    go.folder = FR_WholePath(scratch.arena, folder);
    Open_GoToFolder(app_state, ops, &go);
@@ -286,9 +286,9 @@ STATE_OP_NO_PARAMS(Open_Show)
 void
 Open_Close(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->show_open = 0;
+   app_state->open.show = 0;
    // And with it, a deck that was waiting on the unsaved changes.
-   app_state->pending_open_size = 0;
+   app_state->open.pending_size = 0;
 }
 STATE_OP_NO_PARAMS(Open_Close)
 
@@ -298,34 +298,34 @@ void
 Open_NewDeck(App_State* app_state, StateOp_List* ops, Open_NewDeckOpParams* params) {
    // Asked first, so that a deck that cannot be opened now - unsaved
    // changes in the one that is - does not leave a file behind.
-   B32 can_open = !(app_state->editor != 0 && Editor_HasUnsavedChanges(app_state->editor) && !app_state->open_discards);
+   B32 can_open = !(app_state->editor != 0 && Editor_HasUnsavedChanges(app_state->editor) && !app_state->open.discards);
    if (can_open && !WriteDataToFilePath(params->path, Str8Lit("# Title\n"))) {
       StateOp_App_Notice(ops)->notice = Str8Lit("Could not make a file in this folder");
    } else if (FR_OpenPath(app_state, params->path)) {
-      app_state->show_open = 0;
+      app_state->open.show = 0;
       if (app_state->editor != 0 && app_state->editor->size >= 7) {
          Editor_SetCursor(app_state->editor, 7);
          app_state->editor->mark = 2;
       }
-   } else if (app_state->pending_open_size != 0) {
+   } else if (app_state->open.pending_size != 0) {
       // It waits on the unsaved changes, and is made when they are answered.
-      app_state->pending_open_is_new = 1;
+      app_state->open.pending_is_new = 1;
    }
 }
 STATE_OP(Open_NewDeck)
 
 // The answer to "unsaved changes", for the deck that was to be opened
-// (App_State's pending_open): saved first, or let go, and then it is
+// (App_State's open.pending): saved first, or let go, and then it is
 // opened. With neither, it is not opened after all.
 void
 Open_Resolve(App_State* app_state, StateOp_List* ops, Open_ResolveOpParams* params) {
-   if (app_state->pending_open_size == 0) {
+   if (app_state->open.pending_size == 0) {
       return;
    }
    Temp    scratch = ScratchBegin(0, 0);
-   String8 path = PushStr8Copy(scratch.arena, Str8(app_state->pending_open, app_state->pending_open_size));
-   B32     is_new = app_state->pending_open_is_new;
-   app_state->pending_open_size = 0;
+   String8 path = PushStr8Copy(scratch.arena, Str8(app_state->open.pending, app_state->open.pending_size));
+   B32     is_new = app_state->open.pending_is_new;
+   app_state->open.pending_size = 0;
 
    B32 opens = params->discards;
    if (params->saves && app_state->editor != 0) {
@@ -335,15 +335,15 @@ Open_Resolve(App_State* app_state, StateOp_List* ops, Open_ResolveOpParams* para
       }
    }
    if (opens) {
-      app_state->open_discards = params->discards;
+      app_state->open.discards = params->discards;
       if (is_new) {
          Open_NewDeckOpParams new_deck = {0};
          new_deck.path = path;
          Open_NewDeck(app_state, ops, &new_deck);
       } else if (FR_OpenPath(app_state, path)) {
-         app_state->show_open = 0;
+         app_state->open.show = 0;
       }
-      app_state->open_discards = 0;
+      app_state->open.discards = 0;
    }
    ScratchEnd(scratch);
 }
@@ -445,14 +445,14 @@ Open_Input(const App_State* app_state, StateOp_List* ops) {
    }
    // With a deck waiting on unsaved changes, Ctrl+S is the first answer:
    // save, and open it.
-   if (app_state->pending_open_size != 0 && Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_S)) {
+   if (app_state->open.pending_size != 0 && Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_S)) {
       StateOp_Open_Resolve(ops)->saves = 1;
    }
    if (Core_WM_KeyPress(events, window, 0, WM_Key_F11) || Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_Return)) {
       StateOp_App_ToggleFullscreen(ops);
    }
-   if (Core_WM_KeyPress(events, window, 0, WM_Key_Backspace) && app_state->open_folder.size != 0) {
-      StateOp_Open_GoToFolder(ops)->folder = PushStr8Copy(ops->arena, _Open_FolderAbove(app_state->open_folder));
+   if (Core_WM_KeyPress(events, window, 0, WM_Key_Backspace) && app_state->open.folder.size != 0) {
+      StateOp_Open_GoToFolder(ops)->folder = PushStr8Copy(ops->arena, _Open_FolderAbove(app_state->open.folder));
    }
 
    for (WM_Event* event = events->first; event != 0; event = event->next) {
@@ -706,7 +706,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
             UI_Box* foot = UI_BuildBoxFromStringf(UI_BoxFlag_DrawBackground | UI_BoxFlag_Clip, "###open foot");
             // With a deck waiting on unsaved changes, the question and its
             // three answers are here, in the buttons' place.
-            B32 asks = (app_state->pending_open_size != 0);
+            B32 asks = (app_state->open.pending_size != 0);
             if (asks) UI_Parent(foot) {
                UI_Spacer(UI_Px(pad, 1));
                UI_SetNextPrefWidth(UI_TextDim(1, 1));

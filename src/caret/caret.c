@@ -486,7 +486,7 @@ Caret_BeforeLayout(const App_State* app_state) {
          box = candidate;
       }
    }
-   if (box == 0 || app_state->show_open || !UI_KeyMatch(UI_ActiveKey(UI_MouseButtonKind_Left), g_caret_view.bar_key)) {
+   if (box == 0 || app_state->open.show || !UI_KeyMatch(UI_ActiveKey(UI_MouseButtonKind_Left), g_caret_view.bar_key)) {
       g_caret_view.bar_drag = 0;
    } else {
       // The window's mouse: the UI's is off the window when the window is

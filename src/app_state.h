@@ -44,25 +44,16 @@ struct App_State {
    B32 show_notes; // the slide's notes and what comes next, along the bottom
    B32 show_help; // the list of keys
 
-   // A slide's video (slide_video\slide_video.c). video_auto_slide: the slide whose
-   // video was started because the presentation came to it, plus one. 0:
-   // none. video_auto_step: the step it was at then, or later, when the
-   // videos that come in with a step were started.
-   U64 video_auto_slide;
-   U32 video_auto_step;
+   // The videos the presentation started (slide_video\slide_video.h).
+   SlideVideo_State slide_video;
 
-   // Files on their way into the deck's folder (copy\copy.c).
-   Copy_Job* first_copy;
-   B32       quit_warned_copy; // told once that closing now loses one
+   // Files on their way into the deck's folder (copy\copy.h).
+   Copy_State copy;
 
-   // The presenter's window (presenter\presenter.c): a second window, for the
+   // The presenter's window (presenter\presenter.h): a second window, for the
    // screen only whoever presents sees, with the slide, the one after it,
-   // the notes and how long it has been. presenter_open says there is one:
-   // the window itself is main.c's, which opens and closes it to match,
-   // between frames.
-   B32 presenter_open;
-   U64 presenter_started_us; // what its clock counts from
-   U64 presenter_paused_us; // when its clock was stopped. 0: it runs
+   // the notes and how long it has been.
+   Presenter_State presenter;
 
    // The main window is fullscreen. main.c makes the window so, between
    // frames.
@@ -116,28 +107,12 @@ struct App_State {
    // it has: the next close quits.
    B32 quit_warned;
 
-   // The open screen (open\open.c): over whichever screen is up, the decks
-   // opened lately and what is in a folder, to pick a deck from. Its rows and
-   // where they are scrolled to are open.c's own.
-   B32     show_open;
+   // The open screen (open\open.h): over whichever screen is up, the decks
+   // opened lately and what is in a folder, to pick a deck from.
+   Open_State open;
 
-   // A deck that was to be opened while the one that is open had unsaved
-   // changes: the open screen asks what to do with them - save, let go, or
-   // not open it after all (open\open.c). pending_open_size 0: none.
-   // pending_open_is_new: it is a new deck, still to be made.
-   // open_discards: set by the op that answers, while it opens the deck, for
-   // the changes to be let go.
-   U8  pending_open[1024];
-   U64 pending_open_size;
-   B32 pending_open_is_new;
-   B32 open_discards;
-   Arena*  open_arena;  // open_folder
-   String8 open_folder; // whole, from the drive. Empty: the list of drives
-
-   // The decks opened lately, the latest first, as whole paths. Kept in a
-   // file beside the program from one run to the next (recents\recents.h).
-   Arena*       recents_arena;
-   String8Array recents;
+   // The decks opened lately (recents\recents.h).
+   Recents_State recents;
 
    // A change of slide fades the old one out as the new one comes in. The
    // fade is of the change made at slide_changed_us; how far through it is

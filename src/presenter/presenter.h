@@ -9,8 +9,18 @@
 
 typedef struct App_State App_State;
 
+// In App_State. Changed by ops only. open says there should be the window:
+// the window itself is main.c's, which opens and closes it to match, between
+// frames.
+typedef struct Presenter_State Presenter_State;
+struct Presenter_State {
+   B32 open;
+   U64 started_us; // what its clock counts from
+   U64 paused_us;  // when its clock was stopped. 0: it runs
+};
+
 // The actual window, main.c's: app state only says whether there should be
-// one (presenter_open), and main.c opens and closes this to match, between
+// one (presenter.open), and main.c opens and closes this to match, between
 // frames. os_window zero: not open.
 typedef struct Presenter_Window Presenter_Window;
 struct Presenter_Window {

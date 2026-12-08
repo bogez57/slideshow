@@ -4,7 +4,7 @@ The decks opened lately, the latest first, as whole paths, up to 8. Kept in `rec
 
 ## State
 
-- `App_State`'s `recents` and `recents_arena`: the list, written by this layer only, from the start and from the op helper that opens a deck.
+- `App_State`'s `recents`, a `Recents_State`: the list and its arena, written by this layer only, from the start and from the op helper that opens a deck.
 
 ## Functions
 

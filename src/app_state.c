@@ -19,9 +19,9 @@ App_RequestQuit(App_State* app_state, StateOp_List* ops) {
    if (has_unsaved && !app_state->quit_warned) {
       app_state->quit_warned = 1;
       StateOp_App_Notice(ops)->notice = Str8Lit("Unsaved changes. Ctrl+S saves. Close again to quit without saving.");
-   } else if (Copy_IsBusy(app_state) && !app_state->quit_warned_copy) {
+   } else if (Copy_IsBusy(app_state) && !app_state->copy.quit_warned) {
       // Its slide names the file as it will be in the deck's folder.
-      app_state->quit_warned_copy = 1;
+      app_state->copy.quit_warned = 1;
       StateOp_App_Notice(ops)->notice = Str8Lit("Still copying a video into the deck's folder. Close again to quit anyway.");
    } else {
       app_state->quit = 1;
@@ -60,10 +60,10 @@ STATE_OP_NO_PARAMS(App_ToggleFullscreen)
 void
 App_TogglePresenter(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->presenter_open = !app_state->presenter_open;
-   if (app_state->presenter_open) {
-      app_state->presenter_started_us = NowTimeUS();
-      app_state->presenter_paused_us = 0;
+   app_state->presenter.open = !app_state->presenter.open;
+   if (app_state->presenter.open) {
+      app_state->presenter.started_us = NowTimeUS();
+      app_state->presenter.paused_us = 0;
    }
 }
 STATE_OP_NO_PARAMS(App_TogglePresenter)
@@ -71,7 +71,7 @@ STATE_OP_NO_PARAMS(App_TogglePresenter)
 void
 App_ClosePresenter(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->presenter_open = 0;
+   app_state->presenter.open = 0;
 }
 STATE_OP_NO_PARAMS(App_ClosePresenter)
 
@@ -107,7 +107,7 @@ void
 App_OpenPath(App_State* app_state, StateOp_List* ops, App_OpenPathOpParams* params) {
    UnusedVariable(ops);
    if (FR_OpenPath(app_state, params->path)) {
-      app_state->show_open = 0;
+      app_state->open.show = 0;
    }
 }
 STATE_OP(App_OpenPath)

@@ -112,12 +112,12 @@ FR_OpenPath(App_State* app_state, String8 path) {
    // Not over unsaved changes, unless they were chosen to be let go: the
    // path is kept, and the open screen asks what to do with them (its foot:
    // Open_Build, Open_Resolve).
-   if (app_state->editor != 0 && Editor_HasUnsavedChanges(app_state->editor) && !app_state->open_discards) {
-      if (path.size <= sizeof(app_state->pending_open)) {
-         MemoryCopy(app_state->pending_open, path.str, path.size);
-         app_state->pending_open_size = path.size;
-         app_state->pending_open_is_new = 0;
-         if (!app_state->show_open) {
+   if (app_state->editor != 0 && Editor_HasUnsavedChanges(app_state->editor) && !app_state->open.discards) {
+      if (path.size <= sizeof(app_state->open.pending)) {
+         MemoryCopy(app_state->open.pending, path.str, path.size);
+         app_state->open.pending_size = path.size;
+         app_state->open.pending_is_new = 0;
+         if (!app_state->open.show) {
             StateOp_Open_Show(app_state->op_list);
          }
       } else {
@@ -125,7 +125,7 @@ FR_OpenPath(App_State* app_state, String8 path) {
       }
       return 0;
    }
-   app_state->pending_open_size = 0;
+   app_state->open.pending_size = 0;
 
    U64        first_slide = 0;
    Deck_Deck* deck = Deck_OpenPath(path, &first_slide);
@@ -163,7 +163,7 @@ FR_OpenPath(App_State* app_state, String8 path) {
    app_state->playing = 0;
    app_state->quit_warned = 0;
    // The slide numbers are the new deck's: none of its videos was started.
-   app_state->video_auto_slide = 0;
+   app_state->slide_video.auto_slide = 0;
    Present_DeckOpened();
    // Nor is what the edit screen kept of the old deck's slide the new one's:
    // where its pieces were laid out, and a piece held by the mouse.
@@ -376,13 +376,13 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
    // The presenter's window is for presenting: it goes when the text comes
    // back. Its keys are made the main window's before anything reads them.
    Presenter_Input(app_state, rw_app_state->events, presenter_window);
-   if (app_state->presenter_open && app_state->is_editing) {
+   if (app_state->presenter.open && app_state->is_editing) {
       StateOp_App_ClosePresenter(ops);
    }
 
    // The open screen is over either screen, and while it is up the input is
    // all its own.
-   if (!app_state->show_open && Core_WM_KeyPress(app_state->events, app_state->window, WM_Modifier_Ctrl, WM_Key_O)) {
+   if (!app_state->open.show && Core_WM_KeyPress(app_state->events, app_state->window, WM_Modifier_Ctrl, WM_Key_O)) {
       StateOp_Open_Show(ops);
    }
 
@@ -392,7 +392,7 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
    }
 
    // Input can change which screen is up, so that is asked again for drawing.
-   if (app_state->show_open) {
+   if (app_state->open.show) {
       Open_Input(app_state, ops);
    } else if (app_state->is_editing) {
       Edit_Input(app_state, ops, window_dim);
@@ -400,7 +400,7 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
       Present_Input(app_state, ops);
    }
    // The wheel's small movements add up only while presenting.
-   if (app_state->show_open || app_state->is_editing) {
+   if (app_state->open.show || app_state->is_editing) {
       Present_LetGoOfWheel();
    }
 
@@ -425,12 +425,12 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
       // What the panels show is text as it is - paths, names, "## Heading" -
       // never a box's key: the UI would show only what is before a ##.
       UI_FlagsAdd(UI_BoxFlag_DisableIDString) {
-         if (app_state->show_open) {
+         if (app_state->open.show) {
             Open_Build(app_state, window_dim);
          }
          // Asked after: a deck opened from the open screen is up already.
          if (app_state->is_editing) {
-            Edit_Build(app_state, ops, window_dim, !app_state->show_open);
+            Edit_Build(app_state, ops, window_dim, !app_state->open.show);
          } else {
             Present_Build(app_state, window_dim);
          }

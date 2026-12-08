@@ -8,6 +8,26 @@
 
 typedef struct App_State App_State;
 
+// In App_State. Changed by ops only. Its rows and where they are scrolled
+// to are open.c's own.
+typedef struct Open_State Open_State;
+struct Open_State {
+   B32 show; // it is up
+
+   // A deck that was to be opened while the one that is open had unsaved
+   // changes: the open screen asks what to do with them - save, let go, or
+   // not open it after all. pending_size 0: none. pending_is_new: it is a
+   // new deck, still to be made. discards: set by the op that answers, while
+   // it opens the deck, for the changes to be let go.
+   U8  pending[1024];
+   U64 pending_size;
+   B32 pending_is_new;
+   B32 discards;
+
+   Arena*  arena;  // folder
+   String8 folder; // whole, from the drive. Empty: the list of drives
+};
+
 // A line of the open screen.
 typedef enum Open_RowKind {
    Open_RowKind_Label,   // says what the rows under it are. Not to be clicked

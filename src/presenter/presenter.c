@@ -37,7 +37,7 @@
 // main window's. What a click asks for is a state op, run at the start of the
 // next frame: a slide gone to (App_GoToSlide) fades as the others do.
 //
-// Whether it is open is app state (presenter_open), set by ops
+// Whether it is open is app state (presenter.open), set by ops
 // (App_TogglePresenter, App_ClosePresenter). The window itself is main.c's,
 // which opens and closes it to match, between frames.
 
@@ -207,11 +207,11 @@ void
 Presenter_ToggleClock(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
    U64 now_us = NowTimeUS();
-   if (app_state->presenter_paused_us != 0) {
-      app_state->presenter_started_us += now_us - app_state->presenter_paused_us;
-      app_state->presenter_paused_us = 0;
+   if (app_state->presenter.paused_us != 0) {
+      app_state->presenter.started_us += now_us - app_state->presenter.paused_us;
+      app_state->presenter.paused_us = 0;
    } else {
-      app_state->presenter_paused_us = now_us;
+      app_state->presenter.paused_us = now_us;
    }
 }
 STATE_OP_NO_PARAMS(Presenter_ToggleClock)
@@ -221,9 +221,9 @@ void
 Presenter_ResetClock(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
    U64 now_us = NowTimeUS();
-   app_state->presenter_started_us = now_us;
-   if (app_state->presenter_paused_us != 0) {
-      app_state->presenter_paused_us = now_us;
+   app_state->presenter.started_us = now_us;
+   if (app_state->presenter.paused_us != 0) {
+      app_state->presenter.paused_us = now_us;
    }
 }
 STATE_OP_NO_PARAMS(Presenter_ResetClock)
@@ -363,9 +363,9 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          F32 count_h = Text_LineHeight(fonts->regular, count_px);
 
          // A stopped clock stands at the time it was stopped.
-         B32     is_paused = (app_state->presenter_paused_us != 0);
-         U64     clock_now_us = is_paused ? app_state->presenter_paused_us : NowTimeUS();
-         U64     seconds = (clock_now_us - app_state->presenter_started_us) / 1000000;
+         B32     is_paused = (app_state->presenter.paused_us != 0);
+         U64     clock_now_us = is_paused ? app_state->presenter.paused_us : NowTimeUS();
+         U64     seconds = (clock_now_us - app_state->presenter.started_us) / 1000000;
          String8 clock = (seconds >= 3600)
                              ? PushStr8F(UI_BuildArena(), "%llu:%02llu:%02llu", (unsigned long long)(seconds / 3600),
                                          (unsigned long long)((seconds / 60) % 60), (unsigned long long)(seconds % 60))

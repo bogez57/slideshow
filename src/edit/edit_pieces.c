@@ -1143,7 +1143,7 @@ _Edit_DropPicture(App_State* app_state, String8 path) {
       // plays from where it is meanwhile (copy\copy.c).
       if (!Copy_IsCopyingTo(app_state, in_folder)) {
          Copy_Start(app_state, path, in_folder);
-         app_state->quit_warned_copy = 0;
+         app_state->copy.quit_warned = 0;
          StateOp_App_Notice(app_state->op_list)->notice = Video_NameIsSound(name) ? Str8Lit("Copying the sound into the deck's folder. It plays from where it is meanwhile.")
                                                                                   : Str8Lit("Copying the video into the deck's folder. It plays from where it is meanwhile.");
       }

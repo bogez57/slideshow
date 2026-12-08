@@ -9,6 +9,17 @@
 
 typedef struct App_State App_State;
 
+// In App_State. Written by SlideVideo_Update.
+typedef struct SlideVideo_State SlideVideo_State;
+struct SlideVideo_State {
+   // The slide whose video was started because the presentation came to it,
+   // plus one. 0: none.
+   U64 auto_slide;
+   // The step it was at then, or later, when the videos that come in with a
+   // step were started.
+   U32 auto_step;
+};
+
 // How long the presentation shows the strip after a key of the video's.
 #define SVID_STRIP_SECONDS 2.5f
 

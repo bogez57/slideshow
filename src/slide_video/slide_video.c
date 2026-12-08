@@ -390,15 +390,15 @@ SlideVideo_Update(App_State* app_state) {
    // The slide whose video plays of itself: the one presented. None while
    // editing. Plus one, so that 0 is none.
    U64 want = (!app_state->is_editing && deck->slide_count != 0) ? app_state->slide_idx + 1 : 0;
-   if (want != app_state->video_auto_slide) {
+   if (want != app_state->slide_video.auto_slide) {
       Video_Video* videos[DECK_MAX_PICTURES] = {0};
-      U64        old_count = (app_state->video_auto_slide != 0) ? Deck_VideosFromSlide(deck, app_state->video_auto_slide - 1, videos) : 0;
+      U64        old_count = (app_state->slide_video.auto_slide != 0) ? Deck_VideosFromSlide(deck, app_state->slide_video.auto_slide - 1, videos) : 0;
       for (U64 i = 0; i < old_count; i += 1) {
          Video_SetPlaying(videos[i], 0);
       }
 
       if (want == 0 || !Deck_SlideHasVideo(deck, want - 1)) {
-         app_state->video_auto_slide = want;
+         app_state->slide_video.auto_slide = want;
       } else {
          // Opened when the slide is first drawn, which may be later this
          // frame: until then this is asked again. All of the slide's
@@ -415,11 +415,11 @@ SlideVideo_Update(App_State* app_state) {
                   Video_SetPlaying(video, !slide->video_manual && slide->pictures[i].step <= app_state->step_idx);
                }
             }
-            app_state->video_auto_slide = want;
-            app_state->video_auto_step = app_state->step_idx;
+            app_state->slide_video.auto_slide = want;
+            app_state->slide_video.auto_step = app_state->step_idx;
          }
       }
-   } else if (want != 0 && app_state->step_idx != app_state->video_auto_step) {
+   } else if (want != 0 && app_state->step_idx != app_state->slide_video.auto_step) {
       // A step of the slide came in, or went: its videos start with it, from
       // their start, and stop with it.
       Deck_Slide* slide = &deck->slides[want - 1];
@@ -430,12 +430,12 @@ SlideVideo_Update(App_State* app_state) {
          if (video != 0 && video_step > step) {
             Video_SetPlaying(video, 0);
             Video_Seek(video, 0);
-         } else if (video != 0 && video_step > app_state->video_auto_step) {
+         } else if (video != 0 && video_step > app_state->slide_video.auto_step) {
             Video_Seek(video, 0);
             Video_SetPlaying(video, !slide->video_manual);
          }
       }
-      app_state->video_auto_step = step;
+      app_state->slide_video.auto_step = step;
    }
 
    // What each slide's @video line says, of the videos that are open. Asked

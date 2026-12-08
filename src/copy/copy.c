@@ -98,7 +98,7 @@ _Copy_Thread(void* p) {
 B32
 Copy_IsCopyingTo(const App_State* app_state, String8 dst) {
    B32 result = 0;
-   for (Copy_Job* job = app_state->first_copy; job != 0; job = job->next) {
+   for (Copy_Job* job = app_state->copy.first; job != 0; job = job->next) {
       if (Str8Match(job->dst, dst, StringMatchFlag_CaseInsensitive)) {
          result = 1;
          break;
@@ -121,8 +121,8 @@ Copy_Start(App_State* app_state, String8 src, String8 dst) {
 
    Deck_SetPathAlias(job->dst, job->src);
 
-   job->next = app_state->first_copy;
-   app_state->first_copy = job;
+   job->next = app_state->copy.first;
+   app_state->copy.first = job;
    job->thread = ThreadLaunch(_Copy_Thread, job);
    LogInfoF("Copying %S to %S\n", src, dst);
 }
@@ -131,7 +131,7 @@ Copy_Start(App_State* app_state, String8 src, String8 dst) {
 B32
 Copy_IsBusy(const App_State* app_state) {
    B32 result = 0;
-   for (Copy_Job* job = app_state->first_copy; job != 0; job = job->next) {
+   for (Copy_Job* job = app_state->copy.first; job != 0; job = job->next) {
       MutexTake(job->mutex);
       B32 done = job->done;
       MutexDrop(job->mutex);
@@ -156,7 +156,7 @@ void
 Copy_Update(App_State* app_state) {
    Deck_Deck* deck = app_state->deck;
 
-   Copy_Job** link = &app_state->first_copy;
+   Copy_Job** link = &app_state->copy.first;
    for (Copy_Job* job = *link; job != 0; job = *link) {
       MutexTake(job->mutex);
       B32 done = job->done;
@@ -227,12 +227,12 @@ Copy_Update(App_State* app_state) {
 // deleted.
 void
 Copy_CancelAll(App_State* app_state) {
-   for (Copy_Job* job = app_state->first_copy, *next = 0; job != 0; job = next) {
+   for (Copy_Job* job = app_state->copy.first, *next = 0; job != 0; job = next) {
       next = job->next;
       MutexTake(job->mutex);
       job->cancel = 1;
       MutexDrop(job->mutex);
       _Copy_Release(job);
    }
-   app_state->first_copy = 0;
+   app_state->copy.first = 0;
 }

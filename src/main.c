@@ -143,7 +143,7 @@ PRIVATE B32 _frame_running = 0;
 
 // The actual windows that app state only says there should be, made to
 // match it by the main loop between frames: the presenter's window
-// (presenter_open), and the main window's fullscreen as it was last set.
+// (presenter.open), and the main window's fullscreen as it was last set.
 PRIVATE Presenter_Window _presenter_window;
 PRIVATE B32              _fullscreen_set;
 
@@ -255,9 +255,9 @@ _EntryPoint(CmdLine* cmdline) {
    Recents_Load(&app_state);
    if (cmdline->inputs.first != 0) {
       FR_OpenPath(&app_state, cmdline->inputs.first->string);
-   } else if (app_state.recents.count != 0) {
+   } else if (app_state.recents.paths.count != 0) {
       Temp    scratch = ScratchBegin(0, 0);
-      String8 last = PushStr8Copy(scratch.arena, app_state.recents.v[0]); // opening it makes the list again
+      String8 last = PushStr8Copy(scratch.arena, app_state.recents.paths.v[0]); // opening it makes the list again
       FR_OpenPath(&app_state, last);
       ScratchEnd(scratch);
    } else {
@@ -305,9 +305,9 @@ _EntryPoint(CmdLine* cmdline) {
       // Also between frames: a window is not opened or closed while one of
       // its frames is being drawn.
       B32 presenter_is_open = (_presenter_window.os_window.u64[0] != 0);
-      if (app_state.presenter_open && !presenter_is_open) {
+      if (app_state.presenter.open && !presenter_is_open) {
          Presenter_OpenWindow(&_presenter_window);
-      } else if (!app_state.presenter_open && presenter_is_open) {
+      } else if (!app_state.presenter.open && presenter_is_open) {
          Presenter_CloseWindow(&_presenter_window);
       }
 

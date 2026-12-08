@@ -154,7 +154,7 @@ _Complete_LineFromState(const App_State* app_state) {
    _Complete_Line result = {0};
    Editor_Editor* editor = app_state->editor;
 
-   B32 can_show = (editor != 0 && app_state->is_editing && !app_state->hide_text && !app_state->show_open &&
+   B32 can_show = (editor != 0 && app_state->is_editing && !app_state->hide_text && !app_state->open.show &&
                    app_state->vim.mode == Vim_Mode_Insert && editor->cursor == editor->mark);
    if (!can_show) {
       return result;

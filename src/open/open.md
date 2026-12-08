@@ -4,11 +4,11 @@ The open screen: a panel over whichever screen is up, to pick a deck without lea
 
 ## State
 
-In `App_State`, changed by the ops below:
+In `App_State`'s `open`, an `Open_State`, changed by the ops below:
 
-- `show_open`: the panel is up.
-- `pending_open`, `pending_open_size`, `pending_open_is_new`, `open_discards`: a deck that was to be opened over unsaved changes. The panel's foot asks what to do with them: save and open, discard and open, or cancel.
-- `open_arena`, `open_folder`: the folder shown.
+- `show`: the panel is up.
+- `pending`, `pending_size`, `pending_is_new`, `discards`: a deck that was to be opened over unsaved changes. The panel's foot asks what to do with them: save and open, discard and open, or cancel.
+- `arena`, `folder`: the folder shown.
 
 The panel's own, `_open_view` in open.c, written with no op:
 
