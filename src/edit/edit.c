@@ -59,7 +59,9 @@
 //    the left side    Alt+[ puts the text, the Format panel and the status
 //                     line away, and the preview has the window. Again, or
 //                     F1, brings them back
-//    fullscreen       F11 or Alt+Return. Esc leaves it
+//    animations       Alt+A opens and closes the Animations pane, at the
+//                     preview's right
+//    fullscreen      F11 or Alt+Return. Esc leaves it
 //    the block        a line around the lines of the text that are the
 //                     block of words the cursor is in: an @box begins the
 //                     next
@@ -216,6 +218,7 @@ struct _Edit_Layout {
    F32     format_row_h;
    Rng2F32 status;
    Rng2F32 preview;       // the right side, all of it
+   Rng2F32 anims;         // the Animations pane, at the preview's right over the small slides. Zero when closed, and for a board
    Rng2F32 page;          // the slide, in the preview
    B32     is_board;      // the slide is a board: its page is wherever it was moved to, any size
    Rng2F32 board;         // what the slide is drawn in: its page - or, for a board, the preview down to the caption
@@ -247,6 +250,10 @@ _Edit_BoardPage(Rng2F32 base) {
 
 // How tall the strip of the slide's notes is, under the slide. In UI units.
 #define _EDIT_NOTES_H 74.0f
+
+// How wide the Animations pane is, as it opens and at the least. In UI units.
+#define _EDIT_ANIMS_W       400.0f
+#define _EDIT_ANIMS_LEAST_W 300.0f
 
 PRIVATE _Edit_Layout
 _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
@@ -325,10 +332,17 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
    Rng2F32 page_room = R2F32P(left_w + pad, pad, window_dim.x - pad, thumbs_y - caption_h);
    // The slide's notes have a strip over the small slides, out of the
    // page's room - where there is enough of it, and not under a board,
-   // which is not presented and has all the room.
+   // which is not presented and has all the room. So has the Animations
+   // pane, at the right, out of the page's room and the notes'.
    {
       Deck_Deck* deck = app_state->deck;
       B32        on_board = (deck != 0 && app_state->slide_idx < deck->slide_count && deck->slides[app_state->slide_idx].is_canvas);
+      F32        anims_w = (F32)(S32)Clamp(_EDIT_ANIMS_LEAST_W * ui, ((g_edit_view.anims_w > 0) ? g_edit_view.anims_w : _EDIT_ANIMS_W) * ui,
+                                           Max((window_dim.x - left_w) * 0.5f, _EDIT_ANIMS_LEAST_W * ui));
+      if (g_edit_view.anims_open && !on_board && thumbs_y > 0 && window_dim.x - left_w - anims_w > 200.0f * ui) {
+         result.anims = R2F32P(window_dim.x - anims_w, 0, window_dim.x, thumbs_y - pad * 0.4f);
+         page_room.max.x = result.anims.min.x - pad;
+      }
       F32        notes_h = (F32)(S32)(_EDIT_NOTES_H * ui);
       F32        notes_gap = (F32)(S32)(8.0f * ui);
       if (!on_board && page_room.max.x > page_room.min.x && Dim2F32(page_room).y - notes_h - notes_gap > 240.0f * ui) {
@@ -2303,7 +2317,7 @@ struct Edit_SetAnimOpParams {
 };
 // The nth of the piece's @animate lines (deck.h) written over, or as a new
 // line under the piece's others, or taken out: one step to undo. What is
-// picked stays picked: the Animate panel is on it.
+// picked stays picked: the Animations pane is on it.
 void
 Edit_SetAnim(App_State* app_state, StateOp_List* ops, Edit_SetAnimOpParams* params) {
    UnusedVariable(ops);
@@ -3229,6 +3243,29 @@ Edit_PreviewClick(App_State* app_state, StateOp_List* ops, Edit_PreviewClickOpPa
 }
 STATE_OP(Edit_PreviewClick)
 
+// A piece of the preview's slide picked alone, the cursor left where it is:
+// a row of the Animations pane clicked. From the slide as it was last laid
+// out: nothing if the text has changed since.
+typedef struct Edit_PickPieceOpParams Edit_PickPieceOpParams;
+struct Edit_PickPieceOpParams {
+   Deck_PlaceKind kind;
+   U64            idx;
+};
+void
+Edit_PickPiece(App_State* app_state, StateOp_List* ops, Edit_PickPieceOpParams* params) {
+   UnusedVariable(ops);
+   Editor_Editor* editor = app_state->editor;
+   if (editor == 0 || editor->edit_count != g_edit_view.hits_edit_count) {
+      return;
+   }
+   _Edit_TakeOutNewBox(app_state);
+   g_edit_view.picked_kinds[0] = params->kind;
+   g_edit_view.picked_idxs[0] = params->idx;
+   g_edit_view.picked_count = 1;
+   _Edit_PickedSnapshot(app_state);
+}
+STATE_OP(Edit_PickPiece)
+
 // A box drawn on the preview's slide where nothing is: a text box there
 // (_Edit_AddTextBox), at rect, in parts of the page. From the slide as it
 // was last laid out: nothing if the text has changed since.
@@ -3860,10 +3897,6 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
       g_edit_view.opacity_open = 0;
       g_edit_view.opacity_held = 0;
    }
-   // And the Animate panel.
-   if (g_edit_view.anim_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
-      g_edit_view.anim_open = 0;
-   }
    // And crop mode: Esc leaves the picture as it was, Return writes the crop.
    if (g_edit_view.crop_open) {
       if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
@@ -3913,6 +3946,10 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
       StateOp_Edit_ToggleFormat(ops);
    }
 
+   // The Animations pane, opened and closed.
+   if (Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_A)) {
+      g_edit_view.anims_open = !g_edit_view.anims_open;
+   }
    // The left side put away, and brought back.
    if (Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_LeftBracket)) {
       StateOp_Edit_ToggleText(ops);
@@ -4262,7 +4299,7 @@ _Edit_DrawSlide(UI_Box* box, void* user_data) {
       Place_PutDrag(app_state, app_state->slide_idx);
       _Edit_PutOpacity(app_state, app_state->slide_idx);
       _Edit_PutCrop(app_state, app_state->slide_idx);
-      // A piece playing its animations from the Animate panel, as far through them as it is.
+      // A piece playing an animation from the Animations pane, as far through it as it is.
       View_Motions* motions = (g_edit_view.anim_playing && g_edit_view.anim_play_slide_idx == app_state->slide_idx) ? &g_edit_view.anim_motions : 0;
       View_DrawSlideOn(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[app_state->slide_idx], slide->page, slide->board, 1.0f,
                        motions, &hits);
@@ -4475,7 +4512,7 @@ typedef enum _Edit_MenuItemKind {
    _Edit_MenuItem_Background,  // with value: 1 the picture the menu is on made the slide's background, 0 the slide's taken off
    _Edit_MenuItem_Step,        // with value: the press presenting the piece the menu is on comes in on, 0 at once
    _Edit_MenuItem_StepBullets, // the slide's @step bullets, on or off
-   _Edit_MenuItem_Animate,     // the Animate panel, for the piece the menu is on
+   _Edit_MenuItem_Animate,     // the Animations pane, opened on the piece the menu is on
 } _Edit_MenuItemKind;
 
 typedef struct _Edit_MenuItem _Edit_MenuItem;
@@ -4499,7 +4536,6 @@ Edit_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_Place
    g_edit_view.menu_open = 1;
    g_edit_view.menu_pos = pos;
    g_edit_view.opacity_open = 0;
-   g_edit_view.anim_open = 0;
    if (g_edit_view.crop_open) {
       _Edit_CropDone(app_state);
    }
@@ -4649,10 +4685,11 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
          if (now_step > 0) {
             _Edit_MenuAddValue(_Edit_MenuItem_Step, now_step - 1, "Comes in a press sooner", "");
          }
-         // How it comes in (@animate), with how many animations it has beside it.
+         // How it comes in (@animate), with how many animations it has beside it:
+         // the Animations pane, opened on it.
          U64 anim_count = 0;
          _Edit_AnimOf(app_state, g_edit_view.menu_kind, g_edit_view.menu_idx, 0, &anim_count);
-         _Edit_MenuAdd(_Edit_MenuItem_Animate, "Animate...", "");
+         _Edit_MenuAdd(_Edit_MenuItem_Animate, "Animations...", "");
          items[count - 1].keys = (anim_count == 0) ? Str8Lit("none") : PushStr8F(UI_BuildArena(), "%llu", (unsigned long long)anim_count);
       }
       if (has_words && g_edit_view.is_board) {
@@ -5046,10 +5083,11 @@ _Edit_BuildMenu(const App_State* app_state, _Edit_Layout* layout, B32 interactiv
             g_edit_view.opacity_held = 0;
          } break;
          case _Edit_MenuItem_Animate: {
-            g_edit_view.anim_open = 1;
-            g_edit_view.anim_pos = V2F32(x, y);
-            g_edit_view.anim_kind = g_edit_view.menu_kind;
-            g_edit_view.anim_idx = g_edit_view.menu_idx;
+            g_edit_view.anims_open = 1;
+            g_edit_view.anims_has_sel = 1;
+            g_edit_view.anims_sel_kind = g_edit_view.menu_kind;
+            g_edit_view.anims_sel_idx = g_edit_view.menu_idx;
+            g_edit_view.anims_sel_nth = 0;
          } break;
          case _Edit_MenuItem_VideoWord: {
             // Left open: what it is now is beside it.
@@ -5611,27 +5649,110 @@ _Edit_BuildOpacity(const App_State* app_state, _Edit_Layout* layout, B32 interac
 }
 
 ////////////////////////////////
-//~ bgz: the Animate panel
+//~ bgz: the Animations pane
 //
-// What the menu's Animate... opens, where the menu was, for the piece it was
-// on: its @animate lines (deck.h), one row each, in the order the text has
-// them, and words to click to change them:
+// Alt+A, or the menu's Animations... on a piece, opens it at the preview's
+// right, over the small slides; its left edge drags it wider. Every
+// animation of the slide (deck's @animate), in the order they play, under
+// the press each plays on:
 //
-//    Animate                          Add   Play
-//    1   fly   left   click 1  - +   together   normal   x
-//    2   fade         with the slide  after     slow     x
+//    Animations                       Play slide  x
+//    Add animation
+//    With the slide                 Play from here
+//       Title                        Fly from left
+//       While presenting, the...       Fade, after
+//    Click 1                        Play from here
+//       hills.png                             Zoom
+//    ---------------------------------------------
+//    Effect   Fade  Fly  Zoom  Wipe
+//    From     Left  Right  Top  Bottom
+//    Speed    Slow  Normal  Fast
+//             Remove   Drag a row to change when it plays
 //
-// The number plays that one in the preview; the effect, the side (of fly
-// and wipe), the press it comes in on, together or after the one before it,
-// and the speed each go to the next of theirs; x takes it out; Add puts a
-// fade at the end. Each change is one step to undo (Edit_SetAnim), and plays
-// what it changed. Play plays them all, each after the one before it unless
-// it goes together with it. Esc, a click anywhere else, or the piece no longer
-// picked closes it.
+// A row clicked picks its piece on the slide (Edit_PickPiece) and plays it;
+// a piece picked on the slide lights its rows, and its first is the row
+// picked. Under the line, the picked row's choices: each writes its line
+// (Edit_SetAnim), one step to undo, and plays it; the mouse on an effect
+// plays the row with that effect, not written. Add animation, with a piece
+// picked alone, shows the effects: one clicked is a new animation of the
+// piece's, at the slide's last press. A row dragged changes when it plays:
+// onto another row, with it; between two, after the one above; onto a
+// press's heading, first of that press; past the last, on a new click. In a
+// press they play as their lines are, so it lands where its piece puts it,
+// with a notice when that is not where it was dropped. Play slide plays them all
+// as presenting, and Play from here from that press on. While it is open,
+// each animated piece on the slide has a tag with the presses it plays on.
 
-// The piece's animations played (g_edit_view.anim_play_*): each a value of
-// the UI's from 0 to 1, the piece's motion from those, into
-// g_edit_view.anim_motions, for the preview's draw. Done when the last is.
+PRIVATE String8 _edit_anim_effect_names[] = {Str8LitComp("Fade"), Str8LitComp("Fly"), Str8LitComp("Zoom"), Str8LitComp("Wipe")};
+PRIVATE String8 _edit_anim_side_names[] = {Str8LitComp("Left"), Str8LitComp("Right"), Str8LitComp("Top"), Str8LitComp("Bottom")};
+PRIVATE String8 _edit_anim_speed_names[] = {Str8LitComp("Normal"), Str8LitComp("Slow"), Str8LitComp("Fast")};
+
+// Where a row of the pane dragged goes.
+#define _EDIT_ANIMS_DROP_NONE  0
+#define _EDIT_ANIMS_DROP_WITH  1 // with the row it is on
+#define _EDIT_ANIMS_DROP_AFTER 2 // after the row over the gap it is at
+#define _EDIT_ANIMS_DROP_FIRST 3 // first of the press whose heading it is at
+#define _EDIT_ANIMS_DROP_NEW   4 // on a click of its own, past the last
+
+// A slide's animations in the order they play: by press, then as their lines
+// are. Into order, how many.
+PRIVATE U64
+_Edit_AnimOrder(Deck_Slide* slide, U64* order) {
+   U64 count = Min(slide->anim_count, DECK_MAX_ANIMS);
+   for (U64 i = 0; i < count; i += 1) {
+      U64 k = i;
+      while (k > 0 && slide->anims[order[k - 1]].step > slide->anims[i].step) {
+         order[k] = order[k - 1];
+         k -= 1;
+      }
+      order[k] = i;
+   }
+   return count;
+}
+
+// The press an animation plays on, written: with a click word when the
+// piece has an @step line, so that with the slide is not its @step's press.
+PRIVATE void
+_Edit_AnimSetPress(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U32 press, Deck_Anim* anim) {
+   B32     has_step = 0;
+   Rng1U64 step_line = {0};
+   _Edit_StepOf(app_state, kind, idx, &has_step, &step_line);
+   anim->has_click = (press != 0 || has_step);
+   anim->click = Min(press, DECK_STEP_MAX);
+}
+
+// The nth of a piece's animations played in the preview, as override with
+// one: what the mouse is on, not written.
+PRIVATE void
+_Edit_AnimStartPlay(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U64 nth, Deck_Anim* override) {
+   g_edit_view.anim_playing = 1;
+   g_edit_view.anim_play_slide_idx = app_state->slide_idx;
+   g_edit_view.anim_play_kind = kind;
+   g_edit_view.anim_play_idx = idx;
+   g_edit_view.anim_play_nth = nth;
+   g_edit_view.anim_play_all = 0;
+   g_edit_view.anim_play_has_override = (override != 0);
+   if (override != 0) {
+      g_edit_view.anim_play_override = *override;
+   }
+   g_edit_view.anim_play_count += 1;
+}
+
+// All of the slide's animations from press from on played in the preview,
+// as presenting: each press's after the one before it has ended.
+PRIVATE void
+_Edit_AnimStartPlaySlide(const App_State* app_state, U32 from) {
+   g_edit_view.anim_playing = 1;
+   g_edit_view.anim_play_slide_idx = app_state->slide_idx;
+   g_edit_view.anim_play_all = 1;
+   g_edit_view.anim_play_from = from;
+   g_edit_view.anim_play_has_override = 0;
+   g_edit_view.anim_play_count += 1;
+}
+
+// What is played (g_edit_view.anim_play_*): a value of the UI's from 0 to 1
+// for each animation, the pieces' motions from them, into
+// g_edit_view.anim_motions, for the preview's draw. Done when they are.
 PRIVATE void
 _Edit_AnimatePlay(const App_State* app_state) {
    Deck_Deck* deck = app_state->deck;
@@ -5642,235 +5763,584 @@ _Edit_AnimatePlay(const App_State* app_state) {
       g_edit_view.anim_playing = 0;
       return;
    }
-   Deck_Slide* slide = &deck->slides[app_state->slide_idx];
    View_MotionsNone(&g_edit_view.anim_motions);
-   View_Motion* motion = View_MotionOf(&g_edit_view.anim_motions, g_edit_view.anim_play_kind, g_edit_view.anim_play_idx);
-   B32          is_all = (g_edit_view.anim_play_nth == max_U64);
-   U64          nth = 0;
-   U64          played = 0;
-   B32          prev_started = 0;
-   F32          prev_t = 0;
-   Deck_Anim*   prev = 0;
-   for (U64 i = 0; i < slide->anim_count && motion != 0; i += 1) {
-      Deck_Anim* anim = &slide->anims[i];
-      if (anim->kind != g_edit_view.anim_play_kind || anim->idx != g_edit_view.anim_play_idx) {
-         continue;
+   if (g_edit_view.anim_play_all) {
+      // As frame.c presents them, a press's own after the last press's have
+      // all ended. A piece whose first animation has not started is hidden.
+      Deck_Slide* slide = &deck->slides[app_state->slide_idx];
+      U64         order[DECK_MAX_ANIMS];
+      U64         order_count = _Edit_AnimOrder(slide, order);
+      B32         has_entrance[1 + DECK_MAX_BOXES + DECK_MAX_PICTURES] = {0};
+      B32         entered[1 + DECK_MAX_BOXES + DECK_MAX_PICTURES] = {0};
+      B32         any = 0;
+      B32         prev_started = 0;
+      F32         prev_t = 0;
+      U32         press = 0;
+      B32         press_done = 1;
+      for (U64 i = 0; i < order_count; i += 1) {
+         Deck_Anim*   anim = &slide->anims[order[i]];
+         View_Motion* motion = View_MotionOf(&g_edit_view.anim_motions, anim->kind, anim->idx);
+         if (anim->step < g_edit_view.anim_play_from || motion == 0) {
+            continue;
+         }
+         U32 piece_step = slide->title_look.step;
+         U64 piece = 0;
+         if (anim->kind == Deck_PlaceKind_Picture && anim->idx < slide->picture_count) {
+            piece_step = slide->pictures[anim->idx].step;
+            piece = 1 + DECK_MAX_BOXES + anim->idx;
+         } else if (anim->kind == Deck_PlaceKind_Text && anim->idx < slide->box_count) {
+            piece_step = slide->boxes[anim->idx].look.step;
+            piece = 1 + anim->idx;
+         }
+         B32 started = 1;
+         if (any && anim->step != press) {
+            started = press_done;
+            press_done = 1;
+         } else if (any) {
+            started = anim->after ? (prev_started && prev_t >= VIEW_ANIM_DONE) : prev_started;
+         }
+         UI_AnimParams params = {0};
+         params.target = started ? 1.0f : 0.0f;
+         params.rate = View_AnimRate(anim->speed, UI_Dt());
+         F32 t = UI_Anim_(UI_KeyFromStringf(UI_KeyZero(), "edit anim %llu %llu", (unsigned long long)g_edit_view.anim_play_count,
+                                            (unsigned long long)i),
+                          &params);
+         if (started) {
+            View_MotionAdd(motion, anim, t);
+         }
+         if (anim->step == piece_step) {
+            has_entrance[piece] = 1;
+            entered[piece] |= started;
+         }
+         press_done = press_done && started && t >= VIEW_ANIM_DONE;
+         prev_started = started;
+         prev_t = t;
+         press = anim->step;
+         any = 1;
       }
-      nth += 1;
-      if (!is_all && nth - 1 != g_edit_view.anim_play_nth) {
-         continue;
+      g_edit_view.anim_motions.title.hidden = (has_entrance[0] && !entered[0]);
+      for (U64 i = 0; i < DECK_MAX_BOXES; i += 1) {
+         g_edit_view.anim_motions.boxes[i].hidden = (has_entrance[1 + i] && !entered[1 + i]);
       }
-      B32 started = 1;
-      if (prev != 0) {
-         started = (!anim->after && anim->step == prev->step) ? prev_started : (prev_started && prev_t >= VIEW_ANIM_DONE);
+      for (U64 i = 0; i < DECK_MAX_PICTURES; i += 1) {
+         g_edit_view.anim_motions.pictures[i].hidden = (has_entrance[1 + DECK_MAX_BOXES + i] && !entered[1 + DECK_MAX_BOXES + i]);
       }
-      UI_AnimParams params = {0};
-      params.target = started ? 1.0f : 0.0f;
-      params.rate = View_AnimRate(anim->speed, UI_Dt());
-      F32 t = UI_Anim_(UI_KeyFromStringf(UI_KeyZero(), "edit anim %llu %llu", (unsigned long long)g_edit_view.anim_play_count, (unsigned long long)played),
-                       &params);
-      if (started) {
-         View_MotionAdd(motion, anim, t);
+      if (!any || press_done) {
+         g_edit_view.anim_playing = 0;
       }
-      prev = anim;
-      prev_started = started;
-      prev_t = t;
-      played += 1;
+      return;
    }
-   // None yet, as the deck is not made again until after the change that
-   // plays it: next frame.
-   B32 is_stale = (app_state->editor != 0 && app_state->editor->edit_count != app_state->parsed_edit_count);
-   if ((played == 0 && !is_stale) || (played != 0 && prev_started && prev_t >= VIEW_ANIM_DONE)) {
+   U64          count = 0;
+   Deck_Anim*   anim = _Edit_AnimOf(app_state, g_edit_view.anim_play_kind, g_edit_view.anim_play_idx, g_edit_view.anim_play_nth, &count);
+   View_Motion* motion = View_MotionOf(&g_edit_view.anim_motions, g_edit_view.anim_play_kind, g_edit_view.anim_play_idx);
+   if (anim == 0 || motion == 0) {
+      // None yet, as the deck is not made again until after the change
+      // that plays it: next frame.
+      B32 is_stale = (app_state->editor != 0 && app_state->editor->edit_count != app_state->parsed_edit_count);
+      g_edit_view.anim_playing = is_stale;
+      return;
+   }
+   Deck_Anim     played = g_edit_view.anim_play_has_override ? g_edit_view.anim_play_override : *anim;
+   UI_AnimParams params = {0};
+   params.target = 1.0f;
+   params.rate = View_AnimRate(played.speed, UI_Dt());
+   F32 t = UI_Anim_(UI_KeyFromStringf(UI_KeyZero(), "edit anim %llu", (unsigned long long)g_edit_view.anim_play_count), &params);
+   View_MotionAdd(motion, &played, t);
+   if (t >= VIEW_ANIM_DONE) {
       g_edit_view.anim_playing = 0;
    }
 }
 
-PRIVATE void
-_Edit_BuildAnimate(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
-   Deck_PlaceKind kind = g_edit_view.anim_kind;
-   U64            idx = g_edit_view.anim_idx;
-   if (g_edit_view.anim_open && (!interactive || !Edit_PieceIsPicked(app_state, kind, idx))) {
-      g_edit_view.anim_open = 0;
+// What a row of the pane calls a piece: Title, a block's first words, a
+// picture's file name, a shape's kind.
+PRIVATE String8
+_Edit_AnimPieceName(Arena* arena, Deck_Slide* slide, Deck_PlaceKind kind, U64 idx) {
+   String8 result = Str8Lit("Title");
+   if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
+      Deck_Picture* picture = &slide->pictures[idx];
+      if (picture->is_shape) {
+         result = PushStr8F(arena, "Shape: %S", Deck_ShapeName(picture->shape));
+      } else {
+         U64 start = picture->path.size;
+         while (start > 0 && picture->path.str[start - 1] != '/' && picture->path.str[start - 1] != '\\') start -= 1;
+         result = Str8Skip(picture->path, start);
+      }
+   } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
+      Deck_Item* item = slide->boxes[idx].first_item;
+      result = (item != 0 && item->text.size != 0) ? item->text : Str8Lit("Text");
    }
-   if (!g_edit_view.anim_open) {
+   return result;
+}
+
+PRIVATE void
+_Edit_BuildAnims(const App_State* app_state, _Edit_Layout* layout, B32 interactive) {
+   Rng2F32 pane = layout->anims;
+   if (!g_edit_view.anims_open || pane.max.x <= pane.min.x) {
       g_edit_view.anim_playing = 0;
       return;
    }
    _Edit_AnimatePlay(app_state);
-   Deck_Deck* deck = app_state->deck;
-   if (app_state->slide_idx >= deck->slide_count) {
-      return;
-   }
-   Deck_Slide*   slide = &deck->slides[app_state->slide_idx];
+   Deck_Deck*    deck = app_state->deck;
    StateOp_List* ops = app_state->op_list;
    F32           ui = layout->ui;
    FNT_Tag       font = app_state->fonts.regular;
    F32           px = layout->ui_px;
    F32           line_h = Text_LineHeight(font, px);
-   F32           row_h = (F32)(S32)(line_h * 1.8f);
+   F32           row_h = (F32)(S32)(line_h * 1.7f);
    F32           pad = (F32)(S32)(12.0f * ui);
    F32           gap = (F32)(S32)(4.0f * ui);
    F32           word_pad = (F32)(S32)(8.0f * ui) * 2.0f;
-   U64           count = 0;
-   _Edit_AnimOf(app_state, kind, idx, 0, &count);
+   F32           text_dy = (F32)(S32)((row_h - line_h) * 0.5f);
+   Vec4F32       text_color = V4F32(0.93f, 0.93f, 0.93f, 1.0f);
+   Vec4F32       dim_color = V4F32(0.93f, 0.93f, 0.93f, 0.50f);
+   Vec2F32       mouse = UI_Mouse();
+   F32           word_w = 0;
+   F32           y = pane.min.y + (F32)(S32)(pad * 0.5f);
 
-   // As wide as the widest row can be: the number, the effect, the side, the
-   // press with - and +, together, the speed, x.
-   String8 widest[] = {Str8LitComp("99"), Str8LitComp("zoom"), Str8LitComp("bottom"), Str8LitComp("with the slide"), Str8LitComp("-"),
-                       Str8LitComp("+"), Str8LitComp("together"), Str8LitComp("normal"), Str8LitComp("x")};
-   F32     width = pad * 2.0f;
-   for (U64 i = 0; i < ArrayCount(widest); i += 1) {
-      width += (F32)(S32)(Text_Width(font, px, widest[i]) + word_pad) + gap;
+   //- bgz: its left edge, dragged: how wide it is
+   Rng2F32   grip = R2F32P(pane.min.x - 3.0f * ui, pane.min.y, pane.min.x + 3.0f * ui, pane.max.y);
+   UI_Signal grip_signal = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable, grip, "###edit anims grip"));
+   if (interactive && (grip_signal.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_LeftDragging))) {
+      g_edit_view.anims_w = Max((pane.max.x - mouse.x) / ui, _EDIT_ANIMS_LEAST_W);
    }
-   F32 height = row_h * (F32)(count + 1) + pad;
 
-   Rng2F32 within = layout->preview;
-   F32     x = (F32)(S32)Clamp(within.min.x, g_edit_view.anim_pos.x, Max(within.max.x - width, within.min.x));
-   F32     y = (F32)(S32)Clamp(within.min.y, g_edit_view.anim_pos.y, Max(within.max.y - height, within.min.y));
-   Rng2F32 panel = R2F32P(x, y, x + width, y + height);
-   F32     row_y = y + (F32)(S32)(pad * 0.5f);
-   F32     word_w = 0;
-   B32     changed = 0;
-   Edit_SetAnimOpParams change = {0};
-   change.kind = kind;
-   change.idx = idx;
-
-   //- bgz: the top row: Add, and Play
-   Vec4F32 name_color = V4F32(0.93f, 0.93f, 0.93f, 1.0f);
-   FR_BuildWords(font, px, V2F32(x + pad, (F32)(S32)(row_y + (row_h - line_h) * 0.5f)), name_color, Str8Lit("Animate"), "###edit anim label");
-   F32 word_x = x + width - pad;
-   if (count != 0) {
-      word_x -= (F32)(S32)(Text_Width(font, px, Str8Lit("Play")) + word_pad);
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("Play"), 0, 1000, 1, &word_w)) {
-         g_edit_view.anim_playing = 1;
-         g_edit_view.anim_play_slide_idx = app_state->slide_idx;
-         g_edit_view.anim_play_kind = kind;
-         g_edit_view.anim_play_idx = idx;
-         g_edit_view.anim_play_nth = max_U64;
-         g_edit_view.anim_play_count += 1;
-      }
-      word_x -= gap;
+   //- bgz: the top: its name, x to close it
+   FR_BuildWords(font, px, V2F32(pane.min.x + pad, y + text_dy), text_color, Str8Lit("Animations"), "###edit anims title");
+   F32 close_x = pane.max.x - pad - (F32)(S32)(Text_Width(font, px, Str8Lit("x")) + word_pad);
+   if (_Edit_BuildMenuWord(font, px, close_x, y, row_h, ui, Str8Lit("x"), 0, 2000, 0, &word_w) && interactive) {
+      g_edit_view.anims_open = 0;
    }
-   if (slide->anim_count < DECK_MAX_ANIMS) {
-      word_x -= (F32)(S32)(Text_Width(font, px, Str8Lit("Add")) + word_pad);
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("Add"), 0, 1000, 0, &word_w)) {
-         changed = 1;
-         change.nth = count;
-         change.anim.effect = Deck_AnimEffect_Fade;
-         change.anim.side = Deck_Side_Bottom;
+   Deck_Slide* slide = (app_state->slide_idx < deck->slide_count) ? &deck->slides[app_state->slide_idx] : 0;
+   if (slide != 0 && slide->anim_count != 0) {
+      F32 play_x = close_x - gap - (F32)(S32)(Text_Width(font, px, Str8Lit("Play slide")) + word_pad);
+      if (_Edit_BuildMenuWord(font, px, play_x, y, row_h, ui, Str8Lit("Play slide"), 0, 2000, 1, &word_w) && interactive) {
+         _Edit_AnimStartPlaySlide(app_state, 0);
       }
    }
-   row_y += row_h;
+   y += row_h;
 
-   //- bgz: a row for each of the piece's animations
-   U64 nth = 0;
-   for (U64 i = 0; i < slide->anim_count; i += 1) {
-      Deck_Anim* anim = &slide->anims[i];
-      if (anim->kind != kind || anim->idx != idx) {
-         continue;
+   if (slide != 0) {
+      //- bgz: the row picked: of the piece picked alone, else of one of those picked
+      B32            one_picked = (Edit_PickedIsGood(app_state) && g_edit_view.picked_count == 1);
+      Deck_PlaceKind picked_kind = one_picked ? g_edit_view.picked_kinds[0] : Deck_PlaceKind_Title;
+      U64            picked_idx = one_picked ? g_edit_view.picked_idxs[0] : 0;
+      if (!g_edit_view.anims_has_sel || !Edit_PieceIsPicked(app_state, g_edit_view.anims_sel_kind, g_edit_view.anims_sel_idx)) {
+         g_edit_view.anims_has_sel = one_picked;
+         g_edit_view.anims_sel_kind = picked_kind;
+         g_edit_view.anims_sel_idx = picked_idx;
+         g_edit_view.anims_sel_nth = 0;
       }
-      U64     row = 1001 + nth;
-      U64     word = 0;
-      Deck_Anim next = *anim;
-      B32     is_changed = 0;
-      word_x = x + pad;
-
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, PushStr8F(UI_BuildArena(), "%llu", (unsigned long long)(nth + 1)), 0, row, word++, &word_w)) {
-         g_edit_view.anim_playing = 1;
-         g_edit_view.anim_play_slide_idx = app_state->slide_idx;
-         g_edit_view.anim_play_kind = kind;
-         g_edit_view.anim_play_idx = idx;
-         g_edit_view.anim_play_nth = nth;
-         g_edit_view.anim_play_count += 1;
+      U64 sel_count = 0;
+      _Edit_AnimOf(app_state, g_edit_view.anims_sel_kind, g_edit_view.anims_sel_idx, 0, &sel_count);
+      // Not while the deck is not made again yet: a row just added is not in it.
+      B32 is_stale = (app_state->editor != 0 && app_state->editor->edit_count != app_state->parsed_edit_count);
+      if (!is_stale && sel_count != 0 && g_edit_view.anims_sel_nth >= sel_count) {
+         g_edit_view.anims_sel_nth = sel_count - 1;
       }
-      word_x += word_w + gap;
+      Deck_Anim* sel = g_edit_view.anims_has_sel ? _Edit_AnimOf(app_state, g_edit_view.anims_sel_kind, g_edit_view.anims_sel_idx,
+                                                                g_edit_view.anims_sel_nth, &sel_count)
+                                                 : 0;
+      B32                  changed = 0;
+      Edit_SetAnimOpParams change = {0};
 
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Deck_AnimEffectName(anim->effect), 0, row, word++, &word_w)) {
-         next.effect = (Deck_AnimEffect)((anim->effect + 1) % Deck_AnimEffect_COUNT);
-         is_changed = 1;
-      }
-      word_x += word_w + gap;
-
-      if (anim->effect == Deck_AnimEffect_Fly || anim->effect == Deck_AnimEffect_Wipe) {
-         if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Deck_SideName(anim->side), 0, row, word++, &word_w)) {
-            next.side = (Deck_Side)((anim->side + 1) % Deck_Side_COUNT);
-            is_changed = 1;
+      //- bgz: Add animation, and the effects to add with it
+      if (one_picked && slide->anim_count < DECK_MAX_ANIMS) {
+         if (_Edit_BuildMenuWord(font, px, pane.min.x + pad, y, row_h, ui, Str8Lit("Add animation"), g_edit_view.anims_adding, 2001, 0,
+                                 &word_w) && interactive) {
+            g_edit_view.anims_adding = !g_edit_view.anims_adding;
          }
-         word_x += word_w + gap;
-      }
-
-      // Without a click of its own it comes in with the piece: with the
-      // slide, or on its @step's press.
-      String8 when = anim->has_click ? PushStr8F(UI_BuildArena(), "click %u", anim->click)
-                     : (anim->step == 0) ? Str8Lit("with the slide")
-                                         : PushStr8F(UI_BuildArena(), "with press %u", anim->step);
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, when, 0, row, word++, &word_w)) {
-         next.has_click = !anim->has_click;
-         next.click = Min(slide->step_count + 1, DECK_STEP_MAX);
-         is_changed = 1;
-      }
-      word_x += word_w + gap;
-      if (anim->has_click) {
-         if (anim->click > 1 && _Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("-"), 0, row, word, &word_w)) {
-            next.click = anim->click - 1;
-            is_changed = 1;
+         y += row_h;
+         if (g_edit_view.anims_adding) {
+            U64 picked_count = 0;
+            _Edit_AnimOf(app_state, picked_kind, picked_idx, 0, &picked_count);
+            F32 x = pane.min.x + pad * 2.0f;
+            for (U64 e = 0; e < Deck_AnimEffect_COUNT; e += 1) {
+               if (_Edit_BuildMenuWord(font, px, x, y, row_h, ui, _edit_anim_effect_names[e], 0, 2002, e, &word_w) && interactive) {
+                  changed = 1;
+                  change.kind = picked_kind;
+                  change.idx = picked_idx;
+                  change.nth = picked_count;
+                  change.anim.effect = (Deck_AnimEffect)e;
+                  change.anim.side = (e == Deck_AnimEffect_Wipe) ? Deck_Side_Left : Deck_Side_Bottom;
+                  _Edit_AnimSetPress(app_state, picked_kind, picked_idx, slide->step_count, &change.anim);
+                  g_edit_view.anims_adding = 0;
+                  g_edit_view.anims_has_sel = 1;
+                  g_edit_view.anims_sel_kind = picked_kind;
+                  g_edit_view.anims_sel_idx = picked_idx;
+                  g_edit_view.anims_sel_nth = picked_count;
+               }
+               x += word_w + gap;
+            }
+            y += row_h;
          }
-         word += 1;
-         word_x += (F32)(S32)(Text_Width(font, px, Str8Lit("-")) + word_pad) + gap;
-         if (anim->click < DECK_STEP_MAX && _Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Str8Lit("+"), 0, row, word, &word_w)) {
-            next.click = anim->click + 1;
-            is_changed = 1;
+      } else {
+         g_edit_view.anims_adding = 0;
+         String8 say = (slide->anim_count < DECK_MAX_ANIMS) ? Str8Lit("Pick a piece on the slide to add one") : Str8Lit("The slide has all it can have");
+         FR_BuildWords(font, px, V2F32(pane.min.x + pad, y + text_dy), dim_color, say, "###edit anims add none");
+         y += row_h;
+      }
+      y += gap;
+      UI_SetNextBackgroundColor(V4F32(1, 1, 1, 0.15f));
+      FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(pane.min.x + pad, y, pane.max.x - pad, y + 1.0f), "###edit anims line top");
+      y += gap;
+
+      //- bgz: the picked row's choices, at the bottom
+      U64 order[DECK_MAX_ANIMS];
+      U64 order_count = _Edit_AnimOrder(slide, order);
+      F32 choices_h = (sel != 0) ? row_h * 4.0f + gap * 2.0f : 0;
+      F32 choices_y = pane.max.y - (F32)(S32)(pad * 0.5f) - choices_h;
+      if (sel != 0) {
+         Deck_Anim next = *sel;
+         B32       is_changed = 0;
+         B32       removes = 0;
+         F32       cy = choices_y + gap * 2.0f;
+         String8   labels[] = {Str8LitComp("Effect"), Str8LitComp("From"), Str8LitComp("Speed")};
+         F32       label_w = 0;
+         for (U64 i = 0; i < ArrayCount(labels); i += 1) {
+            label_w = Max(label_w, (F32)(S32)Text_Width(font, px, labels[i]));
          }
-         word += 1;
-         word_x += (F32)(S32)(Text_Width(font, px, Str8Lit("+")) + word_pad) + gap;
+         F32 x0 = pane.min.x + pad + label_w + pad;
+         UI_SetNextBackgroundColor(V4F32(1, 1, 1, 0.15f));
+         FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(pane.min.x + pad, choices_y, pane.max.x - pad, choices_y + 1.0f), "###edit anims line choices");
+         for (U64 i = 0; i < ArrayCount(labels); i += 1) {
+            FR_BuildWords(font, px, V2F32(pane.min.x + pad, cy + row_h * (F32)i + text_dy), dim_color, labels[i], "###edit anims label %llu",
+                          (unsigned long long)i);
+         }
+
+         //- bgz: the effect; the mouse on one plays it
+         F32 x = x0;
+         U64 hover = 0;
+         for (U64 e = 0; e < Deck_AnimEffect_COUNT; e += 1) {
+            if (_Edit_BuildMenuWord(font, px, x, cy, row_h, ui, _edit_anim_effect_names[e], (U64)sel->effect == e, 2010, e, &word_w) && interactive) {
+               next.effect = (Deck_AnimEffect)e;
+               is_changed = ((U64)sel->effect != e);
+            }
+            if (Contains2F32(R2F32P(x, cy, x + word_w, cy + row_h), mouse)) {
+               hover = e + 1;
+            }
+            x += word_w + gap;
+         }
+         if (interactive && hover != 0 && hover != g_edit_view.anims_hover && hover - 1 != (U64)sel->effect) {
+            Deck_Anim tried = *sel;
+            tried.effect = (Deck_AnimEffect)(hover - 1);
+            _Edit_AnimStartPlay(app_state, g_edit_view.anims_sel_kind, g_edit_view.anims_sel_idx, g_edit_view.anims_sel_nth, &tried);
+         }
+         g_edit_view.anims_hover = hover;
+         cy += row_h;
+
+         //- bgz: the side it comes from: fly and wipe
+         x = x0;
+         if (sel->effect == Deck_AnimEffect_Fly || sel->effect == Deck_AnimEffect_Wipe) {
+            for (U64 s = 0; s < Deck_Side_COUNT; s += 1) {
+               if (_Edit_BuildMenuWord(font, px, x, cy, row_h, ui, _edit_anim_side_names[s], (U64)sel->side == s, 2011, s, &word_w) && interactive) {
+                  next.side = (Deck_Side)s;
+                  is_changed = ((U64)sel->side != s);
+               }
+               x += word_w + gap;
+            }
+         } else {
+            FR_BuildWords(font, px, V2F32(x + word_pad * 0.5f, cy + text_dy), dim_color, Str8Lit("for fly and wipe"), "###edit anims side none");
+         }
+         cy += row_h;
+
+         //- bgz: the speed, slow to fast
+         Deck_AnimSpeed speeds[] = {Deck_AnimSpeed_Slow, Deck_AnimSpeed_Normal, Deck_AnimSpeed_Fast};
+         x = x0;
+         for (U64 s = 0; s < ArrayCount(speeds); s += 1) {
+            if (_Edit_BuildMenuWord(font, px, x, cy, row_h, ui, _edit_anim_speed_names[speeds[s]], sel->speed == speeds[s], 2014, s, &word_w) &&
+                interactive) {
+               next.speed = speeds[s];
+               is_changed = (sel->speed != speeds[s]);
+            }
+            x += word_w + gap;
+         }
+         cy += row_h;
+
+         if (_Edit_BuildMenuWord(font, px, x0, cy, row_h, ui, Str8Lit("Remove"), 0, 2015, 0, &word_w) && interactive) {
+            removes = 1;
+         }
+         FR_BuildWords(font, px, V2F32(x0 + word_w + pad, cy + text_dy), dim_color, Str8Lit("Drag a row to change when it plays"),
+                       "###edit anims drag say");
+
+         if (is_changed || removes) {
+            changed = 1;
+            change.kind = g_edit_view.anims_sel_kind;
+            change.idx = g_edit_view.anims_sel_idx;
+            change.nth = g_edit_view.anims_sel_nth;
+            change.remove = removes;
+            change.anim = next;
+         }
+      } else {
+         g_edit_view.anims_hover = 0;
       }
 
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, anim->after ? Str8Lit("after") : Str8Lit("together"), 0, row, word++, &word_w)) {
-         next.after = !anim->after;
-         is_changed = 1;
+      //- bgz: the rows, under the press each plays on, scrolled
+      Rng2F32 rows = R2F32P(pane.min.x, y, pane.max.x, Max(choices_y - gap, y));
+      B32     is_dragging = (g_edit_view.anims_drag && g_edit_view.anims_drag_moved);
+      // Dragged, there is a place past the last row: a click of its own.
+      F32     content_h = is_dragging ? row_h : 0;
+      U32     last_press = max_U32;
+      for (U64 i = 0; i < order_count; i += 1) {
+         U32 press = slide->anims[order[i]].step;
+         content_h += row_h * ((press != last_press) ? 2.0f : 1.0f);
+         last_press = press;
       }
-      word_x += word_w + gap;
+      F32 most = Max(content_h - Dim2F32(rows).y, 0.0f);
+      g_edit_view.anims_scroll = Clamp(0.0f, g_edit_view.anims_scroll, most);
 
-      if (_Edit_BuildMenuWord(font, px, word_x, row_y, row_h, ui, Deck_AnimSpeedName(anim->speed), 0, row, word++, &word_w)) {
-         next.speed = (Deck_AnimSpeed)((anim->speed + 1) % Deck_AnimSpeed_COUNT);
-         is_changed = 1;
+      // Where each row and each press's heading is, the row held, and which
+      // of the piece's each row is.
+      F32 row_top[DECK_MAX_ANIMS];
+      F32 head_top[DECK_MAX_ANIMS];
+      U64 nth_of[DECK_MAX_ANIMS];
+      F32 end_y = rows.min.y - g_edit_view.anims_scroll;
+      U32 most_press = 0;
+      U64 drag_at = order_count;
+      last_press = max_U32;
+      for (U64 i = 0; i < order_count; i += 1) {
+         Deck_Anim* anim = &slide->anims[order[i]];
+         nth_of[i] = 0;
+         for (U64 k = 0; k < order[i]; k += 1) {
+            nth_of[i] += (slide->anims[k].kind == anim->kind && slide->anims[k].idx == anim->idx);
+         }
+         if (g_edit_view.anims_drag && anim->kind == g_edit_view.anims_drag_kind && anim->idx == g_edit_view.anims_drag_idx &&
+             nth_of[i] == g_edit_view.anims_drag_nth) {
+            drag_at = i;
+         }
+         head_top[i] = -1.0f;
+         if (anim->step != last_press) {
+            head_top[i] = end_y;
+            end_y += row_h;
+         }
+         row_top[i] = end_y;
+         end_y += row_h;
+         last_press = anim->step;
+         most_press = Max(most_press, anim->step);
       }
 
-      F32 remove_x = x + width - pad - (F32)(S32)(Text_Width(font, px, Str8Lit("x")) + word_pad);
-      if (_Edit_BuildMenuWord(font, px, remove_x, row_y, row_h, ui, Str8Lit("x"), 0, row, word++, &word_w)) {
-         changed = 1;
-         change.nth = nth;
-         change.remove = 1;
+      // Where the row dragged goes: with the row it is on, after the row
+      // over the gap it is at, first of a press at its heading, or past the
+      // last on a click of its own. Not with or after itself.
+      U32 drop = _EDIT_ANIMS_DROP_NONE;
+      U64 drop_at = 0;
+      F32 drop_line = -1.0f;
+      if (is_dragging && drag_at < order_count && mouse.y >= rows.min.y) {
+         for (U64 i = 0; i < order_count; i += 1) {
+            if (head_top[i] >= 0 && mouse.y >= head_top[i] && mouse.y < head_top[i] + row_h) {
+               drop = _EDIT_ANIMS_DROP_FIRST;
+               drop_at = i;
+               drop_line = head_top[i] + row_h;
+            }
+            if (mouse.y >= row_top[i] && mouse.y < row_top[i] + row_h) {
+               F32 part = (mouse.y - row_top[i]) / row_h;
+               drop_at = i;
+               if (part < 0.25f && head_top[i] >= 0) {
+                  drop = _EDIT_ANIMS_DROP_FIRST;
+                  drop_line = row_top[i];
+               } else if (part < 0.25f) {
+                  drop = _EDIT_ANIMS_DROP_AFTER;
+                  drop_at = i - 1;
+                  drop_line = row_top[i];
+               } else if (part > 0.75f) {
+                  drop = _EDIT_ANIMS_DROP_AFTER;
+                  drop_line = row_top[i] + row_h;
+               } else {
+                  drop = _EDIT_ANIMS_DROP_WITH;
+               }
+            }
+         }
+         if (mouse.y >= end_y) {
+            drop = _EDIT_ANIMS_DROP_NEW;
+            drop_line = end_y;
+         }
+         if ((drop == _EDIT_ANIMS_DROP_WITH || drop == _EDIT_ANIMS_DROP_AFTER) && drop_at == drag_at) {
+            drop = _EDIT_ANIMS_DROP_NONE;
+            drop_line = -1.0f;
+         }
       }
-      if (is_changed) {
-         changed = 1;
-         change.nth = nth;
-         change.anim = next;
+      Rng2F32 row_x = R2F32P(pane.min.x + (F32)(S32)(pad * 0.5f), 0, pane.max.x - (F32)(S32)(pad * 0.5f), 0);
+      if (drop_line >= rows.min.y - 1.0f && drop_line <= rows.max.y + 1.0f) {
+         F32 thick = Max((F32)(S32)(2.0f * ui), 2.0f);
+         UI_SetNextBackgroundColor(V4F32(0.45f, 0.72f, 1.00f, 1.0f));
+         FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(row_x.min.x, drop_line - thick * 0.5f, row_x.max.x, drop_line + thick * 0.5f),
+                         "###edit anims drop line");
       }
-      row_y += row_h;
-      nth += 1;
+      if (is_dragging && end_y >= rows.min.y && end_y + row_h <= rows.max.y) {
+         FR_BuildWords(font, px, V2F32(pane.min.x + pad, end_y + text_dy), dim_color, PushStr8F(UI_BuildArena(), "Click %u: a new click", Min(most_press + 1, DECK_STEP_MAX)),
+                       "###edit anims new click");
+      }
+
+      S32 wheel = 0;
+      B32 drag_seen = 0;
+      B32 drag_pressed = 0;
+      B32 drag_released = 0;
+      for (U64 i = 0; i < order_count; i += 1) {
+         Deck_Anim* anim = &slide->anims[order[i]];
+         F32        ry = head_top[i];
+         if (head_top[i] >= 0 && ry >= rows.min.y && ry + row_h <= rows.max.y) {
+            String8 head = (anim->step == 0) ? Str8Lit("With the slide") : PushStr8F(UI_BuildArena(), "Click %u", anim->step);
+            FR_BuildWords(font, px, V2F32(pane.min.x + pad, ry + text_dy), dim_color, head, "###edit anims head %llu", (unsigned long long)i);
+            // Played from this press on, as presenting.
+            F32 play_x = pane.max.x - pad - (F32)(S32)(Text_Width(font, px, Str8Lit("Play from here")) + word_pad);
+            if (_Edit_BuildMenuWord(font, px, play_x, ry, row_h, ui, Str8Lit("Play from here"), 0, 2020, i, &word_w) && interactive) {
+               _Edit_AnimStartPlaySlide(app_state, anim->step);
+            }
+         }
+         ry = row_top[i];
+         if (ry >= rows.min.y && ry + row_h <= rows.max.y) {
+            U64       nth = nth_of[i];
+            Rng2F32   rect = R2F32P(row_x.min.x, ry, row_x.max.x, ry + row_h);
+            UI_Signal signal = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable | UI_BoxFlag_Scroll, rect, "###edit anims row %llu", (unsigned long long)i));
+            wheel += signal.scroll.y;
+            if (interactive && (signal.f & UI_SignalFlag_LeftPressed)) {
+               g_edit_view.anims_has_sel = 1;
+               g_edit_view.anims_sel_kind = anim->kind;
+               g_edit_view.anims_sel_idx = anim->idx;
+               g_edit_view.anims_sel_nth = nth;
+               if (!(one_picked && picked_kind == anim->kind && picked_idx == anim->idx)) {
+                  Edit_PickPieceOpParams* pick = StateOp_Edit_PickPiece(ops);
+                  pick->kind = anim->kind;
+                  pick->idx = anim->idx;
+               }
+               _Edit_AnimStartPlay(app_state, anim->kind, anim->idx, nth, 0);
+               g_edit_view.anims_drag = 1;
+               g_edit_view.anims_drag_kind = anim->kind;
+               g_edit_view.anims_drag_idx = anim->idx;
+               g_edit_view.anims_drag_nth = nth;
+               g_edit_view.anims_drag_y0 = mouse.y;
+               g_edit_view.anims_drag_moved = 0;
+               drag_pressed = 1;
+            }
+            if (g_edit_view.anims_drag && i == drag_at) {
+               drag_seen = 1;
+               if ((signal.f & UI_SignalFlag_LeftDragging) && AbsF32(mouse.y - g_edit_view.anims_drag_y0) > 4.0f * ui) {
+                  g_edit_view.anims_drag_moved = 1;
+               }
+               drag_released = !!(signal.f & UI_SignalFlag_LeftReleased);
+            }
+
+            // What it does, at the right; the piece's name in what is left.
+            String8 what = PushStr8F(UI_BuildArena(), "%S%s%S%s%s", _edit_anim_effect_names[anim->effect],
+                                     (anim->effect == Deck_AnimEffect_Fly || anim->effect == Deck_AnimEffect_Wipe) ? " from " : "",
+                                     (anim->effect == Deck_AnimEffect_Fly || anim->effect == Deck_AnimEffect_Wipe) ? Deck_SideName(anim->side) : Str8Zero(),
+                                     anim->after ? ", after" : "",
+                                     (anim->speed == Deck_AnimSpeed_Slow) ? ", slow" : (anim->speed == Deck_AnimSpeed_Fast) ? ", fast" : "");
+            F32 what_w = (F32)(S32)Text_Width(font, px, what);
+            F32 what_x = rect.max.x - pad * 0.5f - what_w;
+            Vec4F32 color = (is_dragging && i == drag_at) ? dim_color : text_color;
+            FR_BuildWords(font, px, V2F32(what_x, ry + text_dy), color, what, "###edit anims what %llu", (unsigned long long)i);
+            String8 name = _Edit_AnimPieceName(UI_BuildArena(), slide, anim->kind, anim->idx);
+            F32     name_x = pane.min.x + pad * 2.0f;
+            F32     name_room = what_x - pad - name_x;
+            if (Text_Width(font, px, name) > name_room) {
+               F32 dots_w = Text_Width(font, px, Str8Lit("..."));
+               while (name.size > 0 && Text_Width(font, px, name) + dots_w > name_room) name.size -= 1;
+               while (name.size > 0 && (name.str[name.size - 1] & 0x80)) name.size -= 1;
+               name = PushStr8F(UI_BuildArena(), "%S...", name);
+            }
+            if (name_room > 0) {
+               FR_BuildWords(font, px, V2F32(name_x, ry + text_dy), color, name, "###edit anims name %llu", (unsigned long long)i);
+            }
+
+            if (drop == _EDIT_ANIMS_DROP_WITH && i == drop_at) {
+               FR_BuildEdge(rect, Max((F32)(S32)(2.0f * ui), 2.0f), V4F32(0.45f, 0.72f, 1.00f, 1.0f), "###edit anims drop with");
+            }
+            B32 is_sel = (anim == sel);
+            B32 is_picked = Edit_PieceIsPicked(app_state, anim->kind, anim->idx);
+            UI_SetNextBackgroundColor(is_sel ? V4F32(0.30f, 0.50f, 0.95f, 0.55f) : is_picked ? V4F32(0.30f, 0.50f, 0.95f, 0.22f)
+                                      : UI_Hovering(signal) ? V4F32(1, 1, 1, 0.07f) : V4F32(0, 0, 0, 0));
+            FR_BuildRectBox(UI_BoxFlag_DrawBackground, rect, "###edit anims row ground %llu", (unsigned long long)i);
+         }
+      }
+
+      //- bgz: the row dragged, let go of: written where it went
+      if (drag_released && g_edit_view.anims_drag_moved && drop != _EDIT_ANIMS_DROP_NONE && drag_at < order_count && interactive) {
+         Deck_Anim* dragged = &slide->anims[order[drag_at]];
+         Deck_Anim* wanted = (drop == _EDIT_ANIMS_DROP_WITH || drop == _EDIT_ANIMS_DROP_AFTER) ? &slide->anims[order[drop_at]] : 0;
+         Deck_Anim  next = *dragged;
+         U32        press = (drop == _EDIT_ANIMS_DROP_NEW) ? Min(most_press + 1, DECK_STEP_MAX) : slide->anims[order[drop_at]].step;
+         next.after = (drop == _EDIT_ANIMS_DROP_AFTER);
+         _Edit_AnimSetPress(app_state, dragged->kind, dragged->idx, press, &next);
+         // In a press they play as their lines are: the one it comes after is
+         // the last of the press's above its line.
+         Deck_Anim* before = 0;
+         for (U64 i = 0; i < slide->anim_count && drop != _EDIT_ANIMS_DROP_NEW; i += 1) {
+            Deck_Anim* other = &slide->anims[i];
+            if (other != dragged && other->step == press && other->line.min < dragged->line.min) {
+               before = other;
+            }
+         }
+         if (before != wanted && drop != _EDIT_ANIMS_DROP_NEW) {
+            StateOp_App_Notice(ops)->notice = Str8Lit("In a click, animations play in the order of their pieces in the text: this one plays where its piece is");
+         }
+         if (next.after != dragged->after || next.has_click != dragged->has_click || next.click != dragged->click) {
+            changed = 1;
+            change.kind = dragged->kind;
+            change.idx = dragged->idx;
+            change.nth = g_edit_view.anims_drag_nth;
+            change.remove = 0;
+            change.anim = next;
+         }
+      }
+      if (drag_released || (g_edit_view.anims_drag && !drag_seen && !drag_pressed)) {
+         g_edit_view.anims_drag = 0;
+         g_edit_view.anims_drag_moved = 0;
+      }
+      if (order_count == 0) {
+         FR_BuildWords(font, px, V2F32(pane.min.x + pad, rows.min.y + text_dy), dim_color, Str8Lit("No animations on this slide"), "###edit anims none");
+      }
+      UI_Signal rows_signal = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable | UI_BoxFlag_Scroll, rows, "###edit anims rows"));
+      wheel += rows_signal.scroll.y;
+      g_edit_view.anims_scroll -= (F32)wheel / FR_UI_SCROLL_PER_NOTCH * row_h * 2.0f;
+
+      //- bgz: on the slide, each animated piece's presses, at its top left:
+      // 0 with the slide
+      if (Place_BoxesAreGood(app_state)) {
+         F32 tag_px = (F32)(S32)(px * 0.85f);
+         F32 tag_h = (F32)(S32)(Text_LineHeight(font, tag_px) + 4.0f * ui);
+         for (U64 b = 0; b < g_edit_view.box_count; b += 1) {
+            View_Box*   box = &g_edit_view.boxes[b];
+            String8List presses = {0};
+            U32         last = max_U32;
+            for (U64 i = 0; i < order_count; i += 1) {
+               Deck_Anim* anim = &slide->anims[order[i]];
+               if (anim->kind == box->kind && anim->idx == box->idx && anim->step != last) {
+                  Str8ListPushF(UI_BuildArena(), &presses, "%u", anim->step);
+                  last = anim->step;
+               }
+            }
+            if (presses.node_count == 0) {
+               continue;
+            }
+            StringJoin join = {0};
+            join.sep = Str8Lit(",");
+            String8 tag = Str8ListJoin(UI_BuildArena(), &presses, &join);
+            F32     tag_w = (F32)(S32)(Text_Width(font, tag_px, tag) + 8.0f * ui);
+            Rng2F32 rect = R2F32P(box->rect.min.x, box->rect.min.y - tag_h, box->rect.min.x + tag_w, box->rect.min.y);
+            if (rect.min.y < layout->page.min.y) {
+               rect = R2F32P(box->rect.min.x, box->rect.min.y, box->rect.min.x + tag_w, box->rect.min.y + tag_h);
+            }
+            FR_BuildWords(font, tag_px, V2F32(rect.min.x + 4.0f * ui, rect.min.y + 2.0f * ui), V4F32(1, 1, 1, 1), tag, "###edit anims tag %llu",
+                          (unsigned long long)b);
+            UI_SetNextBackgroundColor(Edit_PieceIsPicked(app_state, box->kind, box->idx) ? V4F32(0.30f, 0.50f, 0.95f, 1.0f)
+                                                                                          : V4F32(0.30f, 0.50f, 0.95f, 0.75f));
+            FR_BuildRectBox(UI_BoxFlag_DrawBackground, rect, "###edit anims tag ground %llu", (unsigned long long)b);
+         }
+      }
+
+      if (changed) {
+         *StateOp_Edit_SetAnim(ops) = change;
+         if (!change.remove) {
+            _Edit_AnimStartPlay(app_state, change.kind, change.idx, change.nth, 0);
+         }
+      }
    }
 
-   if (changed) {
-      *StateOp_Edit_SetAnim(ops) = change;
-      g_edit_view.anim_playing = !change.remove;
-      g_edit_view.anim_play_slide_idx = app_state->slide_idx;
-      g_edit_view.anim_play_kind = kind;
-      g_edit_view.anim_play_idx = idx;
-      g_edit_view.anim_play_nth = change.nth;
-      g_edit_view.anim_play_count += 1;
-   }
-
-   //- bgz: its edge and its ground, as the menu's
-   FR_BuildEdge(panel, 1.0f, V4F32(1, 1, 1, 0.22f), "###edit anim edge");
+   //- bgz: its edge and its ground
+   UI_SetNextBackgroundColor(V4F32(1, 1, 1, 0.12f));
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(pane.min.x, pane.min.y, pane.min.x + 1.0f, pane.max.y), "###edit anims edge");
    UI_SetNextBackgroundColor(V4F32(0.13f, 0.14f, 0.17f, 1.0f));
-   FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_MouseClickable, panel, "###edit anim ground");
-
-   //- bgz: anywhere else: a click closes it, and is not a click on what is there
-   UI_Signal away = UI_SignalFromBox(FR_BuildRectBox(UI_BoxFlag_MouseClickable, R2F32P(0, 0, 100000.0f, 100000.0f), "###edit anim away"));
-   if (away.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_RightPressed)) {
-      g_edit_view.anim_open = 0;
-   }
+   FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_MouseClickable, pane, "###edit anims ground");
 }
 
 PRIVATE void
@@ -5881,7 +6351,7 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
    F32            ui = layout->ui;
 
    //- bgz: the mouse on a link: its address, over everything
-   B32 links_are_good = interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.anim_open && !g_edit_view.crop_open &&
+   B32 links_are_good = interactive && !g_edit_view.menu_open && !g_edit_view.opacity_open && !g_edit_view.crop_open &&
                         !g_edit_view.is_drawing && g_place_view.drag.state == Place_DragState_None &&
                         g_edit_view.hits_edit_count == app_state->parsed_edit_count;
    if (links_are_good) {
@@ -5898,12 +6368,12 @@ _Edit_BuildPreview(const App_State* app_state, _Edit_Layout* layout, B32 interac
       }
    }
 
-   //- bgz: crop mode, the opacity slider, the Animate panel and the
-   // right-click menu, over everything else here
+   //- bgz: crop mode, the opacity slider and the right-click menu, over
+   // everything else here, then the Animations pane
    _Edit_BuildCrop(app_state, layout, interactive);
    _Edit_BuildOpacity(app_state, layout, interactive);
-   _Edit_BuildAnimate(app_state, layout, interactive);
    _Edit_BuildMenu(app_state, layout, interactive);
+   _Edit_BuildAnims(app_state, layout, interactive);
 
    //- bgz: with Ctrl down, the slide's links, over its pieces: a click on one
    // opens it, where Ctrl+click would otherwise pick the piece. Without Ctrl

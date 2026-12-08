@@ -170,22 +170,46 @@ struct Edit_View {
    B32            opacity_had;
    F32            opacity_was;
 
-   // The Animate panel the menu's Animate... opens, for the piece the menu
-   // was on: where its top left is (edit.c, "the Animate panel").
-   B32            anim_open;
-   Vec2F32        anim_pos;
-   Deck_PlaceKind anim_kind;
-   U64            anim_idx;
-   // A piece's animations played in the preview, from the panel: the
-   // anim_play_nth-th of the piece's (max_U64: all of them, one after
-   // another as presenting) on slide anim_play_slide_idx, each a value of the
-   // UI layer's keyed by anim_play_count - a new one for each play - and the
-   // piece as far through them as they are, for the preview's draw.
+   // The Animations pane, docked at the preview's right (edit.c, "the
+   // Animations pane"): open, and how wide in UI units (0: the usual). The
+   // row picked in it - the anims_sel_nth-th animation of a piece, which is
+   // picked on the slide too - the effects to add showing,
+   // the effect the mouse is on (+1, 0 none), and how far its rows are
+   // scrolled, in pixels.
+   B32            anims_open;
+   F32            anims_w;
+   B32            anims_has_sel;
+   Deck_PlaceKind anims_sel_kind;
+   U64            anims_sel_idx;
+   U64            anims_sel_nth;
+   B32            anims_adding;
+   U64            anims_hover;
+   F32            anims_scroll;
+   // A row held - the anims_drag_nth-th animation of a piece - where the
+   // mouse was pressed on it, and whether it has moved far enough to be
+   // dragged.
+   B32            anims_drag;
+   Deck_PlaceKind anims_drag_kind;
+   U64            anims_drag_idx;
+   U64            anims_drag_nth;
+   F32            anims_drag_y0;
+   B32            anims_drag_moved;
+   // Animations played in the preview, from the pane: the anim_play_nth-th
+   // of a piece's - as anim_play_override with anim_play_has_override, an
+   // effect the mouse is on - or with anim_play_all all of the slide's from
+   // press anim_play_from on, as presenting; on slide anim_play_slide_idx;
+   // each a value of the UI layer's keyed by anim_play_count, a new one for
+   // each play; and the pieces as far through them as they are, for the
+   // preview's draw.
    B32            anim_playing;
    U64            anim_play_slide_idx;
    Deck_PlaceKind anim_play_kind;
    U64            anim_play_idx;
    U64            anim_play_nth;
+   B32            anim_play_all;
+   U32            anim_play_from;
+   B32            anim_play_has_override;
+   Deck_Anim      anim_play_override;
    U64            anim_play_count;
    View_Motions   anim_motions;
 

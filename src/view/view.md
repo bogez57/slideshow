@@ -21,7 +21,7 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 
 ## Animations
 
-- `View_DrawSlide` and `View_DrawSlideOn` take a `View_Motions`, or 0 for a slide drawn as it is: of each piece, how its animations (deck's @animate) have it now - a `View_Motion`, from `View_MotionNone`, with each animation `View_MotionAdd`'ed at how far through it is, 0 to 1: fade multiplies its alpha, fly moves it from a page away on its side, zoom grows it from its middle, wipe shows it from a side. `hidden`: not drawn at all, before its first animation. `View_MotionOf` finds a piece's. Who works them out is the caller: frame.c presenting, edit for the Animate panel's Play.
+- `View_DrawSlide` and `View_DrawSlideOn` take a `View_Motions`, or 0 for a slide drawn as it is: of each piece, how its animations (deck's @animate) have it now - a `View_Motion`, from `View_MotionNone`, with each animation `View_MotionAdd`'ed at how far through it is, 0 to 1: fade multiplies its alpha, fly moves it from a page away on its side, zoom grows it from its middle, wipe shows it from a side. `hidden`: not drawn at all, before its first animation. `View_MotionOf` finds a piece's. Who works them out is the caller: frame.c presenting, edit for what its Animations pane plays.
 - A moved piece is clipped to the page; its hits and boxes stay where it ends up. Words are zoomed in steps of 1/16, so the font cache holds few sizes.
 - `View_AnimRate`: the UI's rate for an animation's value at a speed - about 0.4 s to `VIEW_ANIM_DONE` of the way, 0.8 slow, 0.2 fast, slowing to its end.
 
