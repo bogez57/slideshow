@@ -16,18 +16,11 @@ exported void   ArenaClear(Arena* arena);
 exported Temp   TempBegin(Arena* arena);
 exported void   TempEnd(Temp temp);
 
-// The defaults come first and what the caller passes overrides them, which is
-// what clang's -Winitializer-overrides warns about; it is off inside the macro only.
-#if COMPILER_CLANG
-# define ArenaAlloc(...)                                                                                                     \
-   (_Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Winitializer-overrides\"")                   \
-    ArenaAlloc_(&(ArenaParams){.reserve_size = arena_default_reserve_size, .commit_size = arena_default_commit_size,     \
-                               .flags = arena_default_flags, .allocation_site_file = __FILE__, .allocation_site_line = __LINE__, \
-                               __VA_ARGS__})                                                                            \
-    _Pragma("clang diagnostic pop"))
-#else
-# define ArenaAlloc(...) ArenaAlloc_(&(ArenaParams){.reserve_size = arena_default_reserve_size, .commit_size = arena_default_commit_size, .flags = arena_default_flags, .allocation_site_file = __FILE__, .allocation_site_line = __LINE__, __VA_ARGS__})
-#endif
+// The defaults come first and what the caller passes overrides them.
+#define ArenaAlloc(...)                                                                                     \
+   ArenaAlloc_(&(ArenaParams){.reserve_size = arena_default_reserve_size, .commit_size = arena_default_commit_size, \
+                              .flags = arena_default_flags, .allocation_site_file = __FILE__,                    \
+                              .allocation_site_line = __LINE__, __VA_ARGS__})
 
 #define PushArrayAligned(a, T, c, align)       (T *)ArenaPush((a), sizeof(T)*(c), (align), (1))
 #define PushArrayNoZeroAligned(a, T, c, align) (T *)ArenaPush((a), sizeof(T)*(c), (align), (0))

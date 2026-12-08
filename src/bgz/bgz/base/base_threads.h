@@ -20,6 +20,10 @@ exported void      SetThreadName(String8 string);
 exported void      SetThreadNameF(char* fmt, ...);
 exported void      SetPlatformThreadName(String8 name);
 
+// From here on the calling thread gets a core only when no thread at normal
+// priority wants it. Per OS (win32_base.c, linux_base.c).
+exported void      SetThreadLowPriority(void);
+
 // Every name SetThreadName has given, so a profile capture can list the
 // threads that do no profiled work in it (base_profile.h). A slot is only
 // filled once ready reads 1; a thread named twice has two slots, the later
@@ -39,7 +43,6 @@ exported void      MutexTake(Mutex mutex);
 exported void      MutexDrop(Mutex mutex);
 
 exported CondVar   CondVarAlloc(void);
-exported void      CondVarRelease(CondVar cv);
 exported B32       CondVarWait(CondVar cv, Mutex mutex, U64 endt_us);
 exported void      CondVarSignal(CondVar cv);
 exported void      CondVarBroadcast(CondVar cv);

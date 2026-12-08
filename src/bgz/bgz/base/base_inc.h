@@ -28,6 +28,8 @@
 
 #if OS_WINDOWS
 # include "../win32/base/win32_base.h" // relative: through -I it would find rad's
+#elif OS_LINUX
+# include "../linux/base/linux_base.h" // relative: through -I it would find rad's
 #else
 # error bgz_base not implemented for this OS.
 #endif

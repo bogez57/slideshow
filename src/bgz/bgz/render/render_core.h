@@ -266,19 +266,20 @@ struct R_PassList
 //
 // What the renderer did for one frame, counted as it drew it. Core_R_LastFrameStats
 // gives the last finished frame's: read during a frame, that is the one before.
-// Frames Windows asks for while the window is being resized count too.
+// Frames Windows asks for while the window is being resized count too. With
+// more than one window, these are the pacing window's (Core_R_WaitForFrame).
 
 typedef struct R_FrameStats R_FrameStats;
 struct R_FrameStats
 {
-	U64     frame_index;  // from 0, one per Core_R_WindowEndFrame
+	U64     frame_index;  // from 0, one per Core_R_EndFrame
 	Vec2S32 window_size;  // the client area drawn to, in pixels
 	B32     resized;      // the size changed: swapchain and stage image were made again this frame
 	U32     pass_count;   // render passes submitted (Core_R_WindowSubmit's R_PassList entries)
 	U32     draw_count;   // draw calls, the final copy to the window included
 	U64     rect_count;   // rectangles drawn - the instances of the UI and test passes' draws
 	U64     upload_bytes; // instance data sent to the GPU
-	F32     build_ms;     // Core_R_WindowBeginFrame to Present: the editor's frame and the renderer's submission
+	F32     build_ms;     // Core_R_BeginFrame to Present: the editor's frame and the renderer's submission
 	F32     present_ms;   // Present alone - mostly waiting for vsync
 	F32     frame_ms;     // end of the previous frame to the end of this one
 };
@@ -359,6 +360,8 @@ exported R_Pass* Core_R_PassFromKind(Arena *arena, R_PassList *list, R_PassKind 
 exported void Core_R_Init(CmdLine *cmdln);
 
 //- rjf: window setup/teardown
+// Any number of windows, each with its own swap chain. Unequip one before
+// closing its window.
 exported R_Handle  Core_R_WindowEquip(WM_Window window);
 exported void      Core_R_WindowUnequip(WM_Window window, R_Handle window_equip);
 
@@ -377,9 +380,12 @@ exported void      Core_R_BufferRelease(R_Handle buffer);
 //- rjf: frame markers
 exported void Core_R_BeginFrame(void);
 exported void Core_R_EndFrame(void);
-// Waits until a frame started now will be shown at the next vblank. Call it
-// before reading the frame's input (main.c's loop).
-exported void Core_R_WaitForFrame(void);
+// Waits until a frame started now will be shown at the next vblank in
+// window_equip's window. Call it before reading the frame's input (main.c's
+// loop). That window paces the frames: any other window is presented only
+// when that costs no wait, and the pacing window's frame is
+// Core_R_LastFrameStats'.
+exported void Core_R_WaitForFrame(R_Handle window_equip);
 exported void Core_R_WindowBeginFrame(WM_Window window, R_Handle window_equip);
 exported void Core_R_WindowEndFrame(WM_Window window, R_Handle window_equip);
 

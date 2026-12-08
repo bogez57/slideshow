@@ -17,9 +17,6 @@ exported WM_SystemInfo*  Core_WM_GetSystemInfo(void);
 // see window_manager.c.
 exported WM_Window       Core_WM_WindowOpen(Rng2F32 rect, WM_WindowFlags flags, String8 title);
 exported void            Core_WM_WindowFirstPaint(WM_Window window);
-
-// Closes a window the app opened. Its render equipment is the app's to let go
-// of first (Core_R_WindowUnequip).
 exported void            Core_WM_WindowClose(WM_Window window);
 
 // Brings the window to the front with the keyboard. Windows only allows it when
@@ -32,10 +29,10 @@ exported void            Core_WM_WindowSetMaximized(WM_Window window, B32 maximi
 exported B32             Core_WM_WindowIsMinimized(WM_Window window);
 exported void            Core_WM_WindowSetMinimized(WM_Window window, B32 minimized);
 
-// Fullscreen is the window with no frame, covering the monitor it is on. Its
-// place and size from before come back when fullscreen is turned off.
-exported B32             Core_WM_WindowIsFullscreen(WM_Window window);
-exported void            Core_WM_WindowSetFullscreen(WM_Window window, B32 fullscreen);
+// bgz's own: the smallest the user can drag the window to, in 96-dpi pixels
+// (scaled by the window's DPI on Windows). Grows the window now if it is
+// smaller and neither maximized nor minimized. Call again to change it.
+exported void            Core_WM_WindowSetMinSize(WM_Window window, Vec2F32 min_size);
 
 exported void            Core_WM_WindowClearCustomBorderData(WM_Window handle);
 exported void            Core_WM_WindowPushCustomTitleBar(WM_Window handle, F32 thickness);

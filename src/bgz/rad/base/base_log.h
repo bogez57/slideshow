@@ -11,7 +11,6 @@ typedef enum LogMsgKind
 {
   LogMsgKind_Info,
   LogMsgKind_UserError,
-  LogMsgKind_UserWarning, // bgz: shown like a user error, in a warning colour
   LogMsgKind_COUNT
 }
 LogMsgKind;
@@ -59,8 +58,6 @@ internal void log_msgf(LogMsgKind kind, char *fmt, ...);
 #define log_infof(...)       log_msgf(LogMsgKind_Info, __VA_ARGS__)
 #define log_user_error(s)    log_msg(LogMsgKind_UserError, (s))
 #define log_user_errorf(...) log_msgf(LogMsgKind_UserError, __VA_ARGS__)
-#define log_user_warning(s)    log_msg(LogMsgKind_UserWarning, (s))
-#define log_user_warningf(...) log_msgf(LogMsgKind_UserWarning, __VA_ARGS__)
 
 #define LogInfoNamedBlock(s) DeferLoop(log_infof("%S:\n{\n", (s)), log_infof("}\n"))
 #define LogInfoNamedBlockF(...) DeferLoop((log_infof(__VA_ARGS__), log_infof(":\n{\n")), log_infof("}\n"))

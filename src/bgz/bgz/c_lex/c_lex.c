@@ -322,7 +322,8 @@ Core_CL_TokenArrayFromString(Arena *arena, String8 string)
    }
    if(ender_found != 0)
    {
-    CL_Token token = {active_token_kind, r1u64(active_token_start_off, off+advance)};
+    // bgz: a token still open at the end of the text ends there, not one past it.
+    CL_Token token = {active_token_kind, r1u64(active_token_start_off, Min(off+advance, string.size))};
     Core_CL_TokenChunkListPush(scratch.arena, &tokens, 1024, &token);
     active_token_kind = CL_TokenKind_Null;
     active_token_start_off = token.range.max;

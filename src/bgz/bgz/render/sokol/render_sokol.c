@@ -4,10 +4,23 @@ DISABLE_CLANG_WARNINGS()
 #define SOKOL_LOG_IMPL
 #define SOKOL_TRACE_HOOKS
 #define SOKOL_D3D11
+// The render checks (BGZ_RENDER_DEBUG, build_config.h): the D3D11 debug layer
+// and sokol's validation, both through SOKOL_DEBUG. sokol turns that on by
+// itself unless NDEBUG is defined, so a mode without the checks defines it for
+// sokol's two headers.
+#if BGZ_RENDER_DEBUG
 #define SOKOL_DEBUG
+#elif !defined(NDEBUG)
+#define NDEBUG
+#define BGZ_SOKOL_DEFINED_NDEBUG
+#endif
 #define SOKOL_ASSERT(condition) Assert(condition)
 #include "third_party/sokol/sokol_gfx_2.h"
 #include "third_party/sokol/sokol_log_2.h"
+#ifdef BGZ_SOKOL_DEFINED_NDEBUG
+#undef NDEBUG
+#undef BGZ_SOKOL_DEFINED_NDEBUG
+#endif
 RESTORE_CLANG_WARNINGS()
 
 #define D3D11_SAFE_RELEASE(p)       \
@@ -47,9 +60,6 @@ struct R_Sokol_D3D11State {
    IDXGIDevice1*         dxgi_device;
    IDXGIAdapter*         dxgi_adapter;
    IDXGIFactory2*        dxgi_factory;
-
-   // The swap chain, its backbuffer and its waitable are each window's own:
-   // see R_Sokol_Window.
 };
 
 // Forward declare
@@ -99,16 +109,18 @@ struct R_Sokol_State {
    R_Sokol_Tex2D* first_tex2d;
 };
 
-// One per equipped window (Core_R_WindowEquip), so a program can draw to more
-// than one. The R_Handle an equip returns points at one of these.
+// One per Core_R_WindowEquip: each window has its own swap chain. Its
+// R_Handle is a pointer to it.
 typedef struct R_Sokol_Window R_Sokol_Window;
 struct R_Sokol_Window {
-   B32 in_use;
+   R_Sokol_Window* next; // _first_window's list while equipped, _free_window's after
 
-   // swapchain, and its frame buffer (what gets displayed)
-   IDXGISwapChain1*        d3d11_swapchain;
+   // frame buffer (main buffer that will get displayed. Attached to swapchain)
    ID3D11Texture2D*        framebuffer;
    ID3D11RenderTargetView* framebuffer_rtv;
+
+   // swapchain
+   IDXGISwapChain1* d3d11_swapchain;
 
    // Signalled when the swap chain can take another frame without queueing
    // it behind one not yet shown. Core_R_WaitForFrame waits on it before the
@@ -126,6 +138,11 @@ struct R_Sokol_Window {
 
    // rjf: last state
    Vec2S32 last_resolution;
+
+   // This window's frame as it is drawn. Only the pacing window's becomes
+   // Core_R_LastFrameStats - see Core_R_WaitForFrame.
+   R_FrameStats stats;
+   U64          frame_end_us;
 };
 
 typedef struct R_Sokol_Tex2D R_Sokol_Tex2D;
@@ -158,16 +175,15 @@ typedef struct R_Sokol_Uniforms {
 // Globals
 local_persist R_Sokol_State*      _sokol_state;
 local_persist R_Sokol_D3D11State* _d3d11_state;
-#define R_SOKOL_WINDOW_CAP 8
-local_persist R_Sokol_Window      _windows[R_SOKOL_WINDOW_CAP];
+local_persist R_Sokol_Window*     _first_window; // every equipped window
+local_persist R_Sokol_Window*     _free_window;
+local_persist R_Sokol_Window*     _pacing_window; // the one the last Core_R_WaitForFrame waited for, 0 before any
 local_persist Arena*              _frame_arena;
 local_persist S64                 _frame;
+local_persist U64                 _frame_begin_us; // the last Core_R_BeginFrame: where each window's build_ms counts from
 
-// Frame stats: the frame being drawn, and the last one finished. See R_FrameStats.
-local_persist R_FrameStats _frame_stats;
+// Frame stats: the last finished frame of the pacing window. See R_FrameStats.
 local_persist R_FrameStats _frame_stats_last;
-local_persist U64          _frame_begin_us;
-local_persist U64          _frame_end_us;
 
 // Messages waiting for Core_R_TakeMessages. See R_MessageList.
 #define R_MESSAGE_CAP 256
@@ -182,7 +198,7 @@ local_persist read_only R_Sokol_Tex2D  r_sokol_tex2d_nil = {.next = &r_sokol_tex
 local_persist read_only R_Sokol_Buffer r_sokol_buffer_nil = {.next = &r_sokol_buffer_nil};
 
 void _SokolTraceHookCallBack_BeginPass(const sg_pass* pass, void* user_data);
-void _SokolTraceHookCallBack_EndPass();
+void _SokolTraceHookCallBack_EndPass(void* user_data);
 void _SokolTraceHookCallBack_ApplyPipeline(sg_pipeline pip, void* user_data);
 
 // Sokol's own diagnostics. Each is kept for Core_R_TakeMessages, which is how it
@@ -198,7 +214,7 @@ void _SokolTraceHookCallBack_ApplyPipeline(sg_pipeline pip, void* user_data);
 //
 // Two call sites: initial creation and the resize path, which throws both the
 // backbuffer and its view away and makes new ones.
-#if BUILD_DEBUG
+#ifdef SOKOL_DEBUG
 static void _R_SetDebugName(ID3D11DeviceChild* child, String8 name) {
    local_persist const GUID debug_name_guid = {0x429b8c22, 0x9188, 0x4b0c, {0x87, 0x42, 0xac, 0xb0, 0xbf, 0x85, 0xc2, 0x00}};
 
@@ -312,16 +328,6 @@ R_Handle Core_R_Sokol_HandleFromBuffer(R_Sokol_Buffer* buffer) {
    R_Handle handle = {0};
    handle.u64[0] = (U64)buffer;
    return handle;
-}
-
-// A zero handle is the first window, for callers from before there could be
-// more than one.
-static R_Sokol_Window* _R_SokolWindowFromHandle(R_Handle handle) {
-   R_Sokol_Window* r_window = (R_Sokol_Window*)handle.u64[0];
-   if (r_window == 0) {
-      r_window = &_windows[0];
-   }
-   return r_window;
 }
 
 void Core_R_Init(CmdLine* cmdline) {
@@ -770,22 +776,26 @@ void Core_R_Init(CmdLine* cmdline) {
    }
 }
 
+static R_Sokol_Window* _R_Sokol_WindowFromHandle(R_Handle handle) {
+   return (R_Sokol_Window*)handle.u64[0];
+}
+
+// The D3D11 objects a window made for itself. Its sokol stage image is
+// sokol's, released by sg_shutdown or by Core_R_WindowUnequip.
+static void _R_Sokol_WindowReleaseD3D11(R_Sokol_Window* r_window) {
+   // The view goes before the texture it views, so the count it holds is
+   // gone before we drop ours.
+   D3D11_SAFE_RELEASE(r_window->framebuffer_rtv);
+   D3D11_SAFE_RELEASE(r_window->framebuffer);
+   if (r_window->frame_latency_waitable != 0) {
+      CloseHandle(r_window->frame_latency_waitable);
+      r_window->frame_latency_waitable = 0;
+   }
+   D3D11_SAFE_RELEASE(r_window->d3d11_swapchain);
+}
+
 R_Handle Core_R_WindowEquip(WM_Window window) {
-   R_Handle        res = {0};
-   R_Sokol_Window* r_window = 0;
-   for (U64 i = 0; i < R_SOKOL_WINDOW_CAP; i += 1) {
-      if (!_windows[i].in_use) {
-         r_window = &_windows[i];
-         break;
-      }
-   }
-   if (r_window == 0) {
-      sh_message(1, str8_lit("Fatal Error"), str8_lit("Too many windows equipped for rendering. The process is terminating."));
-      abort_self(1);
-   }
-   MemoryZeroStruct(r_window);
-   r_window->in_use = 1;
-   res.u64[0] = (U64)r_window;
+   R_Handle res = {0};
 
    //- rjf: map os window handle -> hwnd
    HWND hwnd = {0};
@@ -793,6 +803,18 @@ R_Handle Core_R_WindowEquip(WM_Window window) {
       W32_WM_Window* w32_layer_window = w32_wm_window_from_handle(window);
       hwnd = w32_layer_window->hwnd;
    }
+
+   R_Sokol_Window* r_window = _free_window;
+   if (r_window != 0) {
+      _free_window = r_window->next;
+      MemoryZeroStruct(r_window);
+   }
+   else {
+      r_window = push_array(_sokol_state->arena, R_Sokol_Window, 1);
+   }
+   r_window->next = _first_window;
+   _first_window  = r_window;
+   res.u64[0]     = (U64)r_window;
 
    //- rjf: create d3d11 swapchain
    DXGI_SWAP_CHAIN_DESC1 swapchain_desc = {0};
@@ -885,49 +907,41 @@ R_Handle Core_R_WindowEquip(WM_Window window) {
    return res;
 }
 
-// Lets go of what Core_R_WindowEquip made for the window: its stage image, its
-// backbuffer and its swap chain. Before the OS window itself is closed, and
-// between frames.
-static void _R_SokolWindowRelease(R_Sokol_Window* r_window) {
-   if (!r_window->in_use) {
+// Before the window itself is closed: its swap chain is made on its HWND.
+void Core_R_WindowUnequip(WM_Window window, R_Handle window_equip) {
+   UnusedVariable(window);
+   R_Sokol_Window* r_window = _R_Sokol_WindowFromHandle(window_equip);
+   if (r_window == 0) {
       return;
    }
 
-   if (r_window->stage_image_write_view.id) {
-      sg_destroy_view(r_window->stage_image_write_view);
-   }
-   if (r_window->stage_image_read_view.id) {
-      sg_destroy_view(r_window->stage_image_read_view);
-   }
-   if (r_window->stage_image.id) {
-      sg_destroy_image(r_window->stage_image);
-   }
-
-   // Nothing may still have the backbuffer bound when it goes.
+   // Nothing may still be bound to its back buffer when it goes.
    ID3D11DeviceContext1* ctx = _d3d11_state->device_ctx;
    ctx->lpVtbl->OMSetRenderTargets(ctx, 0, 0, 0);
    ctx->lpVtbl->ClearState(ctx);
    ctx->lpVtbl->Flush(ctx);
+
+   if (r_window->stage_image_write_view.id)
+      sg_destroy_view(r_window->stage_image_write_view);
+   if (r_window->stage_image_read_view.id)
+      sg_destroy_view(r_window->stage_image_read_view);
+   if (r_window->stage_image.id)
+      sg_destroy_image(r_window->stage_image);
    sg_reset_state_cache();
 
-   // The view goes before the texture it views.
-   D3D11_SAFE_RELEASE(r_window->framebuffer_rtv);
-   D3D11_SAFE_RELEASE(r_window->framebuffer);
-   if (r_window->frame_latency_waitable != 0) {
-      CloseHandle(r_window->frame_latency_waitable);
-      r_window->frame_latency_waitable = 0;
-   }
-   D3D11_SAFE_RELEASE(r_window->d3d11_swapchain);
+   _R_Sokol_WindowReleaseD3D11(r_window);
 
-   MemoryZeroStruct(r_window);
-}
-
-void Core_R_WindowUnequip(WM_Window window, R_Handle window_equip) {
-   UnusedVariable(window);
-   if (window_equip.u64[0] == 0) {
-      return;
+   for (R_Sokol_Window** w = &_first_window; *w != 0; w = &(*w)->next) {
+      if (*w == r_window) {
+         *w = r_window->next;
+         break;
+      }
    }
-   _R_SokolWindowRelease(_R_SokolWindowFromHandle(window_equip));
+   if (_pacing_window == r_window) {
+      _pacing_window = 0;
+   }
+   r_window->next = _free_window;
+   _free_window   = r_window;
 }
 
 sg_pixel_format _R_Tex2DFormatToSokolPixelFormat(R_Tex2DFormat fmt) {
@@ -1200,32 +1214,25 @@ void Core_R_BufferRelease(R_Handle handle) {
 }
 
 void Core_R_BeginFrame(void) {
-   // no-op
+   _frame_begin_us = now_time_us();
 }
 
-// Blocks until the swap chain can take a frame that will be shown at the next
-// vblank: called at the top of the app's loop, before it reads input, so what
-// was typed is read as late as possible and drawn in the very next frame.
-// Without it Present does the waiting, after the frame is built, and every
-// key waits one more frame. The timeout keeps a minimized or occluded window,
-// whose frames are never shown, from stopping the loop.
+// Blocks until the window's swap chain can take a frame that will be shown at
+// the next vblank: called at the top of the app's loop, before it reads input,
+// so what was typed is read as late as possible and drawn in the very next
+// frame. Without it Present does the waiting, after the frame is built, and
+// every key waits one more frame. The timeout keeps a minimized or occluded
+// window, whose frames are never shown, from stopping the loop.
 //
-// With more than one window, every one of their swap chains: each is presented
-// once a frame, and one not waited on would make its Present do the waiting.
-void Core_R_WaitForFrame(void) {
-   if (_d3d11_state == 0) {
-      return;
-   }
-   HANDLE waitables[R_SOKOL_WINDOW_CAP];
-   DWORD  waitable_count = 0;
-   for (U64 i = 0; i < R_SOKOL_WINDOW_CAP; i += 1) {
-      if (_windows[i].in_use && _windows[i].frame_latency_waitable != 0) {
-         waitables[waitable_count] = _windows[i].frame_latency_waitable;
-         waitable_count += 1;
-      }
-   }
-   if (waitable_count != 0) {
-      WaitForMultipleObjectsEx(waitable_count, waitables, TRUE, 100, TRUE);
+// That window paces the loop from then on: any other window is presented
+// only when its swap chain has room, never waited for (Core_R_WindowEndFrame),
+// and the pacing window's frame is the one Core_R_LastFrameStats gives.
+void Core_R_WaitForFrame(R_Handle window_equip) {
+   R_Sokol_Window* r_window = _R_Sokol_WindowFromHandle(window_equip);
+   _pacing_window           = r_window;
+
+   if (r_window != 0 && r_window->frame_latency_waitable != 0) {
+      WaitForSingleObjectEx(r_window->frame_latency_waitable, 100, TRUE);
    }
 }
 
@@ -1258,13 +1265,17 @@ void Core_R_EndFrame(void) {
 
    _sokol_state->first_pending_destroy_tex2d = 0;
    _sokol_state->first_pending_destory_buffer = 0;
+
+   // Here, once a frame, not per window: a frame may draw several.
+   arena_clear(_frame_arena);
+   ++_frame;
 }
 
 // This is for setting up staging buffers. Will only allocate new stageing buffer
 // upon window resizing or intial loop. Creating stage buffers also helps with effects
 // and compositing.
 void Core_R_WindowBeginFrame(WM_Window window, R_Handle window_equip) {
-   R_Sokol_Window* r_window = _R_SokolWindowFromHandle(window_equip);
+   R_Sokol_Window* r_window = _R_Sokol_WindowFromHandle(window_equip);
 
    // No LogScopeBegin here, and no matching End in Core_R_WindowEndFrame.
    //
@@ -1280,10 +1291,9 @@ void Core_R_WindowBeginFrame(WM_Window window, R_Handle window_equip) {
    Rng2F32 client_rect = wm_client_rect_from_window(window);
    Vec2S32 screen_res = {{(S32)(client_rect.x1 - client_rect.x0), (S32)(client_rect.y1 - client_rect.y0)}};
 
-   MemoryZeroStruct(&_frame_stats);
-   _frame_stats.frame_index = (U64)_frame;
-   _frame_stats.window_size = screen_res;
-   _frame_begin_us = now_time_us();
+   MemoryZeroStruct(&r_window->stats);
+   r_window->stats.frame_index = (U64)_frame;
+   r_window->stats.window_size = screen_res;
 
    //- rjf: check for resolution change and if so resize
    B32 resize_done = 0;
@@ -1380,7 +1390,7 @@ void Core_R_WindowBeginFrame(WM_Window window, R_Handle window_equip) {
       r_window->sokol_swapchain.d3d11.render_view = r_window->framebuffer_rtv;
    }
 
-   _frame_stats.resized = resize_done;
+   r_window->stats.resized = resize_done;
 
    sg_begin_pass(&(sg_pass){.action = _sokol_state->clear_dark_grey,
                             .attachments = {.colors[0] = r_window->stage_image_write_view},
@@ -1389,10 +1399,23 @@ void Core_R_WindowBeginFrame(WM_Window window, R_Handle window_equip) {
 
 void Core_R_WindowEndFrame(WM_Window window, R_Handle window_equip) {
    UnusedVariable(window);
-   R_Sokol_Window* r_window = _R_SokolWindowFromHandle(window_equip);
+   R_Sokol_Window* r_window = _R_Sokol_WindowFromHandle(window_equip);
    sg_end_pass();
 
-   { // Begin final pass to framebuffer for display
+   // The pacing window was waited for (Core_R_WaitForFrame), so its swap chain
+   // has room for a frame and Present does not wait. Any other window is only
+   // asked: while its swap chain has no room, its back buffer is left alone
+   // and this frame of it is not presented, so a second window never adds a
+   // wait to the loop. After 100 ms without room it is presented anyway, as
+   // the pacing window is when its wait times out (minimized or occluded).
+   B32 pacing  = (_pacing_window == 0 || _pacing_window == r_window);
+   B32 present = 1;
+   if (!pacing && _d3d11_state->vsync && r_window->frame_latency_waitable != 0) {
+      B32 has_room = (WaitForSingleObject(r_window->frame_latency_waitable, 0) == WAIT_OBJECT_0);
+      present      = has_room || now_time_us() >= r_window->frame_end_us + 100000;
+   }
+
+   if (present) { // Begin final pass to framebuffer for display
       sg_begin_pass(&(sg_pass){
           .action = (sg_pass_action){
               .colors[0] = {
@@ -1415,7 +1438,7 @@ void Core_R_WindowEndFrame(WM_Window window, R_Handle window_equip) {
       sg_apply_bindings(&bind);
 
       sg_draw(0, 4, 1);
-      _frame_stats.draw_count += 1;
+      r_window->stats.draw_count += 1;
 
       sg_end_pass();
    }
@@ -1427,15 +1450,21 @@ void Core_R_WindowEndFrame(WM_Window window, R_Handle window_equip) {
       present_flags |= DXGI_PRESENT_ALLOW_TEARING;
    }
    U64 present_begin_us = now_time_us();
-   HRESULT result = IDXGISwapChain_Present(r_window->d3d11_swapchain, _d3d11_state->vsync, present_flags);
-   AssertHR(result);
+   if (present) {
+      HRESULT result = IDXGISwapChain_Present(r_window->d3d11_swapchain, _d3d11_state->vsync, present_flags);
+      AssertHR(result);
+   }
 
    U64 end_us = now_time_us();
-   _frame_stats.build_ms = (F32)(present_begin_us - _frame_begin_us) / 1000.f;
-   _frame_stats.present_ms = (F32)(end_us - present_begin_us) / 1000.f;
-   _frame_stats.frame_ms = _frame_end_us != 0 ? (F32)(end_us - _frame_end_us) / 1000.f : 0;
-   _frame_end_us = end_us;
-   _frame_stats_last = _frame_stats;
+   r_window->stats.build_ms   = (F32)(present_begin_us - _frame_begin_us) / 1000.f;
+   r_window->stats.present_ms = (F32)(end_us - present_begin_us) / 1000.f;
+   r_window->stats.frame_ms   = r_window->frame_end_us != 0 ? (F32)(end_us - r_window->frame_end_us) / 1000.f : 0;
+   if (present) {
+      r_window->frame_end_us = end_us;
+   }
+   if (pacing) {
+      _frame_stats_last = r_window->stats;
+   }
 
 #ifdef SOKOL_DEBUG
    // Here rather than only in Core_R_TakeMessages, so they get this frame's index.
@@ -1443,16 +1472,13 @@ void Core_R_WindowEndFrame(WM_Window window, R_Handle window_equip) {
 #endif
 
    // No LogScopeEnd - see the note in Core_R_WindowBeginFrame.
-
-   arena_clear(_frame_arena);
-   ++_frame;
 }
 
 void Core_R_WindowSubmit(WM_Window window, R_Handle window_equip, R_PassList* passes) {
-   UnusedVariable(window_equip);
+   R_FrameStats* stats = &_R_Sokol_WindowFromHandle(window_equip)->stats;
    for (R_PassNode* pass_n = passes->first; pass_n != 0; pass_n = pass_n->next) {
       R_Pass* pass = &pass_n->v;
-      _frame_stats.pass_count += 1;
+      stats->pass_count += 1;
 
       switch (pass->kind) {
       default: {
@@ -1484,9 +1510,9 @@ void Core_R_WindowSubmit(WM_Window window, R_Handle window_equip, R_PassList* pa
          sg_apply_uniforms(0, &SG_RANGE(uniforms));
 
          sg_draw(0, 4, params->num_rects /*instances*/); // Since indexed rendering middle param asks for number of indices used. See sokol and search 'elements' for detail on draw call
-         _frame_stats.draw_count += 1;
-         _frame_stats.rect_count += (U64)params->num_rects;
-         _frame_stats.upload_bytes += params->rects.byte_count;
+         stats->draw_count += 1;
+         stats->rect_count += (U64)params->num_rects;
+         stats->upload_bytes += params->rects.byte_count;
       } break;
 
       case R_PassKind_UI: {
@@ -1579,9 +1605,9 @@ void Core_R_WindowSubmit(WM_Window window, R_Handle window_equip, R_PassList* pa
             sg_apply_bindings(&bind);
 
             sg_draw(0, 4, inst_count);
-            _frame_stats.draw_count += 1;
-            _frame_stats.rect_count += inst_count_u64;
-            _frame_stats.upload_bytes += total;
+            stats->draw_count += 1;
+            stats->rect_count += inst_count_u64;
+            stats->upload_bytes += total;
          }
 
          { // @Added(clip stack) Leave the scissor open for whatever draws next.
@@ -1722,21 +1748,9 @@ void Core_R_Shutdown(void) {
 
    _sokol_state->first_pending_destroy_tex2d = 0;
 
-   // Release the objects we created ourselves. The view goes before the texture
-   // it views, so the count it holds is gone before we drop ours.
-   for (U64 i = 0; i < R_SOKOL_WINDOW_CAP; i += 1) {
-      R_Sokol_Window* r_window = &_windows[i];
-      if (!r_window->in_use) {
-         continue;
-      }
-      D3D11_SAFE_RELEASE(r_window->framebuffer_rtv);
-      D3D11_SAFE_RELEASE(r_window->framebuffer);
-      if (r_window->frame_latency_waitable != 0) {
-         CloseHandle(r_window->frame_latency_waitable);
-         r_window->frame_latency_waitable = 0;
-      }
-      D3D11_SAFE_RELEASE(r_window->d3d11_swapchain);
-      MemoryZeroStruct(r_window);
+   // Release the objects we created ourselves: every window still equipped first.
+   for (R_Sokol_Window* r_window = _first_window; r_window != 0; r_window = r_window->next) {
+      _R_Sokol_WindowReleaseD3D11(r_window);
    }
    D3D11_SAFE_RELEASE(_d3d11_state->dxgi_factory);
    D3D11_SAFE_RELEASE(_d3d11_state->dxgi_adapter);
@@ -1762,7 +1776,7 @@ void Core_R_Shutdown(void) {
    // which are not leaks and which otherwise bury the ones that are. DETAIL
    // gives the type and the debug name - see Core_R_SetDebugName, and sokol sets
    // its own from the .label in a resource desc.
-#if BUILD_DEBUG
+#ifdef SOKOL_DEBUG
    {
       IDXGIDebug1* dxgi_debug = 0;
 
@@ -1788,8 +1802,8 @@ void _SokolTraceHookCallBack_BeginPass(const sg_pass* pass, void* user_data) {
          sg_image img = sg_query_view_image(v);
 
          // 3) Identify which offscreen target (compare sg_image ids you own)
-         for (U64 i = 0; i < R_SOKOL_WINDOW_CAP; i += 1) {
-            if (_windows[i].in_use && img.id == _windows[i].stage_image.id) {
+         for (R_Sokol_Window* r_window = _first_window; r_window != 0; r_window = r_window->next) {
+            if (img.id == r_window->stage_image.id) {
                active_buffer = str8_lit("stage image");
             }
          }
@@ -1817,5 +1831,6 @@ void _SokolTraceHookCallBack_ApplyPipeline(sg_pipeline pip, void* user_data) {
    UnusedVariable(shader_desc);
 }
 
-void _SokolTraceHookCallBack_EndPass() {
+void _SokolTraceHookCallBack_EndPass(void* user_data) {
+   UnusedVariable(user_data);
 }

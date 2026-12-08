@@ -599,6 +599,48 @@ ChildProcessKill(ChildProcess process) {
    }
 }
 
+// Ends the processes pid started, and theirs. A process counts only when its
+// parent id is pid and it was created after pid's process (parent_created):
+// Windows hands a finished process's id to new ones, so an older process with
+// that parent id belongs to someone else. Each one's children go before it,
+// while it is still alive, so its id cannot have gone to another process.
+internal void
+W32_ChildProcessKillChildrenOf(DWORD pid, FILETIME parent_created, U32 depth) {
+   HANDLE snapshot = depth < 16 ? CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) : INVALID_HANDLE_VALUE;
+   if (snapshot == INVALID_HANDLE_VALUE) {
+      return;
+   }
+   PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
+   for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+      if (entry.th32ParentProcessID != pid || entry.th32ProcessID == pid) {
+         continue;
+      }
+      HANDLE child = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+      if (child == 0) {
+         continue;
+      }
+      FILETIME created, exited, kernel, user;
+      if (GetProcessTimes(child, &created, &exited, &kernel, &user) && CompareFileTime(&created, &parent_created) >= 0) {
+         W32_ChildProcessKillChildrenOf(entry.th32ProcessID, created, depth + 1);
+         TerminateProcess(child, 1);
+      }
+      CloseHandle(child);
+   }
+   CloseHandle(snapshot);
+}
+
+exported void
+ChildProcessKillTree(ChildProcess process) {
+   W32_Process* w32_proc = (W32_Process*)PtrFromInt(process.u64[0]);
+   if (w32_proc->status.running) {
+      FILETIME created, exited, kernel, user;
+      if (GetProcessTimes(w32_proc->info.hProcess, &created, &exited, &kernel, &user)) {
+         W32_ChildProcessKillChildrenOf(w32_proc->info.dwProcessId, created, 0);
+      }
+   }
+   ChildProcessKill(process);
+}
+
 exported U64
 PIDFromChildProcess(ChildProcess process) {
    W32_Process* w32_proc = (W32_Process*)PtrFromInt(process.u64[0]);
@@ -614,10 +656,61 @@ StatusFromChildProcess(ChildProcess process) {
 }
 
 ////////////////////////////////////////////////////////////////
+//~ bgz: Files
+
+exported B32
+CopyFilePath(String8 dst, String8 src) {
+   B32 result = copy_file_path(dst, src);
+   return result;
+}
+
+exported StringMatchFlags
+PathMatchFlags(void) {
+   return StringMatchFlag_CaseInsensitive | StringMatchFlag_SlashInsensitive;
+}
+
+////////////////////////////////
+//~ bgz: Threads
+
+exported void
+SetThreadLowPriority(void) {
+   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+}
+
+////////////////////////////////
 //~ bgz: Other Processes
 
 exported B32
 ProcessIsRunning(String8 exe_name) {
+   B32 result = ProcessRunningCount(exe_name) != 0;
+   return result;
+}
+
+exported U64
+ProcessRunningCount(String8 exe_name) {
+   U64    result = 0;
+   HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+
+   if (snapshot != INVALID_HANDLE_VALUE) {
+      Temp           scratch = scratch_begin(0, 0);
+      PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
+
+      for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+         String8 name = str8_from_16(scratch.arena, str16_cstring((U16*)entry.szExeFile));
+         if (str8_match(name, exe_name, StringMatchFlag_CaseInsensitive)) {
+            result += 1;
+         }
+      }
+
+      scratch_end(scratch);
+      CloseHandle(snapshot);
+   }
+
+   return result;
+}
+
+exported B32
+ProcessIDIsRunning(U32 pid, String8 exe_name) {
    B32    result = 0;
    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 
@@ -625,9 +718,12 @@ ProcessIsRunning(String8 exe_name) {
       Temp           scratch = scratch_begin(0, 0);
       PROCESSENTRY32W entry = {.dwSize = sizeof(entry)};
 
-      for (BOOL more = Process32FirstW(snapshot, &entry); more && !result; more = Process32NextW(snapshot, &entry)) {
-         String8 name = str8_from_16(scratch.arena, str16_cstring((U16*)entry.szExeFile));
-         result = str8_match(name, exe_name, StringMatchFlag_CaseInsensitive);
+      for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+         if (entry.th32ProcessID == pid) {
+            String8 name = str8_from_16(scratch.arena, str16_cstring((U16*)entry.szExeFile));
+            result = str8_match(name, exe_name, StringMatchFlag_CaseInsensitive);
+            break;
+         }
       }
 
       scratch_end(scratch);
@@ -653,9 +749,89 @@ ProgramPathFromName(Arena* arena, String8 name) {
    return result;
 }
 
+exported String8
+ProgramFileName(Arena* arena, String8 name) {
+   String8 result = push_str8f(arena, "%S.exe", name);
+   return result;
+}
+
+exported String8
+SharedLibraryFileName(Arena* arena, String8 name) {
+   String8 result = push_str8f(arena, "%S.dll", name);
+   return result;
+}
+
+exported String8
+ShellScriptCommand(Arena* arena, String8 name) {
+   String8 result = push_str8f(arena, "%S.bat", name);
+   return result;
+}
+
+exported String8
+ShellCommandRunWithFallback(Arena* arena, String8 program, String8 arguments, String8 fallback_program, String8 started_path, String8 quit_path) {
+   Temp scratch = scratch_begin(&arena, 1);
+
+   // cmd's own commands (if exist, del) want backslashes in a path.
+   program          = path_convert_slashes(scratch.arena, program, PathStyle_WindowsAbsolute);
+   fallback_program = path_convert_slashes(scratch.arena, fallback_program, PathStyle_WindowsAbsolute);
+   started_path     = path_convert_slashes(scratch.arena, started_path, PathStyle_WindowsAbsolute);
+   quit_path        = path_convert_slashes(scratch.arena, quit_path, PathStyle_WindowsAbsolute);
+
+   // /b: in the caller's console rather than a new one. A new console is
+   // handed to Windows Terminal when that is the default terminal, and the
+   // process start waits on is then only the hand-off, gone in a moment.
+   //
+   // The arguments go in as written: one quoted whole ("-profile:C:\a b\x")
+   // reaches the program as one argument.
+   String8 result = push_str8f(scratch.arena, "start /wait /b \"\" \"%S\"%s%S", program, arguments.size != 0 ? " " : "", arguments);
+   if (fallback_program.size != 0) {
+      result = push_str8f(scratch.arena, "%S & (if exist \"%S\" if not exist \"%S\" start /b \"\" \"%S\") & del /Q \"%S\" 2>NUL",
+                          result, started_path, quit_path, fallback_program, quit_path);
+   }
+
+   result = push_str8_copy(arena, result);
+   scratch_end(scratch);
+   return result;
+}
+
 exported void
 AllowOtherProcessToTakeFocus(void) {
    AllowSetForegroundWindow(ASFW_ANY);
+}
+
+////////////////////////////////////////////////////////////////
+//~ bgz: Console
+
+exported void
+ConsoleAttachToParent(void) {
+   if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+      freopen("CONOUT$", "w", stdout);
+      freopen("CONOUT$", "w", stderr);
+   }
+}
+
+#include <io.h>    // _setmode, _fileno
+#include <fcntl.h> // _O_BINARY
+
+exported void
+StdioSetBinary(void) {
+   _setmode(_fileno(stdin), _O_BINARY);
+   _setmode(_fileno(stdout), _O_BINARY);
+}
+
+////////////////////////////////////////////////////////////////
+//~ bgz: Entry Point
+
+// What raddebugger's wWinMain does (rad/win32/base/win32_base.c), from a dll:
+// the arguments come from Windows rather than from the C runtime's startup,
+// which is the app's.
+internal void
+EntryPointCaller(void) {
+   int     argc = 0;
+   WCHAR** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+   CoInitializeEx(0, COINIT_APARTMENTTHREADED);
+   w32_entry_point_caller(argc, argv);
+   LocalFree(argv);
 }
 
 ////////////////////////////////////////////////////////////////
@@ -1241,10 +1417,10 @@ W32_CrashReportThread(LPVOID unused) {
 
       PWSTR description = 0;
       if (thread != 0 && get_thread_description != 0 && SUCCEEDED(get_thread_description(thread, &description)) && description != 0) {
-         char name[256] = {0};
-         WideCharToMultiByte(CP_UTF8, 0, description, -1, name, sizeof(name) - 1, 0, 0);
-         if (name[0] != 0) {
-            W32_CrashReportF(" %s", name);
+         char thread_name[256] = {0};
+         WideCharToMultiByte(CP_UTF8, 0, description, -1, thread_name, sizeof(thread_name) - 1, 0, 0);
+         if (thread_name[0] != 0) {
+            W32_CrashReportF(" %s", thread_name);
          }
          LocalFree(description);
       }

@@ -30,6 +30,8 @@
 # define BUILD_TESTS 0
 #endif
 
+#include "build_config.h"
+
 // bgz lib
 #include "bgz_inc.h"
 
@@ -184,7 +186,7 @@ _Main_RepaintFrame(void) {
 
    if (app_state != 0 && !_frame_running) {
       // The swap chain takes no frame it was not waited for.
-      Core_R_WaitForFrame();
+      Core_R_WaitForFrame(app_state->window_eqp);
 
       Temp         temp = TempBegin(app_state->frame_arena);
       WM_EventList events = *app_state->events;
@@ -282,7 +284,7 @@ _EntryPoint(CmdLine* cmdline) {
    Core_WM_WindowFocus(app_state.window);
 
    while (!app_state.quit) {
-      Core_R_WaitForFrame(); // vsync
+      Core_R_WaitForFrame(app_state.window_eqp); // vsync
 
       events = Core_WM_GetEvents(app_state.frame_arena, 0);
       _Main_RunFrame(&app_state);
@@ -295,7 +297,7 @@ _EntryPoint(CmdLine* cmdline) {
       // frame drawn for its old size, stretched, until the next one.
       if (app_state.fullscreen != _fullscreen_set) {
          _fullscreen_set = app_state.fullscreen;
-         Core_WM_WindowSetFullscreen(app_state.window, _fullscreen_set);
+         Core_WM_WindowSetMaximized(app_state.window, _fullscreen_set);
       }
 
       // Also between frames: a window is not opened or closed while one of
@@ -332,6 +334,11 @@ _EntryPoint(CmdLine* cmdline) {
 int main(int argc, char** argv) {
    UnusedVariable(argc);
    UnusedVariable(argv);
+
+#if !BUILD_TESTS
+   // So the log reaches the console it was started from.
+   ConsoleAttachToParent();
+#endif
 
    CoreMainThreadEntry(_EntryPoint, _Main_RepaintFrame);
    return _main_exit_code;

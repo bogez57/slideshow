@@ -101,6 +101,23 @@ Str8SkipChopWhitespace(String8 string) {
    return result;
 }
 
+exported U64
+U64FromStr8Digits(String8 string, U64* digit_count) {
+   U64 result = 0;
+   U64 count  = 0;
+
+   for (; count < string.size && '0' <= string.str[count] && string.str[count] <= '9'; count += 1) {
+      U64 digit = (U64)(string.str[count] - '0');
+      result    = result > (max_U64 - digit) / 10 ? max_U64 : result * 10 + digit;
+   }
+
+   if (digit_count != 0) {
+      *digit_count = count;
+   }
+
+   return result;
+}
+
 exported String8
 Str8SkipLastSlash(String8 string) {
    String8 result = str8_skip_last_slash(string);

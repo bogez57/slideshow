@@ -391,7 +391,6 @@ Video_Close(Video_Video* video) {
 
    Video_DecoderClose(video->decoder);
    Core_R_Tex2DRelease(video->texture);
-   CondVarRelease(video->wake_decode);
    MutexRelease(video->mutex);
    ArenaRelease(video->arena);
 }

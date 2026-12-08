@@ -17,4 +17,6 @@
 
 #if OS_WINDOWS
 # include "../win32/base/win32_base.c"
+#elif OS_LINUX
+# include "../linux/base/linux_base.c"
 #endif

@@ -26,6 +26,10 @@ entry_point(CmdLine* cmdline) {
    AsyncLanesEnd();
 }
 
+// Hands the process to raddebugger's entry point for this OS, which calls
+// entry_point above. Defined in win32_base.c and linux_base.c.
+internal void EntryPointCaller(void);
+
 // Called by raddebugger's update() (rad/base/base_entry_point.c), which its
 // window manager calls on WM_SIZE and WM_PAINT.
 internal B32
@@ -41,16 +45,5 @@ exported void
 CoreMainThreadEntry(CORE_EntryPointFunctionType* entry, CORE_FrameFunctionType* frame) {
    core_app_entry_point = entry;
    core_app_frame = frame;
-#if OS_WINDOWS
-   // What raddebugger's wWinMain does (rad/win32/base/win32_base.c), from a dll:
-   // the arguments come from Windows rather than from the C runtime's startup,
-   // which is the app's.
-   int argc = 0;
-   WCHAR** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-   CoInitializeEx(0, COINIT_APARTMENTTHREADED);
-   w32_entry_point_caller(argc, argv);
-   LocalFree(argv);
-#else
-# error CoreMainThreadEntry not implemented for this OS.
-#endif
+   EntryPointCaller();
 }

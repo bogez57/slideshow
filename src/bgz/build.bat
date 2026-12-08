@@ -44,7 +44,8 @@ if errorlevel 1 (
 ::   link_dll   links the object into a dll
 ::   libs       the Windows libraries bgz needs
 ::
-:: No -Wno- flags: bgz is held to every warning the compile line turns on.
+:: -Wno-initializer-overrides: a later field of an initializer may set one an
+:: earlier set (ArenaAlloc's defaults, then the caller's), as the editor's build.
 :: raddebugger's code is held to its own warnings, not ours, by the pragma
 :: around it in build.c.
 set "bin=_bin"
@@ -52,7 +53,7 @@ set "bin=_bin"
 set "opt=/Od"
 if "%o2%"=="1" set "opt=/O2"
 
-set "compile=clang-cl /nologo /Z7 %opt% /W4 /arch:AVX /clang:-mcx16 /diagnostics:caret /clang:-Wincompatible-pointer-types /clang:-Werror=incompatible-pointer-types"
+set "compile=clang-cl /nologo /Z7 %opt% /W4 /arch:AVX /clang:-mcx16 /diagnostics:caret /clang:-Wincompatible-pointer-types /clang:-Werror=incompatible-pointer-types -Wno-initializer-overrides"
 set "link_dll=link /nologo /DLL /DEBUG:FULL /INCREMENTAL:NO"
 set "libs=kernel32.lib user32.lib UxTheme.lib dwmapi.lib winmm.lib ole32.lib dxgi.lib dxguid.lib advapi32.lib winhttp.lib"
 

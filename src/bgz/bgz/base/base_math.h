@@ -44,6 +44,16 @@ exported Rng1U64 MRangeFromNIdxMCount(U64 n_idx, U64 n_count, U64 m_count);
 #define ModF32(a, b) mod_f32((a), (b))
 #define PowF32(b, e) pow_f32((b), (e))
 
+#define AbsF64(v)    abs_f64(v)
+#define CeilF64(v)   ceil_f64(v)
+#define FloorF64(v)  floor_f64(v)
+#define RoundF64(v)  round_f64(v)
+#define ModF64(a, b) mod_f64((a), (b))
+#define PowF64(b, e) pow_f64((b), (e))
+#define SqrtF64(v)   sqrt_f64(v)
+#define LogF64(v)    log(v) // natural; raddebugger has none
+#define Log10F64(v)  log10(v)
+
 #define R2F32P(x, y, z, w) R2F32(V2F32((x), (y)), V2F32((z), (w)))
 
 #endif // BGZ_BASE_MATH_H

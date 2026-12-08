@@ -17,6 +17,8 @@ What is here:
 - `socket/` and `http/` (and their win32 halves) are copied but not built:
   nothing uses them. See `src/core/bgz/build.c`.
 - `linux/` - the linux halves of base, window_manager, shell and socket (not built)
+- `x64/x64_exceptions.h` - x64 exception codes and page fault flags, which
+  `linux/base/linux_base.h` includes. Added later from the same commit.
 - `third_party/` - `martins_hash/`, `martins_memfun/`, `radsort/`, `xxHash/`,
   `stb/stb_sprintf.h`, `stb/stb_image.h`
 

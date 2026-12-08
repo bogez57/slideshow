@@ -25,8 +25,13 @@ exported FileID         IDFromFilePath(String8 path);
 exported B32            FilePathExists(String8 path);
 exported B32            DeleteFileAtPath(String8 path);
 exported B32            ReplaceFilePath(String8 dst, String8 src);
-exported B32            CopyFilePath(String8 dst, String8 src);
+exported B32            CopyFilePath(String8 dst, String8 src); // per OS (win32_base.c, linux_base.c): raddebugger's Linux copy_file_path is not usable
 exported B32            MakeDirectory(String8 path);
+
+// How Str8Match compares two paths on this OS: either slash, and on Windows
+// any case - there Main.c and main.c are one file, on Linux two.
+exported StringMatchFlags PathMatchFlags(void);
+
 exported String8        DataFromFilePath(Arena* arena, String8 path);
 exported B32            WriteDataToFilePath(String8 path, String8 data);
 

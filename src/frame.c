@@ -111,9 +111,6 @@ FR_LocalFolder(Arena* arena) {
 ////////////////////////////////
 //~ bgz: the log's file and the console
 
-// The console, for a run started from one: the one file to change for
-// another OS.
-#include "frame_win32.c"
 
 
 void
@@ -144,15 +141,15 @@ FR_CloseLogFile(void) {
 }
 
 void
-FR_WriteLogs(LogScopeResult logs) {
+FR_WriteLogs(LogResult logs) {
    Temp scratch = ScratchBegin(0, 0);
 
-   char* prefixes[LogMsgKind_COUNT] = {0};
-   prefixes[LogMsgKind_Info] = ">>> ";
-   prefixes[LogMsgKind_UserError] = "!!! ";
-   prefixes[LogMsgKind_UserWarning] = "??? ";
+   char* prefixes[LogKind_COUNT] = {0};
+   prefixes[LogKind_Info] = ">>> ";
+   prefixes[LogKind_UserError] = "!!! ";
+   prefixes[LogKind_UserWarning] = "??? ";
 
-   for (U64 kind = 0; kind < LogMsgKind_COUNT; kind += 1) {
+   for (U64 kind = 0; kind < LogKind_COUNT; kind += 1) {
       // A line at a time, each with what kind it is in front.
       String8 text = logs.strings[kind];
       U64     pos = 0;
@@ -170,7 +167,7 @@ FR_WriteLogs(LogScopeResult logs) {
             _frame_state.log_file_off += FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + out.size), out.str);
          }
          // And to the console, for a run started from one.
-         FR_WriteConsole(out);
+         StdoutWrite(out);
       }
    }
 
@@ -186,7 +183,7 @@ _FR_PrintOpHistory(void) {
    if (!FileMatch(_frame_state.log_file, FileZero())) {
       _frame_state.log_file_off += FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + text.size), text.str);
    }
-   FR_WriteConsole(text);
+   StdoutWrite(text);
    ScratchEnd(scratch);
 }
 

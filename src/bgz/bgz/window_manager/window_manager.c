@@ -39,6 +39,11 @@ Core_WM_WindowFirstPaint(WM_Window window) {
 }
 
 exported void
+Core_WM_WindowClose(WM_Window window) {
+   wm_window_close(window);
+}
+
+exported void
 Core_WM_WindowFocus(WM_Window window) {
    wm_window_focus(window);
 }
@@ -69,22 +74,6 @@ Core_WM_WindowIsMinimized(WM_Window window) {
 exported void
 Core_WM_WindowSetMinimized(WM_Window window, B32 minimized) {
    wm_window_set_minimized(window, minimized);
-}
-
-exported void
-Core_WM_WindowClose(WM_Window window) {
-   wm_window_close(window);
-}
-
-exported B32
-Core_WM_WindowIsFullscreen(WM_Window window) {
-   B32 result = wm_window_is_fullscreen(window);
-   return result;
-}
-
-exported void
-Core_WM_WindowSetFullscreen(WM_Window window, B32 fullscreen) {
-   wm_window_set_fullscreen(window, fullscreen);
 }
 
 exported void
@@ -198,20 +187,28 @@ Core_WM_SetCursor(WM_Cursor cursor) {
    wm_set_cursor(cursor);
 }
 
+// Per OS, below. raddebugger's clipboard functions do nothing when the
+// clipboard cannot be opened, which on Windows is often: so bgz has its own
+// there, which keep trying for a while.
+internal String8 WM_ClipboardGetText(Arena* arena);
+internal void    WM_ClipboardSetText(String8 string);
+
 exported String8
 Core_WM_GetClipboardText(Arena* arena) {
-   String8 result = wm_get_clipboard_text(arena);
+   String8 result = WM_ClipboardGetText(arena);
    return result;
 }
 
 exported void
 Core_WM_SetClipboardText(String8 string) {
-   wm_set_clipboard_text(string);
+   WM_ClipboardSetText(string);
 }
 
 // bgz's own window manager functions that need the OS, one file per OS.
 #if OS_WINDOWS
 # include "../win32/window_manager/win32_window_manager.c" // relative: through -I it would find rad's
+#elif OS_LINUX
+# include "../linux/window_manager/linux_window_manager.c" // relative: through -I it would find rad's
 #else
 # error bgz window manager not implemented for this OS.
 #endif

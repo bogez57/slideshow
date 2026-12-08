@@ -58,6 +58,28 @@ _Pragma("clang diagnostic ignored \"-Wunknown-pragmas\"")
 #endif
 
 ////////////////////////////////
+//~ bgz: Optimization off, for a stretch of code
+//
+// In an optimized mode (development, release, debug_app's core) the debugger
+// shows locals as optimized away and steps out of order. Put these around the
+// functions being chased and build again: what is between them is compiled
+// unoptimized, and the rest stays fast. Whole functions only - both lines go
+// outside a function body. Not to be left in. raddebugger's
+// NO_OPTIMIZE_BEGIN is the same pragma, but only when BUILD_DEBUG is 0.
+//
+//   OPTIMIZE_OFF_BEGIN
+//   void Thing_UnderSuspicion(void) { ... }
+//   OPTIMIZE_OFF_END
+
+#if COMPILER_CLANG
+# define OPTIMIZE_OFF_BEGIN _Pragma("clang optimize off")
+# define OPTIMIZE_OFF_END   _Pragma("clang optimize on")
+#else
+# define OPTIMIZE_OFF_BEGIN
+# define OPTIMIZE_OFF_END
+#endif
+
+////////////////////////////////
 //~ bgz: raddebugger's Core
 //
 // bgz's functions for raddebugger's core (rad/base/base_core.h). Each only
@@ -74,6 +96,9 @@ exported TxtPt  TxtPtMax(TxtPt a, TxtPt b);
 exported TxtRng TxtRngMake(TxtPt min, TxtPt max);
 
 #define Axis2Flip(a) axis2_flip(a)
+
+// cmp is int (*)(const void* a, const void* b): below 0 when a goes first.
+#define QuickSort(ptr, count, element_size, cmp) quick_sort((ptr), (count), (element_size), (cmp))
 
 #define InsAtomicU64Eval(x)                  ins_atomic_u64_eval(x)
 #define InsAtomicU64IncEval(x)               ins_atomic_u64_inc_eval(x)

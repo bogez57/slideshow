@@ -41,10 +41,8 @@ void FR_CloseLogFile(void);
 
 // What a log scope gathered, to the log's file and the console: what went
 // wrong marked !!!, warnings ???, the rest >>>.
-void FR_WriteLogs(LogScopeResult logs);
+void FR_WriteLogs(LogResult logs);
 
-// text to the console as it is, if the run has one (frame_win32.c).
-void FR_WriteConsole(String8 text);
 
 // Makes the deck again from the editor's text if that has changed, and reads
 // the file again if something else has written it. Nothing for a folder of

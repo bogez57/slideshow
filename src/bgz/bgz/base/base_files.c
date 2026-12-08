@@ -4,9 +4,15 @@
 ////////////////////////////////
 //~ bgz: raddebugger's Files
 
+// Opened to write, an existing file is emptied first, as Windows does
+// (CREATE_ALWAYS); raddebugger's Linux file_open keeps its old bytes, so a
+// shorter write would leave the end of what was there.
 exported File
 FileOpen(AccessFlags flags, String8 path) {
    File result = file_open(flags, path);
+   if ((flags & AccessFlag_Write) && !(flags & AccessFlag_Append) && !file_match(result, file_zero())) {
+      file_set_size(result, 0);
+   }
    return result;
 }
 
@@ -88,12 +94,6 @@ ReplaceFilePath(String8 dst, String8 src) {
 }
 
 exported B32
-CopyFilePath(String8 dst, String8 src) {
-   B32 result = copy_file_path(dst, src);
-   return result;
-}
-
-exported B32
 MakeDirectory(String8 path) {
    B32 result = make_directory(path);
    return result;
@@ -105,9 +105,16 @@ DataFromFilePath(Arena* arena, String8 path) {
    return result;
 }
 
+// Through FileOpen, not raddebugger's write_data_to_file_path, for the same
+// reason.
 exported B32
 WriteDataToFilePath(String8 path, String8 data) {
-   B32 result = write_data_to_file_path(path, data);
+   B32  result = 0;
+   File file = FileOpen(AccessFlag_Write, path);
+   if (!file_match(file, file_zero())) {
+      result = file_write(file, r1u64(0, data.size), data.str) == data.size;
+      file_close(file);
+   }
    return result;
 }
 

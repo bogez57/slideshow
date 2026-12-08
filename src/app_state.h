@@ -56,7 +56,8 @@ struct App_State {
    Presenter_State presenter;
 
    // The main window is fullscreen. main.c makes the window so, between
-   // frames.
+   // frames: maximized, as the editor's are - bgz has no fullscreen, so its
+   // title bar and the taskbar still show.
    B32 fullscreen;
 
    Deck_Deck* deck;

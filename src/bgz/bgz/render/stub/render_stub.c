@@ -1,67 +1,111 @@
 // Copyright (c) Epic Games Tools
 // Licensed under the MIT license (https://opensource.org/license/mit/)
 
-//- rjf: top-level layer initialization
+////////////////////////////////
+//~ bgz: Render, stub
+//
+// Draws nothing: for an OS with no backend yet (Linux - see bgz/build.c).
+// Every handle it gives out is non-zero, so callers take it as made.
 
-void R_Init(CmdLine *cmdln) {
+exported void
+Core_R_Init(CmdLine* cmdline) {
+   UnusedVariable(cmdline);
 }
 
-R_Handle R_WindowEquip(WM_Window window) {
-	R_Handle handle = {0};
-	handle.u64[0] = 1;
-	return handle;
+exported R_Handle
+Core_R_WindowEquip(WM_Window window) {
+   UnusedVariable(window);
+   R_Handle result = {{1}};
+   return result;
 }
 
-void R_WindowUnEuqip(WM_Window window, R_Handle window_equip) {
+exported void
+Core_R_WindowUnequip(WM_Window window, R_Handle window_equip) {
+   UnusedVariable(window);
+   UnusedVariable(window_equip);
 }
 
-R_Handle R_Tex2DAlloc(R_ResourceKind kind, Vec2S32 size, R_Tex2DFormat format, void *data) {
-	R_Handle handle = {0};
-	handle.u64[0] = 1;
-	return handle;
+exported R_Handle
+Core_R_Tex2DAlloc(R_ResourceKind kind, Vec2S32 size, R_Tex2DFormat format, void* data) {
+   UnusedVariable(kind);
+   UnusedVariable(size);
+   UnusedVariable(format);
+   UnusedVariable(data);
+   R_Handle result = {{1}};
+   return result;
 }
 
-void R_Tex2DRelease(R_Handle texture) {
+exported void
+Core_R_Tex2DRelease(R_Handle texture) {
+   UnusedVariable(texture);
 }
 
-R_ResourceKind R_KindFromTex2D(R_Handle texture) {
-	return R_ResourceKind_Static;
+exported void
+Core_R_FillTex2DRegion(R_Handle texture, Rng2S32 subrect, void* data) {
+   UnusedVariable(texture);
+   UnusedVariable(subrect);
+   UnusedVariable(data);
 }
 
-Vec2S32 R_SizeFromTex2D(R_Handle texture) {
-	return v2s32(1, 1);
+exported R_Handle
+Core_R_BufferAlloc(R_ResourceKind kind, U64 size, void* data) {
+   UnusedVariable(kind);
+   UnusedVariable(size);
+   UnusedVariable(data);
+   R_Handle result = {{1}};
+   return result;
 }
 
-R_Tex2DFormat R_FormatFromTex2D(R_Handle texture) {
-	return R_Tex2DFormat_RGBA8;
+exported void
+Core_R_BufferRelease(R_Handle buffer) {
+   UnusedVariable(buffer);
 }
 
-void R_FillTex2DRegion(R_Handle texture, Rng2S32 subrect, void *data) {
+exported void
+Core_R_BeginFrame(void) {
 }
 
-R_Handle R_BufferAlloc(R_ResourceKind kind, U64 size, void *data) {
-	R_Handle handle = {0};
-	handle.u64[0] = 1;
-	return handle;
+exported void
+Core_R_EndFrame(void) {
 }
 
-void R_BufferRelease(R_Handle buffer) {
+exported void
+Core_R_WaitForFrame(R_Handle window_equip) {
+   UnusedVariable(window_equip);
 }
 
-void R_BeginFrame(void) {
+exported void
+Core_R_WindowBeginFrame(WM_Window window, R_Handle window_equip) {
+   UnusedVariable(window);
+   UnusedVariable(window_equip);
 }
 
-void R_EndFrame(void) {
+exported void
+Core_R_WindowEndFrame(WM_Window window, R_Handle window_equip) {
+   UnusedVariable(window);
+   UnusedVariable(window_equip);
 }
 
-void R_WindowBeginFrame(WM_Window window, R_Handle window_equip) {
+exported void
+Core_R_WindowSubmit(WM_Window window, R_Handle window_equip, R_PassList* passes) {
+   UnusedVariable(window);
+   UnusedVariable(window_equip);
+   UnusedVariable(passes);
 }
 
-void R_WindowEndFrame(WM_Window window, R_Handle window_equip) {
+exported R_FrameStats
+Core_R_LastFrameStats(void) {
+   R_FrameStats result = {0};
+   return result;
 }
 
-void R_WindowSubmit(WM_Window window, R_Handle window_equip, R_PassList *passes) {
+exported R_MessageList
+Core_R_TakeMessages(Arena* arena) {
+   UnusedVariable(arena);
+   R_MessageList result = {0};
+   return result;
 }
 
-void R_Shutdown(void) {
+exported void
+Core_R_Shutdown(void) {
 }

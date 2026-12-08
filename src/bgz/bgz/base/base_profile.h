@@ -15,14 +15,9 @@
 #endif
 
 #if BGZ_PROFILE_SPALL
-#if defined(__clang__)
-# pragma clang diagnostic push
-# pragma clang diagnostic ignored "-Weverything"
-#endif
+COMPILER_WARNINGS_OFF
 #include "third_party/spall.h"
-#if defined(__clang__)
-# pragma clang diagnostic pop
-#endif
+COMPILER_WARNINGS_ON
 #undef ProfBegin
 #undef ProfBeginDynamic
 #undef ProfEnd

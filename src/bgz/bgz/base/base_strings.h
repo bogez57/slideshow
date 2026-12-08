@@ -29,6 +29,12 @@ exported String8             Str8SkipLastSlash(String8 string);
 exported String8             Str8ChopLastSlash(String8 string);
 exported String8             Str8SkipLastDot(String8 string);
 
+// The whole number a string starts with: its decimal digits up to the first
+// character that is not one. digit_count, when given, is how many there were -
+// 0 when it does not start with a digit, string.size when it is all digits.
+// A number too big for a U64 is max_U64.
+exported U64                 U64FromStr8Digits(String8 string, U64* digit_count);
+
 exported String8             PushStr8Copy(Arena* arena, String8 s);
 exported String8             PushStr8FV(Arena* arena, char* fmt, va_list args);
 exported String8             PushStr8F(Arena* arena, char* fmt, ...);

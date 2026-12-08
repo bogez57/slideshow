@@ -77,7 +77,7 @@ set "includes=-Isrc\bgz\rad -Isrc\bgz\bgz -Isrc\bgz -Isrc -I%ffmpeg%\include"
 set "defines=-D_USE_MATH_DEFINES -Dstrdup=_strdup -Dgnu_printf=printf"
 :: The one warning turned off: an initializer that leaves out trailing fields,
 :: which C zeroes.
-set "warnings=-Wno-missing-field-initializers"
+set "warnings=-Wno-missing-field-initializers -Wno-initializer-overrides"
 ::--- (end) flags ------------------------------------------
 
 ::--- (begin) checks -----------------------------------------

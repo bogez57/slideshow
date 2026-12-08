@@ -11,26 +11,11 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 
-// What raddebugger's base reads to know what it is being built into. Set here,
-// not in a file of the program's: bgz.dll is the same whichever program
-// links it. Anything left out takes raddebugger's default - see the end of
-// rad/base/base_context_cracking.h.
-//
-// A program with a window: raddebugger's update() calls frame() only when
-// this is set. A program without one passes no frame function to
-// CoreMainThreadEntry (bgz/base/base_entry_point.h).
-#define OS_FEATURE_GRAPHICAL 1
-
-// raddebugger's own async thread group (rad/base/base_entry_point.c) stays off:
-// bgz runs its own - see bgz/base/base_async.h.
-#define NEED_ASYNC 0
+#include "../build_config.h"
 
 // raddebugger's code is held to raddebugger's warnings (its build.bat), not
 // to bgz's -Werror -Wconversion -Wshadow (bgz's build.bat).
-#if defined(__clang__)
-# pragma clang diagnostic push
-# pragma clang diagnostic ignored "-Weverything"
-#endif
+COMPILER_WARNINGS_OFF
 
 //- raddebugger: headers
 #include "rad/base/base_inc.h"
@@ -38,13 +23,19 @@
 #include "rad/shell/shell_inc.h"
 
 //- raddebugger: implementations
+// On Linux raddebugger's base has main(); in core it is called by
+// CoreMainThreadEntry (bgz/linux/base/linux_base.c), and the app has main().
+#if OS_LINUX
+# define main rad_linux_main
+#endif
 #include "rad/base/base_inc.c"
+#if OS_LINUX
+# undef main
+#endif
 #include "rad/window_manager/window_manager_inc.c"
 #include "rad/shell/shell_inc.c"
 
-#if defined(__clang__)
-# pragma clang diagnostic pop
-#endif
+COMPILER_WARNINGS_ON
 
 //- bgz: headers
 #include "bgz/base/base_inc.h"
@@ -55,14 +46,9 @@
 #include "bgz/render/render_core.h"
 
 // raddebugger's, after bgz's render header and held to its warnings like the rest of rad.
-#if defined(__clang__)
-# pragma clang diagnostic push
-# pragma clang diagnostic ignored "-Weverything"
-#endif
+COMPILER_WARNINGS_OFF
 #include "rad/font_provider/font_provider_inc.h"
-#if defined(__clang__)
-# pragma clang diagnostic pop
-#endif
+COMPILER_WARNINGS_ON
 
 #include "bgz/font_provider/font_provider.h"
 #include "bgz/font_cache/font_cache.h"
@@ -75,16 +61,17 @@
 #include "bgz/shell/shell.c"
 #include "bgz/http/http.c"
 #include "bgz/render/render_core.c"
-#include "bgz/render/sokol/render_sokol.c"
+#if OS_WINDOWS
+# include "bgz/render/sokol/render_sokol.c"
+#elif OS_LINUX
+# include "bgz/render/sokol_gl/render_sokol_gl.c"
+#else
+# include "bgz/render/stub/render_stub.c"
+#endif
 
-#if defined(__clang__)
-# pragma clang diagnostic push
-# pragma clang diagnostic ignored "-Weverything"
-#endif
+COMPILER_WARNINGS_OFF
 #include "rad/font_provider/font_provider_inc.c"
-#if defined(__clang__)
-# pragma clang diagnostic pop
-#endif
+COMPILER_WARNINGS_ON
 
 #include "bgz/font_provider/font_provider.c"
 #include "bgz/font_cache/font_cache.c"
