@@ -23,8 +23,6 @@
 
 #define _CRT_SECURE_NO_WARNINGS
 
-#include <stdio.h> // printf: the log, to the console as well as its file (FR_WriteLogs)
-
 // bgz lib
 #include "bgz_inc.h"
 

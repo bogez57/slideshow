@@ -1016,7 +1016,7 @@ PRIVATE void
 _View_DrawThickLine(Vec2F32 a, Vec2F32 b, F32 thickness, Vec4F32 color) {
    F32 dx = b.x - a.x;
    F32 dy = b.y - a.y;
-   F32 length = sqrtf(dx * dx + dy * dy);
+   F32 length = Length2F32(V2F32(dx, dy));
    F32 half = thickness * 0.5f;
    U64 count = Min((U64)(length / Max(thickness * 0.3f, 0.5f)) + 1, 4096);
    for (U64 i = 0; i <= count; i += 1) {
@@ -1070,7 +1070,7 @@ _View_DrawShape(Deck_Picture* shape, Rng2F32 rect, F32 scale, Vec4F32 accent, F3
       // side of the way it comes.
       F32 dx = to.x - from.x;
       F32 dy = to.y - from.y;
-      F32 length = sqrtf(dx * dx + dy * dy);
+      F32 length = Length2F32(V2F32(dx, dy));
       if (shape->shape == Deck_ShapeKind_Arrow && length > 0) {
          F32 head = Min(thickness * 5.0f, length * 0.5f);
          F32 back_x = -dx / length;

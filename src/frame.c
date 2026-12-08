@@ -136,6 +136,10 @@ FR_WholePath(Arena* arena, String8 path) {
 ////////////////////////////////
 //~ bgz: the log
 
+// The console, for a run started from one: the one file to change for
+// another OS.
+#include "frame_win32.c"
+
 String8
 FR_LocalFolder(Arena* arena) {
    String8 result = PushStr8F(arena, "%S\\local", GetProcessInfo()->binary_path);
@@ -200,7 +204,7 @@ FR_WriteLogs(LogScopeResult logs) {
                 FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + out.size), out.str);
          }
          // And to the console, for a run started from one.
-         printf("%.*s", Str8VArg(out));
+         _FR_WriteConsole(out);
       }
    }
 
@@ -217,7 +221,7 @@ _FR_PrintOpHistory(void) {
       _frame_state.log_file_off +=
           FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + text.size), text.str);
    }
-   printf("%.*s", Str8VArg(text));
+   _FR_WriteConsole(text);
    ScratchEnd(scratch);
 }
 
@@ -701,8 +705,9 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
 // start when it comes - with the slide, once the slide's fade is over - in
 // the order they play (Deck_Slide's anims): the first at once, one with
 // "after" once all before it of the press are VIEW_ANIM_DONE of the way, the
-// others together with the one before. Come to with its presses in already - a step back from the next
-// slide - what has played shows at its end, and plays nothing again. A
+// others together with the one before. Come to with its presses in already
+// - a step back from the next slide - what has played shows at its end, and
+// plays nothing again. A
 // piece with an animation on the press it comes in on is not seen until one
 // of those starts; one on a later press plays it in again from nothing.
 PRIVATE void
