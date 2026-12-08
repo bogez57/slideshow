@@ -31,7 +31,7 @@ struct App_State {
    FNT_Tag   ui_icon_font; // raddebugger's icon font, data\fonts\Icons.ttf. The zero tag without it: no icons
    // What is logged (LogInfoF, LogUserErrorF) is gathered a frame at a time
    // and written to local\logs\slideshow_log.txt beside the program, and to
-   // the console (log_file\log_file.h).
+   // the console (frame.c).
    Log* log;
 
    // This frame's events, on frame_arena. The list is main.c's, which fills
@@ -111,8 +111,6 @@ struct App_State {
    // opened lately and what is in a folder, to pick a deck from.
    Open_State open;
 
-   // The decks opened lately (recents\recents.h).
-   Recents_State recents;
 
    // A change of slide fades the old one out as the new one comes in. The
    // fade is of the change made at slide_changed_us; how far through it is

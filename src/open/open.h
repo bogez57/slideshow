@@ -26,6 +26,12 @@ struct Open_State {
 
    Arena*  arena;  // folder
    String8 folder; // whole, from the drive. Empty: the list of drives
+
+   // The decks opened lately, the latest first, as whole paths, on
+   // recents_arena. Kept in a file in the program's local folder from one
+   // run to the next. Written at the start, and when a deck opens.
+   Arena*       recents_arena;
+   String8Array recents;
 };
 
 // A line of the open screen.
@@ -51,6 +57,12 @@ struct Open_Row {
 // build, and takes its clicks and wheel. Both push state ops.
 void Open_Input(const App_State* app_state, StateOp_List* ops);
 void Open_Build(const App_State* app_state, Vec2F32 window_dim);
+
+// The decks opened lately: read from their file once, at the start (main.c),
+// and path put first among them and written out, from the op helper that
+// opens a deck.
+void Open_LoadRecents(App_State* app_state);
+void Open_RememberDeck(App_State* app_state, String8 path);
 
 //- bgz: state ops, pushed with StateOp_<Name>(ops)
 

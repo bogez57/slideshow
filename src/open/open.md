@@ -9,6 +9,7 @@ In `App_State`'s `open`, an `Open_State`, changed by the ops below:
 - `show`: the panel is up.
 - `pending`, `pending_size`, `pending_is_new`, `discards`: a deck that was to be opened over unsaved changes. The panel's foot asks what to do with them: save and open, discard and open, or cancel.
 - `arena`, `folder`: the folder shown.
+- `recents`, `recents_arena`: the decks opened lately, the latest first, as whole paths, up to 8. Kept in `recent.txt` in the program's local folder from one run to the next: the panel lists them, and a start with nothing on the command line opens the first. Written at the start and when a deck opens, not by an op of its own.
 
 The panel's own, `_open_view` in open.c, written with no op:
 
@@ -20,9 +21,11 @@ The panel's own, `_open_view` in open.c, written with no op:
 
 - `Open_Input`: its keys. Pushes ops.
 - `Open_Build`: the panel, in FrameWork's UI build, with its clicks and wheel. Reads the folder into the rows, and pushes ops.
+- `Open_LoadRecents`: reads the decks opened lately from their file. Once, at the start. Paths no longer there are left out.
+- `Open_RememberDeck`: puts a deck first among them and writes the file. Not being able to write it loses only the list.
 - Ops: `Open_Show` (puts the panel up, in the folder of the deck that is open), `Open_Close`, `Open_GoToFolder`, `Open_NewDeck` (makes a text deck and opens it), `Open_Resolve` (the answer to unsaved changes: saves or lets them go, and opens the deck that was waiting). Opening a deck is app_state.c's `App_OpenPath`.
 
 ## Used by
 
-- frame.c: Ctrl+O, and its input and build while it is up.
-- main.c: the first run, with no deck opened before.
+- frame.c: Ctrl+O, and its input and build while it is up; opening a deck remembers it.
+- main.c: reads the decks opened lately at the start, then opens the first; the first run, with no deck opened before.

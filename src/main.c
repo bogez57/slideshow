@@ -42,7 +42,6 @@
 
 #include "state_ops/state_ops.h"
 #include "ui_build/ui_build.h"
-#include "log_file/log_file.h"
 #include "image/image.h"
 #include "audio/audio.h"
 #include "audio/audio_device.h"
@@ -61,7 +60,6 @@
 #include "place/place.h"
 #include "present/present.h"
 #include "presenter/presenter.h"
-#include "recents/recents.h"
 #include "slide_video/slide_video.h"
 #include "vim/vim.h"
 #include "app_state.h" // after the layers' headers: it holds their types
@@ -85,13 +83,11 @@
 #include "edit/edit.c"
 #include "editor/editor.c"
 #include "image/image.c"
-#include "log_file/log_file.c"
 #include "look/look.c"
 #include "open/open.c"
 #include "place/place.c"
 #include "present/present.c"
 #include "presenter/presenter.c"
-#include "recents/recents.c"
 #include "slide_video/slide_video.c"
 #include "state_ops/state_ops.c"
 #include "text/text.c"
@@ -229,7 +225,7 @@ _EntryPoint(CmdLine* cmdline) {
    app_state.log = LogAlloc();
    LogSelect(app_state.log);
    LogScopeBegin();
-   LogFile_Open();
+   FR_OpenLogFile();
 
    app_state.fonts = Text_OpenFonts();
 
@@ -252,12 +248,12 @@ _EntryPoint(CmdLine* cmdline) {
    // Sound, before any deck: a deck's videos take a voice each as they open.
    Audio_Init();
 
-   Recents_Load(&app_state);
+   Open_LoadRecents(&app_state);
    if (cmdline->inputs.first != 0) {
       FR_OpenPath(&app_state, cmdline->inputs.first->string);
-   } else if (app_state.recents.paths.count != 0) {
+   } else if (app_state.open.recents.count != 0) {
       Temp    scratch = ScratchBegin(0, 0);
-      String8 last = PushStr8Copy(scratch.arena, app_state.recents.paths.v[0]); // opening it makes the list again
+      String8 last = PushStr8Copy(scratch.arena, app_state.open.recents.v[0]); // opening it makes the list again
       FR_OpenPath(&app_state, last);
       ScratchEnd(scratch);
    } else {
@@ -275,7 +271,7 @@ _EntryPoint(CmdLine* cmdline) {
    // draws until the loop handles the WM_PAINT that showing it sends.
    {
       Temp temp = TempBegin(app_state.frame_arena);
-      LogFile_Write(LogScopeEnd(app_state.frame_arena));
+      FR_WriteLogs(LogScopeEnd(app_state.frame_arena));
       TempEnd(temp);
    }
 
@@ -324,7 +320,7 @@ _EntryPoint(CmdLine* cmdline) {
    if (app_state.deck_watch != 0) {
       FileWatchClose(app_state.deck_watch);
    }
-   LogFile_Close();
+   FR_CloseLogFile();
 
    Core_R_Shutdown();
 }

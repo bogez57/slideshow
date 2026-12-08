@@ -86,7 +86,7 @@ set "warnings=-Wno-missing-field-initializers"
 :: App_State* is an op (it is given the ops too), a layer's private helper
 :: (its name starts with _), or one of state_writers. And nothing casts to a
 :: writable App_State*.
-set "state_writers=FrameWork FR_OpenPath FR_SyncDeck Recents_Load Recents_Remember Copy_Start Copy_Update Copy_CancelAll SlideVideo_Update Edit_ScrollText Caret_Click Edit_KeepPicked Vim_EditorOpened Vim_StartTyping Vim_AfterTextMouse"
+set "state_writers=FrameWork FR_OpenPath FR_SyncDeck Open_LoadRecents Open_RememberDeck Copy_Start Copy_Update Copy_CancelAll SlideVideo_Update Edit_ScrollText Caret_Click Edit_KeepPicked Vim_EditorOpened Vim_StartTyping Vim_AfterTextMouse"
 (for %%n in (%state_writers%) do echo :%%n^() > %bin%\state_writers.txt
 findstr /S /R /N /C:"^[A-Za-z][A-Za-z0-9_]*(App_State\*" src\*.c | findstr /V /C:"StateOp_List" | findstr /V /I /L /G:%bin%\state_writers.txt > %bin%\state_check.txt
 findstr /S /N /C:"(App_State*)" /C:"(App_State *)" src\*.c >> %bin%\state_check.txt

@@ -45,6 +45,10 @@ struct FR_State {
 
    // Counts the frames, for the op history (state_ops\state_ops.h).
    U64 frame_idx;
+
+   // The log's file for this run, and how much has been written to it.
+   File log_file;
+   U64  log_file_off;
 };
 
 PRIVATE FR_State _frame_state;
@@ -102,6 +106,88 @@ FR_LocalFolder(Arena* arena) {
       MakeDirectory(result);
    }
    return result;
+}
+
+////////////////////////////////
+//~ bgz: the log's file and the console
+
+// The console, for a run started from one: the one file to change for
+// another OS.
+#include "frame_win32.c"
+
+
+void
+FR_OpenLogFile(void) {
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 folder = PushStr8F(scratch.arena, "%S\\logs", FR_LocalFolder(scratch.arena));
+   if (!FilePathExists(folder)) {
+      MakeDirectory(folder);
+   }
+
+   // The last run's log is kept, one back: it is the one wanted after a run
+   // that went wrong.
+   String8 path = PushStr8F(scratch.arena, "%S\\slideshow_log.txt", folder);
+   if (FilePathExists(path)) {
+      CopyFilePath(PushStr8F(scratch.arena, "%S\\slideshow_log_previous.txt", folder), path);
+   }
+
+   // ShareRead: it can be read while the program runs.
+   _frame_state.log_file = FileOpen(AccessFlag_Write | AccessFlag_ShareRead, path);
+   _frame_state.log_file_off = 0;
+
+   ScratchEnd(scratch);
+}
+
+void
+FR_CloseLogFile(void) {
+   FileClose(_frame_state.log_file);
+}
+
+void
+FR_WriteLogs(LogScopeResult logs) {
+   Temp scratch = ScratchBegin(0, 0);
+
+   char* prefixes[LogMsgKind_COUNT] = {0};
+   prefixes[LogMsgKind_Info] = ">>> ";
+   prefixes[LogMsgKind_UserError] = "!!! ";
+   prefixes[LogMsgKind_UserWarning] = "??? ";
+
+   for (U64 kind = 0; kind < LogMsgKind_COUNT; kind += 1) {
+      // A line at a time, each with what kind it is in front.
+      String8 text = logs.strings[kind];
+      U64     pos = 0;
+      while (pos < text.size) {
+         U64 line_start = pos;
+         while (pos < text.size && text.str[pos] != '\n') pos += 1;
+         String8 line = Str8SkipChopWhitespace(Str8Substr(text, R1U64(line_start, pos)));
+         pos += 1;
+         if (line.size == 0) {
+            continue;
+         }
+
+         String8 out = PushStr8F(scratch.arena, "%s%S\n", prefixes[kind], line);
+         if (!FileMatch(_frame_state.log_file, FileZero())) {
+            _frame_state.log_file_off += FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + out.size), out.str);
+         }
+         // And to the console, for a run started from one.
+         FR_WriteConsole(out);
+      }
+   }
+
+   ScratchEnd(scratch);
+}
+
+// F9: the op history (state_ops\state_ops.h), to the log's file and the
+// console as it is, its columns kept: not a line of the log each.
+PRIVATE void
+_FR_PrintOpHistory(void) {
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 text = StateOp_HistoryText(scratch.arena, 0);
+   if (!FileMatch(_frame_state.log_file, FileZero())) {
+      _frame_state.log_file_off += FileWrite(_frame_state.log_file, R1U64(_frame_state.log_file_off, _frame_state.log_file_off + text.size), text.str);
+   }
+   FR_WriteConsole(text);
+   ScratchEnd(scratch);
 }
 
 ////////////////////////////////
@@ -205,7 +291,7 @@ FR_OpenPath(App_State* app_state, String8 path) {
    // text deck that has not been saved yet is not.
    String8 opened = is_text ? deck->file : deck->folder;
    if (opened.size != 0 && FilePathExists(opened)) {
-      Recents_Remember(app_state, opened);
+      Open_RememberDeck(app_state, opened);
    }
 
    return 1;
@@ -388,7 +474,7 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
 
    // On every screen. What is up to here: this frame's input is not in it.
    if (Core_WM_KeyPress(app_state->events, app_state->window, 0, WM_Key_F9)) {
-      LogFile_WriteOpHistory();
+      _FR_PrintOpHistory();
    }
 
    // Input can change which screen is up, so that is asked again for drawing.
@@ -453,5 +539,5 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
    Core_D_SubmitBucket(app_state->window, app_state->window_eqp, bucket);
    Assert(!BUILD_DEBUG || _FR_StateCheckMatches(&check, app_state));
 
-   LogFile_Write(LogScopeEnd(app_state->frame_arena));
+   FR_WriteLogs(LogScopeEnd(app_state->frame_arena));
 }

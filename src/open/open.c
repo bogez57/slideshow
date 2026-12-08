@@ -163,7 +163,7 @@ _Open_Scan(const App_State* app_state) {
    Deck_SortNames(decks);
 
    //- bgz: the rows
-   U64       recent_count = Min(app_state->recents.paths.count, _OPEN_RECENTS_SHOWN);
+   U64       recent_count = Min(app_state->open.recents.count, _OPEN_RECENTS_SHOWN);
    U64       row_cap = recent_count + folders.count + decks.count + 12;
    Open_Row* rows = PushArray(arena, Open_Row, row_cap);
    U64       row_count = 0;
@@ -175,7 +175,7 @@ _Open_Scan(const App_State* app_state) {
    {
       B32 has_label = 0;
       for (U64 i = 0; i < recent_count; i += 1) {
-         String8 path = app_state->recents.paths.v[i];
+         String8 path = app_state->open.recents.v[i];
          if (FilePathExists(path)) {
             if (!has_label) {
                _Open_PushRow(arena, rows, &row_count, row_cap, Open_RowKind_Label, Str8Lit("Recent"), Str8Zero());
@@ -765,6 +765,86 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
    } else if (UI_Clicked(backdrop_signal)) {
       StateOp_Open_Close(app_state->op_list);
    }
+
+   ScratchEnd(scratch);
+}
+
+////////////////////////////////
+//~ bgz: the decks opened lately
+
+// How many are kept.
+#define _OPEN_RECENTS_MAX 8
+
+// In the program's local folder, beside it, so that it goes where the
+// program goes and is found wherever the program is started from.
+PRIVATE String8
+_Open_RecentsFilePath(Arena* arena) {
+   Temp    scratch = ScratchBegin(&arena, 1);
+   String8 result = PushStr8F(arena, "%S\\recent.txt", FR_LocalFolder(scratch.arena));
+   ScratchEnd(scratch);
+   return result;
+}
+
+void
+Open_LoadRecents(App_State* app_state) {
+   if (app_state->open.recents_arena == 0) {
+      app_state->open.recents_arena = ArenaAlloc();
+   }
+   Arena* arena = app_state->open.recents_arena;
+   ArenaClear(arena);
+
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 data = DataFromFilePath(scratch.arena, _Open_RecentsFilePath(scratch.arena));
+
+   // A path a line. Ones that are no longer there are left out.
+   String8List paths = {0};
+   U64         pos = 0;
+   while (pos < data.size && paths.node_count < _OPEN_RECENTS_MAX) {
+      U64 line_start = pos;
+      while (pos < data.size && data.str[pos] != '\n') pos += 1;
+      String8 line = Str8SkipChopWhitespace(Str8Substr(data, R1U64(line_start, pos)));
+      pos += 1;
+      if (line.size != 0 && FilePathExists(line)) {
+         Str8ListPush(arena, &paths, PushStr8Copy(arena, line));
+      }
+   }
+   app_state->open.recents = Str8ArrayFromList(arena, &paths);
+
+   ScratchEnd(scratch);
+}
+
+void
+Open_RememberDeck(App_State* app_state, String8 path) {
+   if (app_state->open.recents_arena == 0) {
+      app_state->open.recents_arena = ArenaAlloc();
+   }
+   Temp scratch = ScratchBegin(0, 0);
+
+   // The new list is put together apart from the old, which is in the arena
+   // the new one is about to have.
+   String8List paths = {0};
+   Str8ListPush(scratch.arena, &paths, FR_WholePath(scratch.arena, path));
+   for (U64 i = 0; i < app_state->open.recents.count && paths.node_count < _OPEN_RECENTS_MAX; i += 1) {
+      if (!Str8Match(app_state->open.recents.v[i], paths.first->string, StringMatchFlag_CaseInsensitive)) {
+         Str8ListPush(scratch.arena, &paths, PushStr8Copy(scratch.arena, app_state->open.recents.v[i]));
+      }
+   }
+
+   String8List lines = {0};
+   for (String8Node* node = paths.first; node != 0; node = node->next) {
+      Str8ListPush(scratch.arena, &lines, node->string);
+      Str8ListPush(scratch.arena, &lines, Str8Lit("\n"));
+   }
+   // Not being able to write it loses only the list.
+   WriteDataToFilePath(_Open_RecentsFilePath(scratch.arena), Str8ListJoin(scratch.arena, &lines, 0));
+
+   Arena* arena = app_state->open.recents_arena;
+   ArenaClear(arena);
+   String8List kept = {0};
+   for (String8Node* node = paths.first; node != 0; node = node->next) {
+      Str8ListPush(arena, &kept, PushStr8Copy(arena, node->string));
+   }
+   app_state->open.recents = Str8ArrayFromList(arena, &kept);
 
    ScratchEnd(scratch);
 }

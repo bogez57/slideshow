@@ -27,7 +27,7 @@ _Tests_Check(B32 passed, char* expr, char* file, int line) {
       // Straight to the console, not the log: the failure has to be on screen
       // before the break below.
       Temp scratch = ScratchBegin(0, 0);
-      LogFile_WriteConsole(PushStr8F(scratch.arena, "TEST FAILED  %s:%d\n             %s\n", file, line, expr));
+      FR_WriteConsole(PushStr8F(scratch.arena, "TEST FAILED  %s:%d\n             %s\n", file, line, expr));
       ScratchEnd(scratch);
 
       if (_tests_break_on_failure) {
@@ -55,9 +55,9 @@ _Tests_Run(B32 break_on_failure) {
 
    Temp scratch = ScratchBegin(0, 0);
    if (_tests_checks_failed == 0) {
-      LogFile_WriteConsole(PushStr8F(scratch.arena, "TESTS: all %d checks passed\n", _tests_checks_run));
+      FR_WriteConsole(PushStr8F(scratch.arena, "TESTS: all %d checks passed\n", _tests_checks_run));
    } else {
-      LogFile_WriteConsole(PushStr8F(scratch.arena, "TESTS: %d of %d checks FAILED\n", _tests_checks_failed, _tests_checks_run));
+      FR_WriteConsole(PushStr8F(scratch.arena, "TESTS: %d of %d checks FAILED\n", _tests_checks_failed, _tests_checks_run));
    }
    ScratchEnd(scratch);
 

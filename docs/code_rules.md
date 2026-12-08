@@ -7,12 +7,21 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   better than five small ones to chase: nothing is pulled into a helper or an
   abstraction until there is a real need. A change touches only the files it
   has to.
-- A layer is a folder in `src/`: its `.h`, `.c` and `.md`. `main.c` includes
-  every layer's `.c` into one unit (a unity build). The header is the whole
+- A layer is a folder in `src/`: its `.h`, `.c` and `.md`, and at most a
+  `_view.c` for what it builds and draws (`edit/edit_view.c`), included at
+  the end of its `.c`. A layer is not split into more files unless it
+  clearly earns it; a file per OS or per outside library is the usual case.
+  `main.c` includes every layer's `.c` into one unit (a unity build). The
+  header is the whole
   of what the rest of the program may use; everything else in the layer is
   `PRIVATE` (`#define PRIVATE static`) with a leading `_`:
   `PRIVATE void _Edit_LayoutPreview(...)`. A layer is something you could
   split, rearrange or delete without touching anything outside it.
+- `frame.c` is the catch-all for small one-off things and for what is
+  passing rather than kept: the frame's own work, the log. Something can
+  start there, and moves out to a layer of its own once it is a decent amount
+  of code, or into app state when it is kept from frame to frame or run to
+  run.
 - State lives in one place, `App_State` (`app_state.h`), and changes in one
   place: a state op, run by the frame (`state_ops/state_ops.md`). A layer
   that wants a change pushes an op (`StateOp_<Name>(ops)`); every op is

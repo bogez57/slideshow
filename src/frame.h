@@ -33,6 +33,19 @@ String8 FR_WholePath(Arena* arena, String8 path);
 // decks opened lately: local\ beside the program. Made if it is not there.
 String8 FR_LocalFolder(Arena* arena);
 
+// The log's file for this run, local\logs\slideshow_log.txt in the local
+// folder (the run before's kept beside it as slideshow_log_previous.txt):
+// started and ended (main.c).
+void FR_OpenLogFile(void);
+void FR_CloseLogFile(void);
+
+// What a log scope gathered, to the log's file and the console: what went
+// wrong marked !!!, warnings ???, the rest >>>.
+void FR_WriteLogs(LogScopeResult logs);
+
+// text to the console as it is, if the run has one (frame_win32.c).
+void FR_WriteConsole(String8 text);
+
 // Makes the deck again from the editor's text if that has changed, and reads
 // the file again if something else has written it. Nothing for a folder of
 // images. It changes app state: _FR_UpdateAppState calls it after the ops,
