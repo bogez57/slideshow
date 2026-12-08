@@ -54,3 +54,10 @@ struct Open_NewDeckOpParams {
    String8 path;
 };
 Open_NewDeckOpParams* StateOp_Open_NewDeck(StateOp_List* ops);
+
+typedef struct Open_ResolveOpParams Open_ResolveOpParams;
+struct Open_ResolveOpParams {
+   B32 saves;
+   B32 discards;
+};
+Open_ResolveOpParams* StateOp_Open_Resolve(StateOp_List* ops);

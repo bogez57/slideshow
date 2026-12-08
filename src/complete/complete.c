@@ -384,12 +384,6 @@ _Complete_HintFromState(const App_State* app_state, Arena* arena) {
 ////////////////////////////////
 //~ bgz: state ops
 
-typedef struct Complete_SelectOpParams Complete_SelectOpParams;
-struct Complete_SelectOpParams {
-   U64 selected_idx;
-   U64 word_start;
-   U64 edit_count;
-};
 void
 Complete_Select(App_State* app_state, StateOp_List* ops, Complete_SelectOpParams* params) {
    UnusedVariable(ops);
@@ -399,11 +393,6 @@ Complete_Select(App_State* app_state, StateOp_List* ops, Complete_SelectOpParams
 }
 STATE_OP(Complete_Select)
 
-typedef struct Complete_DismissOpParams Complete_DismissOpParams;
-struct Complete_DismissOpParams {
-   U64 word_start;
-   U64 edit_count;
-};
 void
 Complete_Dismiss(App_State* app_state, StateOp_List* ops, Complete_DismissOpParams* params) {
    UnusedVariable(ops);
@@ -416,13 +405,6 @@ STATE_OP(Complete_Dismiss)
 // Writes text over the word, from word_start to cursor. Only onto the text
 // the list was made from: a key typed in the same frame, run before this,
 // has moved the word, and then this does nothing.
-typedef struct Complete_AcceptOpParams Complete_AcceptOpParams;
-struct Complete_AcceptOpParams {
-   U64     word_start;
-   U64     cursor;
-   U64     edit_count;
-   String8 text; // on ops->arena
-};
 void
 Complete_Accept(App_State* app_state, StateOp_List* ops, Complete_AcceptOpParams* params) {
    UnusedVariable(ops);

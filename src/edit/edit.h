@@ -287,7 +287,8 @@ void Edit_TakeOutLine(Editor_Editor* editor, Rng1U64 line);
 
 //- bgz: state ops, pushed with StateOp_<Name>(ops)
 //
-// The one other layers push. The rest of the edit screen's are edit.c's own.
+// Every way the edit screen changes app state. The first two, which other
+// layers push, are said here; the rest above their functions in edit.c.
 
 // An image or video file to put on the slide the cursor is on, copied into
 // the deck's folder if it is not there: one dropped on the window, or
@@ -326,3 +327,272 @@ struct Edit_PreviewClickOpParams {
    U64            idx;
 };
 Edit_PreviewClickOpParams* StateOp_Edit_PreviewClick(StateOp_List* ops);
+
+typedef struct Edit_TextPressOpParams Edit_TextPressOpParams;
+struct Edit_TextPressOpParams {
+   Editor_Box box;
+   Vec2F32    pos;
+   B32        keeps_mark;
+};
+Edit_TextPressOpParams* StateOp_Edit_TextPress(StateOp_List* ops);
+
+typedef struct Edit_TextDragOpParams Edit_TextDragOpParams;
+struct Edit_TextDragOpParams {
+   Editor_Box box;
+   Vec2F32    pos;
+};
+Edit_TextDragOpParams* StateOp_Edit_TextDrag(StateOp_List* ops);
+
+typedef struct Edit_TextWheelOpParams Edit_TextWheelOpParams;
+struct Edit_TextWheelOpParams {
+   Editor_Box box;
+   F32        notches;
+};
+Edit_TextWheelOpParams* StateOp_Edit_TextWheel(StateOp_List* ops);
+
+void StateOp_Edit_ToggleFormat(StateOp_List* ops);
+
+void StateOp_Edit_ToggleText(StateOp_List* ops);
+
+void StateOp_Edit_ClosePictures(StateOp_List* ops);
+
+void StateOp_Edit_Deselect(StateOp_List* ops);
+
+typedef struct Edit_WrapOpParams Edit_WrapOpParams;
+struct Edit_WrapOpParams {
+   B32 is_code;
+};
+Edit_WrapOpParams* StateOp_Edit_Wrap(StateOp_List* ops);
+
+void StateOp_Edit_MakeLink(StateOp_List* ops);
+
+void StateOp_Edit_Save(StateOp_List* ops);
+
+void StateOp_Edit_Present(StateOp_List* ops);
+
+typedef struct Edit_MoveSlideOpParams Edit_MoveSlideOpParams;
+struct Edit_MoveSlideOpParams {
+   B32 to_later;
+};
+Edit_MoveSlideOpParams* StateOp_Edit_MoveSlide(StateOp_List* ops);
+
+void StateOp_Edit_AddSlide(StateOp_List* ops);
+
+typedef struct Edit_ReplacePictureOpParams Edit_ReplacePictureOpParams;
+struct Edit_ReplacePictureOpParams {
+   U64     idx;
+   String8 path;
+};
+Edit_ReplacePictureOpParams* StateOp_Edit_ReplacePicture(StateOp_List* ops);
+
+// One of the words of the slide's @video line put on or taken off: how its
+// video plays. The slide's @video lines are written as one, under the line
+// the slide starts with or above its # Title, or taken out when no word is
+// left.
+typedef enum Edit_VideoWord {
+   Edit_VideoWord_Loop,
+   Edit_VideoWord_Mute,
+   Edit_VideoWord_Manual,
+} Edit_VideoWord;
+typedef struct Edit_ToggleVideoOpParams Edit_ToggleVideoOpParams;
+struct Edit_ToggleVideoOpParams {
+   Edit_VideoWord word;
+};
+Edit_ToggleVideoOpParams* StateOp_Edit_ToggleVideo(StateOp_List* ops);
+
+// What the menu changes of a shape (an @shape line, deck.h).
+typedef enum Edit_ShapeChange {
+   Edit_ShapeChange_Color,   // to named_idx: a colour with a name, or DECK_NAMED_COLOR_COUNT for none - the theme's
+   Edit_ShapeChange_Outline, // filled, or an outline only
+   Edit_ShapeChange_Turn,    // a line's or an arrow's way, the next round
+} Edit_ShapeChange;
+typedef struct Edit_ChangeShapeOpParams Edit_ChangeShapeOpParams;
+struct Edit_ChangeShapeOpParams {
+   U64              idx; // of the slide showing's pictures
+   Edit_ShapeChange change;
+   U64              named_idx;
+};
+Edit_ChangeShapeOpParams* StateOp_Edit_ChangeShape(StateOp_List* ops);
+
+typedef struct Edit_AddShapeOpParams Edit_AddShapeOpParams;
+struct Edit_AddShapeOpParams {
+   Deck_ShapeKind kind;
+   Rng2F32        place; // in parts of the page
+};
+Edit_AddShapeOpParams* StateOp_Edit_AddShape(StateOp_List* ops);
+
+typedef struct Edit_SetOpacityOpParams Edit_SetOpacityOpParams;
+struct Edit_SetOpacityOpParams {
+   Deck_PlaceKind kind;    // a picture (a video, a shape), a block of the body, or the title
+   U64            idx;     // of the slide showing's pictures or blocks
+   U32            percent; // 100: the line taken out
+};
+Edit_SetOpacityOpParams* StateOp_Edit_SetOpacity(StateOp_List* ops);
+
+typedef struct Edit_SetStepOpParams Edit_SetStepOpParams;
+struct Edit_SetStepOpParams {
+   Deck_PlaceKind kind; // a picture (a video, a shape), a block of the body, or the title
+   U64            idx;  // of the slide showing's pictures or blocks
+   U32            step; // 0: the line taken out
+};
+Edit_SetStepOpParams* StateOp_Edit_SetStep(StateOp_List* ops);
+
+typedef struct Edit_SetAnimOpParams Edit_SetAnimOpParams;
+struct Edit_SetAnimOpParams {
+   Deck_PlaceKind kind;   // a picture (a video, a shape), a block of the body, or the title
+   U64            idx;    // of the slide showing's pictures or blocks
+   U64            nth;    // which of the piece's animations; as many as it has: a new one
+   B32            remove; // the nth taken out
+   Deck_Anim      anim;   // its effect, side, click, after and speed
+   // With has_at: where it plays among the others of its press, 0 first.
+   // Without, it stays where it is.
+   B32            has_at;
+   U64            at;
+};
+Edit_SetAnimOpParams* StateOp_Edit_SetAnim(StateOp_List* ops);
+
+void StateOp_Edit_ToggleStepBullets(StateOp_List* ops);
+
+typedef struct Edit_SetTurnsOpParams Edit_SetTurnsOpParams;
+struct Edit_SetTurnsOpParams {
+   U64     idx;
+   U32     turns; // quarter turns clockwise, 0 to 3. 0: the line taken out
+   B32     has_place;
+   Rng2F32 place; // its @place, in parts of the page, with has_place
+};
+Edit_SetTurnsOpParams* StateOp_Edit_SetTurns(StateOp_List* ops);
+
+typedef struct Edit_SetFlipOpParams Edit_SetFlipOpParams;
+struct Edit_SetFlipOpParams {
+   U64 idx;
+   B32 flip_x; // mirrored left to right
+   B32 flip_y; // top to bottom. Neither: the line taken out
+};
+Edit_SetFlipOpParams* StateOp_Edit_SetFlip(StateOp_List* ops);
+
+typedef struct Edit_SetCropOpParams Edit_SetCropOpParams;
+struct Edit_SetCropOpParams {
+   U64     idx;
+   B32     has_crop; // 0: the line taken out
+   Rng2F32 crop;     // in parts of the picture as the file has it
+   B32     has_place;
+   Rng2F32 place; // its @place, in parts of the page, with has_place
+};
+Edit_SetCropOpParams* StateOp_Edit_SetCrop(StateOp_List* ops);
+
+typedef struct Edit_GoToNoteOpParams Edit_GoToNoteOpParams;
+struct Edit_GoToNoteOpParams {
+   B32 adds;
+   U64 pos;
+   U64 edit_count; // the editor's when pos was found
+};
+Edit_GoToNoteOpParams* StateOp_Edit_GoToNote(StateOp_List* ops);
+
+// The words selected copied, cut, or what is on the clipboard put in their
+// place: the text menu's, as Ctrl+C, Ctrl+X and Ctrl+V in the text are.
+typedef enum Edit_WordsClip {
+   Edit_WordsClip_Copy,
+   Edit_WordsClip_Cut,
+   Edit_WordsClip_Paste,
+} Edit_WordsClip;
+typedef struct Edit_ClipWordsOpParams Edit_ClipWordsOpParams;
+struct Edit_ClipWordsOpParams {
+   Edit_WordsClip clip;
+};
+Edit_ClipWordsOpParams* StateOp_Edit_ClipWords(StateOp_List* ops);
+
+typedef struct Edit_SetLayoutOpParams Edit_SetLayoutOpParams;
+struct Edit_SetLayoutOpParams {
+   Deck_Layout layout;
+};
+Edit_SetLayoutOpParams* StateOp_Edit_SetLayout(StateOp_List* ops);
+
+// What the slide menu does to the slide the cursor is on.
+typedef enum Edit_SlideChange {
+   Edit_SlideChange_Duplicate, // a copy of it after it, and the cursor in the copy
+   Edit_SlideChange_Delete,    // its piece of the text taken out
+   Edit_SlideChange_Board,     // a slide made a board (@canvas), or a board a slide
+} Edit_SlideChange;
+typedef struct Edit_ChangeSlideOpParams Edit_ChangeSlideOpParams;
+struct Edit_ChangeSlideOpParams {
+   Edit_SlideChange change;
+};
+Edit_ChangeSlideOpParams* StateOp_Edit_ChangeSlide(StateOp_List* ops);
+
+// What a line of a block is, set from the menu: how it starts.
+typedef enum Edit_LineKind {
+   Edit_LineKind_Paragraph,
+   Edit_LineKind_Bullet,      // "- "
+   Edit_LineKind_InnerBullet, // "  - "
+   Edit_LineKind_Heading,     // "## "
+} Edit_LineKind;
+typedef struct Edit_SetLineKindOpParams Edit_SetLineKindOpParams;
+struct Edit_SetLineKindOpParams {
+   Edit_LineKind kind;
+};
+Edit_SetLineKindOpParams* StateOp_Edit_SetLineKind(StateOp_List* ops);
+
+typedef struct Edit_GoToSlideOpParams Edit_GoToSlideOpParams;
+struct Edit_GoToSlideOpParams {
+   U64 slide_idx;
+};
+Edit_GoToSlideOpParams* StateOp_Edit_GoToSlide(StateOp_List* ops);
+
+typedef struct Edit_PutPictureOpParams Edit_PutPictureOpParams;
+struct Edit_PutPictureOpParams {
+   String8 name;
+};
+Edit_PutPictureOpParams* StateOp_Edit_PutPicture(StateOp_List* ops);
+
+typedef struct Edit_FormatRowOpParams Edit_FormatRowOpParams;
+struct Edit_FormatRowOpParams {
+   U64 row_idx;
+};
+Edit_FormatRowOpParams* StateOp_Edit_FormatRow(StateOp_List* ops);
+
+typedef struct Edit_PickPieceOpParams Edit_PickPieceOpParams;
+struct Edit_PickPieceOpParams {
+   Deck_PlaceKind kind;
+   U64            idx;
+};
+Edit_PickPieceOpParams* StateOp_Edit_PickPiece(StateOp_List* ops);
+
+typedef struct Edit_AddTextBoxOpParams Edit_AddTextBoxOpParams;
+struct Edit_AddTextBoxOpParams {
+   Rng2F32 rect;
+};
+Edit_AddTextBoxOpParams* StateOp_Edit_AddTextBox(StateOp_List* ops);
+
+void StateOp_Edit_DeletePiece(StateOp_List* ops);
+
+typedef struct Edit_CopyPiecesOpParams Edit_CopyPiecesOpParams;
+struct Edit_CopyPiecesOpParams {
+   B32 is_cut;
+};
+Edit_CopyPiecesOpParams* StateOp_Edit_CopyPieces(StateOp_List* ops);
+
+void StateOp_Edit_PastePieces(StateOp_List* ops);
+
+void StateOp_Edit_DuplicatePieces(StateOp_List* ops);
+
+typedef struct Edit_OrderPiecesOpParams Edit_OrderPiecesOpParams;
+struct Edit_OrderPiecesOpParams {
+   B32 to_back;
+};
+Edit_OrderPiecesOpParams* StateOp_Edit_OrderPieces(StateOp_List* ops);
+
+typedef struct Edit_SetBackgroundOpParams Edit_SetBackgroundOpParams;
+struct Edit_SetBackgroundOpParams {
+   B32 removes;
+   U64 idx; // the picture made the background
+};
+Edit_SetBackgroundOpParams* StateOp_Edit_SetBackground(StateOp_List* ops);
+
+void StateOp_Edit_LiftPieces(StateOp_List* ops);
+
+typedef struct Edit_PickRectOpParams Edit_PickRectOpParams;
+struct Edit_PickRectOpParams {
+   Rng2F32 rect;
+   B32     adds;
+};
+Edit_PickRectOpParams* StateOp_Edit_PickRect(StateOp_List* ops);

@@ -4,7 +4,7 @@ State ops: the one way app state is changed. A layer pushes an op onto a queue d
 
 An op is a function `<Name>(App_State*, StateOp_List*, <Name>OpParams*)` with `STATE_OP(<Name>)` under it, or `<Name>(App_State*, StateOp_List*)` with `STATE_OP_NO_PARAMS(<Name>)`. The macro makes its pusher, `StateOp_<Name>(ops)`, which queues the op and returns its params, zeroed, to fill in: `StateOp_App_GoToSlide(ops)->slide_idx = 3;`. Code that is not an op pushes it and never calls it. An op that is running may call another op's function directly when it needs that done before it carries on: a push would only run after it returns.
 
-An op other layers push has its params struct and its pusher declared in its layer's header. One only its own `.c` pushes is declared nowhere else.
+Every op has its params struct (with any enum its params use) and its pusher declared in its layer's header, so the header lists every way the layer changes app state; the op's function and its `STATE_OP` stay in the `.c`.
 
 The frame runs the queue twice, as the editor's does: at its start, for what the UI build pushed last frame, and after the input, so a key is drawn the frame it is pressed. A click on a UI box is drawn the frame after.
 

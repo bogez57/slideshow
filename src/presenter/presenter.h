@@ -35,3 +35,9 @@ void Presenter_Input(const App_State* app_state, const Presenter_Window* window)
 // Builds the window's UI, with its own UI_State, and draws it. Inside its own
 // Core_R_WindowBeginFrame and Core_R_WindowEndFrame, after FrameWork.
 void Presenter_Draw(const App_State* app_state, const Presenter_Window* window);
+
+//- bgz: state ops, pushed with StateOp_<Name>(ops): the clock
+//
+// Each is said above its function in presenter.c.
+void StateOp_Presenter_ToggleClock(StateOp_List* ops);
+void StateOp_Presenter_ResetClock(StateOp_List* ops);

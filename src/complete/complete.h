@@ -89,3 +89,31 @@ void Complete_Input(const App_State* app_state, StateOp_List* ops);
 // The list, under the word in the text, which is drawn in box. In the edit
 // screen's UI build, before anything it is to be over.
 void Complete_Build(const App_State* app_state, Editor_Box box, Vec2F32 window_dim, F32 ui, F32 px);
+
+//- bgz: state ops, pushed with StateOp_<Name>(ops)
+//
+// Each is said above its function in complete.c.
+
+typedef struct Complete_SelectOpParams Complete_SelectOpParams;
+struct Complete_SelectOpParams {
+   U64 selected_idx;
+   U64 word_start;
+   U64 edit_count;
+};
+Complete_SelectOpParams* StateOp_Complete_Select(StateOp_List* ops);
+
+typedef struct Complete_DismissOpParams Complete_DismissOpParams;
+struct Complete_DismissOpParams {
+   U64 word_start;
+   U64 edit_count;
+};
+Complete_DismissOpParams* StateOp_Complete_Dismiss(StateOp_List* ops);
+
+typedef struct Complete_AcceptOpParams Complete_AcceptOpParams;
+struct Complete_AcceptOpParams {
+   U64     word_start;
+   U64     cursor;
+   U64     edit_count;
+   String8 text; // on ops->arena
+};
+Complete_AcceptOpParams* StateOp_Complete_Accept(StateOp_List* ops);

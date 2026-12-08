@@ -83,7 +83,109 @@ void Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B3
 
 ////////////////////////////////
 //~ bgz: state ops (vim.c)
+//
+// Every way vim changes app state: Esc said here, the rest above their
+// functions in vim.c.
 
 // Esc: insert and visual mode back to command mode, and the start of a
 // command dropped. A / being typed is given up, the cursor back where it was.
 void StateOp_Vim_Escape(StateOp_List* ops);
+
+typedef enum Vim_InsertKind {
+   Vim_InsertKind_Typed,   // text, typed: joins the typing before it, to undo
+   Vim_InsertKind_Pasted,  // text, from the clipboard: a step of its own
+   Vim_InsertKind_Newline, // Return (Editor_Newline)
+   Vim_InsertKind_Indent,  // Tab (Editor_Indent)
+   Vim_InsertKind_Outdent, // Shift+Tab
+} Vim_InsertKind;
+typedef struct Vim_InsertTextOpParams Vim_InsertTextOpParams;
+struct Vim_InsertTextOpParams {
+   Vim_InsertKind kind;
+   String8        text; // typed and pasted: on the queue's arena
+};
+Vim_InsertTextOpParams* StateOp_Vim_InsertText(StateOp_List* ops);
+
+typedef struct Vim_DeleteTextOpParams Vim_DeleteTextOpParams;
+struct Vim_DeleteTextOpParams {
+   Editor_Move move;           // a character or a word, either way
+   B32         selection_only; // Ctrl+X: what is selected, and nothing with nothing selected
+};
+Vim_DeleteTextOpParams* StateOp_Vim_DeleteText(StateOp_List* ops);
+
+// Vim's moves, as the keys at the top of this file have them. None: the
+// editor's own, editor_move.
+typedef enum Vim_Motion {
+   Vim_Motion_None,
+   Vim_Motion_CharLeft,  // h: within the line
+   Vim_Motion_CharRight, // l
+   Vim_Motion_Lines,     // j k: count lines, down or up
+   Vim_Motion_WordNext,  // w: count words on
+   Vim_Motion_WordPrev,  // b
+   Vim_Motion_LineStart, // 0
+   Vim_Motion_LineLast,  // End: the line's last character - in visual mode, its end
+   Vim_Motion_FirstLine, // gg
+   Vim_Motion_LastLine,  // G
+} Vim_Motion;
+typedef struct Vim_MoveCursorOpParams Vim_MoveCursorOpParams;
+struct Vim_MoveCursorOpParams {
+   Vim_Motion  motion;
+   S64         count;
+   Editor_Move editor_move;  // with Vim_Motion_None
+   B32         is_selecting; // with Vim_Motion_None: Shift, the mark left where it is
+   Editor_Box  box;          // with Vim_Motion_None: for the rows the text is wrapped into
+};
+Vim_MoveCursorOpParams* StateOp_Vim_MoveCursor(StateOp_List* ops);
+
+typedef struct Vim_UndoOpParams Vim_UndoOpParams;
+struct Vim_UndoOpParams {
+   B32 is_redo;
+};
+Vim_UndoOpParams* StateOp_Vim_Undo(StateOp_List* ops);
+
+typedef enum Vim_CommandKind {
+   Vim_CommandKind_Visual,          // v
+   Vim_CommandKind_VisualLines,     // V
+   Vim_CommandKind_LeaveVisual,     // v in visual mode
+   Vim_CommandKind_InsertHere,      // i
+   Vim_CommandKind_InsertAfter,     // a
+   Vim_CommandKind_InsertLineEnd,   // A
+   Vim_CommandKind_OpenLine,        // o
+   Vim_CommandKind_CutSelection,    // d x, in visual mode
+   Vim_CommandKind_ChangeSelection, // c, in visual mode
+   Vim_CommandKind_CopySelection,   // y, in visual mode
+   Vim_CommandKind_DeleteChar,      // x
+   Vim_CommandKind_CutToLineEnd,    // D
+   Vim_CommandKind_CopyToLineEnd,   // Y
+   Vim_CommandKind_Paste,           // p
+   Vim_CommandKind_PasteInLine,     // P
+} Vim_CommandKind;
+typedef struct Vim_CommandOpParams Vim_CommandOpParams;
+struct Vim_CommandOpParams {
+   Vim_CommandKind kind;
+};
+Vim_CommandOpParams* StateOp_Vim_Command(StateOp_List* ops);
+
+typedef struct Vim_TypeCommandOpParams Vim_TypeCommandOpParams;
+struct Vim_TypeCommandOpParams {
+   U32 character; // 0: the start of a command typed so far is dropped
+};
+Vim_TypeCommandOpParams* StateOp_Vim_TypeCommand(StateOp_List* ops);
+
+typedef struct Vim_FindNextOpParams Vim_FindNextOpParams;
+struct Vim_FindNextOpParams {
+   B32 backward; // N
+};
+Vim_FindNextOpParams* StateOp_Vim_FindNext(StateOp_List* ops);
+
+typedef enum Vim_FindKeyKind {
+   Vim_FindKeyKind_Open,   // /: begins, with nothing typed
+   Vim_FindKeyKind_Type,   // text, after what is typed
+   Vim_FindKeyKind_Erase,  // Backspace: the last character - with none, given up
+   Vim_FindKeyKind_Accept, // Return: done, the cursor where it is
+} Vim_FindKeyKind;
+typedef struct Vim_FindKeyOpParams Vim_FindKeyOpParams;
+struct Vim_FindKeyOpParams {
+   Vim_FindKeyKind kind;
+   String8         text; // Type: on the queue's arena
+};
+Vim_FindKeyOpParams* StateOp_Vim_FindKey(StateOp_List* ops);

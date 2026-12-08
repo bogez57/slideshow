@@ -317,11 +317,6 @@ STATE_OP(Open_NewDeck)
 // The answer to "unsaved changes", for the deck that was to be opened
 // (App_State's pending_open): saved first, or let go, and then it is
 // opened. With neither, it is not opened after all.
-typedef struct Open_ResolveOpParams Open_ResolveOpParams;
-struct Open_ResolveOpParams {
-   B32 saves;
-   B32 discards;
-};
 void
 Open_Resolve(App_State* app_state, StateOp_List* ops, Open_ResolveOpParams* params) {
    if (app_state->pending_open_size == 0) {

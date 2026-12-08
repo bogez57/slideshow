@@ -1669,12 +1669,6 @@ _Edit_ChangeSlides(App_State* app_state, B32 add, B32 to_later) {
 
 // The mouse in the text: a press at pos, the button held and the mouse now
 // at pos, and the wheel.
-typedef struct Edit_TextPressOpParams Edit_TextPressOpParams;
-struct Edit_TextPressOpParams {
-   Editor_Box box;
-   Vec2F32    pos;
-   B32        keeps_mark;
-};
 void
 Edit_TextPress(App_State* app_state, StateOp_List* ops, Edit_TextPressOpParams* params) {
    UnusedVariable(ops);
@@ -1685,11 +1679,6 @@ Edit_TextPress(App_State* app_state, StateOp_List* ops, Edit_TextPressOpParams* 
 }
 STATE_OP(Edit_TextPress)
 
-typedef struct Edit_TextDragOpParams Edit_TextDragOpParams;
-struct Edit_TextDragOpParams {
-   Editor_Box box;
-   Vec2F32    pos;
-};
 void
 Edit_TextDrag(App_State* app_state, StateOp_List* ops, Edit_TextDragOpParams* params) {
    UnusedVariable(ops);
@@ -1700,11 +1689,6 @@ Edit_TextDrag(App_State* app_state, StateOp_List* ops, Edit_TextDragOpParams* pa
 }
 STATE_OP(Edit_TextDrag)
 
-typedef struct Edit_TextWheelOpParams Edit_TextWheelOpParams;
-struct Edit_TextWheelOpParams {
-   Editor_Box box;
-   F32        notches;
-};
 void
 Edit_TextWheel(App_State* app_state, StateOp_List* ops, Edit_TextWheelOpParams* params) {
    UnusedVariable(ops);
@@ -1771,10 +1755,6 @@ Edit_Deselect(App_State* app_state, StateOp_List* ops) {
 STATE_OP_NO_PARAMS(Edit_Deselect)
 
 // Bold, or code: the marks around what is selected.
-typedef struct Edit_WrapOpParams Edit_WrapOpParams;
-struct Edit_WrapOpParams {
-   B32 is_code;
-};
 void
 Edit_Wrap(App_State* app_state, StateOp_List* ops, Edit_WrapOpParams* params) {
    UnusedVariable(ops);
@@ -1881,10 +1861,6 @@ STATE_OP_NO_PARAMS(Edit_Present)
 
 // The slide the cursor is on moved a place later or earlier, and a slide
 // added after it.
-typedef struct Edit_MoveSlideOpParams Edit_MoveSlideOpParams;
-struct Edit_MoveSlideOpParams {
-   B32 to_later;
-};
 void
 Edit_MoveSlide(App_State* app_state, StateOp_List* ops, Edit_MoveSlideOpParams* params) {
    UnusedVariable(ops);
@@ -1906,11 +1882,6 @@ STATE_OP_NO_PARAMS(Edit_AddSlide)
 // The idx-th picture of the preview's slide changed for the file at path
 // (on ops->arena): its line's name written over, as a picture clicked and
 // another dropped is, and its @place line kept.
-typedef struct Edit_ReplacePictureOpParams Edit_ReplacePictureOpParams;
-struct Edit_ReplacePictureOpParams {
-   U64     idx;
-   String8 path;
-};
 void
 Edit_ReplacePicture(App_State* app_state, StateOp_List* ops, Edit_ReplacePictureOpParams* params) {
    UnusedVariable(ops);
@@ -1932,19 +1903,6 @@ Edit_ReplacePicture(App_State* app_state, StateOp_List* ops, Edit_ReplacePicture
 }
 STATE_OP(Edit_ReplacePicture)
 
-// One of the words of the slide's @video line put on or taken off: how its
-// video plays. The slide's @video lines are written as one, under the line
-// the slide starts with or above its # Title, or taken out when no word is
-// left.
-typedef enum Edit_VideoWord {
-   Edit_VideoWord_Loop,
-   Edit_VideoWord_Mute,
-   Edit_VideoWord_Manual,
-} Edit_VideoWord;
-typedef struct Edit_ToggleVideoOpParams Edit_ToggleVideoOpParams;
-struct Edit_ToggleVideoOpParams {
-   Edit_VideoWord word;
-};
 void
 Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpParams* params) {
    UnusedVariable(ops);
@@ -2037,18 +1995,6 @@ Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpPara
 }
 STATE_OP(Edit_ToggleVideo)
 
-// What the menu changes of a shape (an @shape line, deck.h).
-typedef enum Edit_ShapeChange {
-   Edit_ShapeChange_Color,   // to named_idx: a colour with a name, or DECK_NAMED_COLOR_COUNT for none - the theme's
-   Edit_ShapeChange_Outline, // filled, or an outline only
-   Edit_ShapeChange_Turn,    // a line's or an arrow's way, the next round
-} Edit_ShapeChange;
-typedef struct Edit_ChangeShapeOpParams Edit_ChangeShapeOpParams;
-struct Edit_ChangeShapeOpParams {
-   U64              idx; // of the slide showing's pictures
-   Edit_ShapeChange change;
-   U64              named_idx;
-};
 // The shape's @shape line written again with the change, as one step to
 // undo. What is picked stays picked: the menu is on it.
 void
@@ -2097,11 +2043,6 @@ Edit_ChangeShape(App_State* app_state, StateOp_List* ops, Edit_ChangeShapeOpPara
 }
 STATE_OP(Edit_ChangeShape)
 
-typedef struct Edit_AddShapeOpParams Edit_AddShapeOpParams;
-struct Edit_AddShapeOpParams {
-   Deck_ShapeKind kind;
-   Rng2F32        place; // in parts of the page
-};
 // A shape from the menu on the slide showing: its @place line and its
 // @shape line at the end of the slide's lines, after an empty line - an
 // @place right under a picture with none would be that one's.
@@ -2157,12 +2098,6 @@ _Edit_OpacityPercent(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
    return (U32)(opacity * 100.0f + 0.5f);
 }
 
-typedef struct Edit_SetOpacityOpParams Edit_SetOpacityOpParams;
-struct Edit_SetOpacityOpParams {
-   Deck_PlaceKind kind;    // a picture (a video, a shape), a block of the body, or the title
-   U64            idx;     // of the slide showing's pictures or blocks
-   U32            percent; // 100: the line taken out
-};
 // The piece's @opacity line (deck.h) written over the one it has, or as a
 // new line above its own, or at 100 taken out: one step to undo. What is
 // picked stays picked: the menu is on it.
@@ -2243,12 +2178,6 @@ _Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_
    return result;
 }
 
-typedef struct Edit_SetStepOpParams Edit_SetStepOpParams;
-struct Edit_SetStepOpParams {
-   Deck_PlaceKind kind; // a picture (a video, a shape), a block of the body, or the title
-   U64            idx;  // of the slide showing's pictures or blocks
-   U32            step; // 0: the line taken out
-};
 // The piece's @step line (deck.h) written over the one it has, or as a new
 // line above its own, or at 0 taken out: one step to undo.
 void
@@ -2308,18 +2237,6 @@ _Edit_AnimOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U64 nth, 
    return result;
 }
 
-typedef struct Edit_SetAnimOpParams Edit_SetAnimOpParams;
-struct Edit_SetAnimOpParams {
-   Deck_PlaceKind kind;   // a picture (a video, a shape), a block of the body, or the title
-   U64            idx;    // of the slide showing's pictures or blocks
-   U64            nth;    // which of the piece's animations; as many as it has: a new one
-   B32            remove; // the nth taken out
-   Deck_Anim      anim;   // its effect, side, click, after and speed
-   // With has_at: where it plays among the others of its press, 0 first.
-   // Without, it stays where it is.
-   B32            has_at;
-   U64            at;
-};
 // The nth of the piece's @animate lines (deck.h) written over, or as a new
 // line under the piece's others, or taken out: one step to undo. With at,
 // when the lines' order is not the order wanted, each of the press's gets an
@@ -2657,13 +2574,6 @@ _Edit_CroppablePicture(App_State* app_state, U64 idx) {
    return result;
 }
 
-typedef struct Edit_SetTurnsOpParams Edit_SetTurnsOpParams;
-struct Edit_SetTurnsOpParams {
-   U64     idx;
-   U32     turns; // quarter turns clockwise, 0 to 3. 0: the line taken out
-   B32     has_place;
-   Rng2F32 place; // its @place, in parts of the page, with has_place
-};
 // The picture's @rotate line written, over the one it has, or at 0 taken
 // out, and its @place line with has_place: one step to undo.
 void
@@ -2696,12 +2606,6 @@ Edit_SetTurns(App_State* app_state, StateOp_List* ops, Edit_SetTurnsOpParams* pa
 }
 STATE_OP(Edit_SetTurns)
 
-typedef struct Edit_SetFlipOpParams Edit_SetFlipOpParams;
-struct Edit_SetFlipOpParams {
-   U64 idx;
-   B32 flip_x; // mirrored left to right
-   B32 flip_y; // top to bottom. Neither: the line taken out
-};
 // The picture's @flip line written, over the one it has, or taken out: one
 // step to undo. Its shape is as it was, so its @place too.
 void
@@ -2729,14 +2633,6 @@ Edit_SetFlip(App_State* app_state, StateOp_List* ops, Edit_SetFlipOpParams* para
 }
 STATE_OP(Edit_SetFlip)
 
-typedef struct Edit_SetCropOpParams Edit_SetCropOpParams;
-struct Edit_SetCropOpParams {
-   U64     idx;
-   B32     has_crop; // 0: the line taken out
-   Rng2F32 crop;     // in parts of the picture as the file has it
-   B32     has_place;
-   Rng2F32 place; // its @place, in parts of the page, with has_place
-};
 // The picture's @crop line written, over the one it has, or taken out, and
 // its @place line with has_place: one step to undo.
 void
@@ -2829,12 +2725,6 @@ _Edit_CropDone(const App_State* app_state) {
 // the end of its line, to go on typing it. With adds, a new "@note " line
 // at the end of the slide the cursor is on first, and the cursor after it.
 // What is typed is the note's, and shows in the strip: Esc when it is done.
-typedef struct Edit_GoToNoteOpParams Edit_GoToNoteOpParams;
-struct Edit_GoToNoteOpParams {
-   B32 adds;
-   U64 pos;
-   U64 edit_count; // the editor's when pos was found
-};
 void
 Edit_GoToNote(App_State* app_state, StateOp_List* ops, Edit_GoToNoteOpParams* params) {
    UnusedVariable(ops);
@@ -2874,17 +2764,6 @@ Edit_GoToNote(App_State* app_state, StateOp_List* ops, Edit_GoToNoteOpParams* pa
 }
 STATE_OP(Edit_GoToNote)
 
-// The words selected copied, cut, or what is on the clipboard put in their
-// place: the text menu's, as Ctrl+C, Ctrl+X and Ctrl+V in the text are.
-typedef enum Edit_WordsClip {
-   Edit_WordsClip_Copy,
-   Edit_WordsClip_Cut,
-   Edit_WordsClip_Paste,
-} Edit_WordsClip;
-typedef struct Edit_ClipWordsOpParams Edit_ClipWordsOpParams;
-struct Edit_ClipWordsOpParams {
-   Edit_WordsClip clip;
-};
 void
 Edit_ClipWords(App_State* app_state, StateOp_List* ops, Edit_ClipWordsOpParams* params) {
    UnusedVariable(ops);
@@ -2910,10 +2789,6 @@ Edit_ClipWords(App_State* app_state, StateOp_List* ops, Edit_ClipWordsOpParams* 
 STATE_OP(Edit_ClipWords)
 
 // The slide the cursor is on given a layout: its @layout line.
-typedef struct Edit_SetLayoutOpParams Edit_SetLayoutOpParams;
-struct Edit_SetLayoutOpParams {
-   Deck_Layout layout;
-};
 void
 Edit_SetLayout(App_State* app_state, StateOp_List* ops, Edit_SetLayoutOpParams* params) {
    UnusedVariable(ops);
@@ -2948,16 +2823,6 @@ _Edit_SlideStartsItself(String8 piece, Deck_Slide* slide) {
    return result;
 }
 
-// What the slide menu does to the slide the cursor is on.
-typedef enum Edit_SlideChange {
-   Edit_SlideChange_Duplicate, // a copy of it after it, and the cursor in the copy
-   Edit_SlideChange_Delete,    // its piece of the text taken out
-   Edit_SlideChange_Board,     // a slide made a board (@canvas), or a board a slide
-} Edit_SlideChange;
-typedef struct Edit_ChangeSlideOpParams Edit_ChangeSlideOpParams;
-struct Edit_ChangeSlideOpParams {
-   Edit_SlideChange change;
-};
 void
 Edit_ChangeSlide(App_State* app_state, StateOp_List* ops, Edit_ChangeSlideOpParams* params) {
    Editor_Editor* editor = app_state->editor;
@@ -3031,17 +2896,6 @@ Edit_ChangeSlide(App_State* app_state, StateOp_List* ops, Edit_ChangeSlideOpPara
 }
 STATE_OP(Edit_ChangeSlide)
 
-// What a line of a block is, set from the menu: how it starts.
-typedef enum Edit_LineKind {
-   Edit_LineKind_Paragraph,
-   Edit_LineKind_Bullet,      // "- "
-   Edit_LineKind_InnerBullet, // "  - "
-   Edit_LineKind_Heading,     // "## "
-} Edit_LineKind;
-typedef struct Edit_SetLineKindOpParams Edit_SetLineKindOpParams;
-struct Edit_SetLineKindOpParams {
-   Edit_LineKind kind;
-};
 // Every line the selection is in - or the cursor's - made a line of that
 // kind: what it starts with taken off, and the kind's put on. Not a
 // picture's line, an @ line, an empty one, or a slide's # Title. One step
@@ -3114,10 +2968,6 @@ Edit_SetLineKind(App_State* app_state, StateOp_List* ops, Edit_SetLineKindOpPara
 STATE_OP(Edit_SetLineKind)
 
 // A click on a small slide: the cursor to that slide's first line.
-typedef struct Edit_GoToSlideOpParams Edit_GoToSlideOpParams;
-struct Edit_GoToSlideOpParams {
-   U64 slide_idx;
-};
 void
 Edit_GoToSlide(App_State* app_state, StateOp_List* ops, Edit_GoToSlideOpParams* params) {
    UnusedVariable(ops);
@@ -3187,10 +3037,6 @@ STATE_OP(Edit_DropPicture)
 
 // A click on a name in the list of pictures: on the slide the cursor is on,
 // and the list closed. name: on ops->arena.
-typedef struct Edit_PutPictureOpParams Edit_PutPictureOpParams;
-struct Edit_PutPictureOpParams {
-   String8 name;
-};
 void
 Edit_PutPicture(App_State* app_state, StateOp_List* ops, Edit_PutPictureOpParams* params) {
    UnusedVariable(ops);
@@ -3203,10 +3049,6 @@ Edit_PutPicture(App_State* app_state, StateOp_List* ops, Edit_PutPictureOpParams
 STATE_OP(Edit_PutPicture)
 
 // A click on a line of the Format panel: what the line does.
-typedef struct Edit_FormatRowOpParams Edit_FormatRowOpParams;
-struct Edit_FormatRowOpParams {
-   U64 row_idx;
-};
 void
 Edit_FormatRow(App_State* app_state, StateOp_List* ops, Edit_FormatRowOpParams* params) {
    UnusedVariable(ops);
@@ -3350,11 +3192,6 @@ STATE_OP(Edit_PreviewClick)
 // A piece of the preview's slide picked alone, the cursor left where it is:
 // a row of the Animations pane clicked. From the slide as it was last laid
 // out: nothing if the text has changed since.
-typedef struct Edit_PickPieceOpParams Edit_PickPieceOpParams;
-struct Edit_PickPieceOpParams {
-   Deck_PlaceKind kind;
-   U64            idx;
-};
 void
 Edit_PickPiece(App_State* app_state, StateOp_List* ops, Edit_PickPieceOpParams* params) {
    UnusedVariable(ops);
@@ -3373,10 +3210,6 @@ STATE_OP(Edit_PickPiece)
 // A box drawn on the preview's slide where nothing is: a text box there
 // (_Edit_AddTextBox), at rect, in parts of the page. From the slide as it
 // was last laid out: nothing if the text has changed since.
-typedef struct Edit_AddTextBoxOpParams Edit_AddTextBoxOpParams;
-struct Edit_AddTextBoxOpParams {
-   Rng2F32 rect;
-};
 void
 Edit_AddTextBox(App_State* app_state, StateOp_List* ops, Edit_AddTextBoxOpParams* params) {
    Editor_Editor* editor = app_state->editor;
@@ -3417,10 +3250,6 @@ STATE_OP_NO_PARAMS(Edit_DeletePiece)
 // Ctrl+C, or Ctrl+X with is_cut, with pieces picked whole: copied, as
 // pieces (g_edit_view.clip) and as their lines on the system's clipboard -
 // and with is_cut taken out.
-typedef struct Edit_CopyPiecesOpParams Edit_CopyPiecesOpParams;
-struct Edit_CopyPiecesOpParams {
-   B32 is_cut;
-};
 void
 Edit_CopyPieces(App_State* app_state, StateOp_List* ops, Edit_CopyPiecesOpParams* params) {
    Editor_Editor* editor = app_state->editor;
@@ -3506,10 +3335,6 @@ STATE_OP_NO_PARAMS(Edit_DuplicatePieces)
 // the back by moving them to its start (_Edit_PastePieces) - a picture
 // over a text box as well as a text box over a picture. The title's place
 // is its own. A block with no @place line gets one, where it is.
-typedef struct Edit_OrderPiecesOpParams Edit_OrderPiecesOpParams;
-struct Edit_OrderPiecesOpParams {
-   B32 to_back;
-};
 void
 Edit_OrderPieces(App_State* app_state, StateOp_List* ops, Edit_OrderPiecesOpParams* params) {
    Editor_Editor* editor = app_state->editor;
@@ -3580,11 +3405,6 @@ STATE_OP(Edit_OrderPieces)
 // background before is an ordinary picture again, where its lines are.
 // removes: the @layout line taken out, and the picture is an ordinary one
 // where it is. Either is one step to undo.
-typedef struct Edit_SetBackgroundOpParams Edit_SetBackgroundOpParams;
-struct Edit_SetBackgroundOpParams {
-   B32 removes;
-   U64 idx; // the picture made the background
-};
 void
 Edit_SetBackground(App_State* app_state, StateOp_List* ops, Edit_SetBackgroundOpParams* params) {
    Editor_Editor* editor = app_state->editor;
@@ -3715,11 +3535,6 @@ STATE_OP_NO_PARAMS(Edit_LiftPieces)
 // picked whole - in place of those picked already, or with adds (Shift)
 // with them. rect: in pixels, of the slide as it was last laid out -
 // nothing if the text has changed since.
-typedef struct Edit_PickRectOpParams Edit_PickRectOpParams;
-struct Edit_PickRectOpParams {
-   Rng2F32 rect;
-   B32     adds;
-};
 void
 Edit_PickRect(App_State* app_state, StateOp_List* ops, Edit_PickRectOpParams* params) {
    UnusedVariable(ops);
