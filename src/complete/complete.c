@@ -89,7 +89,8 @@ PRIVATE Complete_Item _complete_animate_more[] = {
     {Str8LitComp("top"), Str8LitComp("fly and wipe: from the top"), 0},
     {Str8LitComp("bottom"), Str8LitComp("fly and wipe: from the bottom"), 0},
     {Str8LitComp("click"), Str8LitComp("then which press it plays on; else with the slide"), 1},
-    {Str8LitComp("after"), Str8LitComp("waits for the one before it to end"), 0},
+    {Str8LitComp("after"), Str8LitComp("waits for all before it on its press to end"), 0},
+    {Str8LitComp("order"), Str8LitComp("then where it plays among its press's"), 1},
     {Str8LitComp("slow"), Str8LitComp("twice as long"), 0},
     {Str8LitComp("fast"), Str8LitComp("half as long"), 0},
 };
@@ -230,7 +231,8 @@ Complete_ListFromState(const App_State* app_state, Arena* arena) {
       _Complete_From(_complete_step);
    } else if (word_count == 1 && _Complete_WordIs(0, "@animate")) {
       _Complete_From(_complete_animate);
-   } else if (word_count >= 2 && word_count < _COMPLETE_MAX_WORDS && _Complete_WordIs(0, "@animate") && !_Complete_WordIs(word_count - 1, "click")) {
+   } else if (word_count >= 2 && word_count < _COMPLETE_MAX_WORDS && _Complete_WordIs(0, "@animate") && !_Complete_WordIs(word_count - 1, "click") &&
+              !_Complete_WordIs(word_count - 1, "order")) {
       _Complete_From(_complete_animate_more);
    } else if (word_count == 1 && _Complete_WordIs(0, "@crop")) {
       _Complete_From(_complete_crop);
@@ -370,6 +372,8 @@ _Complete_HintFromState(const App_State* app_state, Arena* arena) {
       result = Str8Lit("2    which press of the next key it comes in on, presenting");
    } else if (_Complete_WordIs(0, "@animate") && line.word_count >= 2 && at_space && _Complete_WordIs(line.word_count - 1, "click")) {
       result = Str8Lit("1    which press of the next key it plays on, presenting");
+   } else if (_Complete_WordIs(0, "@animate") && line.word_count >= 2 && at_space && _Complete_WordIs(line.word_count - 1, "order")) {
+      result = Str8Lit("1    where it plays among those of its press, 1 first");
    } else if (_Complete_WordIs(0, "@note") && line.word_count == 1 && at_space) {
       result = Str8Lit("what to say here: shown beside the slide, not on it");
    }

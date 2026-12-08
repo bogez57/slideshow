@@ -187,7 +187,7 @@ center puts every line in the middle of the slide
 
 - While presenting, the title flies in, then these words fade in
 - Each press brings in the picture, then wipes in the other
-- Alt+A opens the Animations pane, to change how each piece comes in
+- Alt+A opens the Animations pane: pick a piece, then say how and when it comes in
 
 @animate picture zoom click 1
 ![](hills.png)

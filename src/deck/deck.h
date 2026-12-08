@@ -189,14 +189,17 @@
 //                       from the left with none); "click 2" for the second
 //                       press of the next key ("click 0" with the slide),
 //                       else when its @step says, else with the slide, once
-//                       the slide has faded in; "after" to start when the
-//                       animation before it of the same press has finished,
-//                       else together with it; slow or fast. A piece can
+//                       the slide has faded in; "after" to start when all
+//                       the animations before it of the same press have
+//                       finished, else together with the one before it;
+//                       "order 2" for where it plays among its press's
+//                       (those with an order first, by it, then the rest
+//                       as their lines are); slow or fast. A piece can
 //                       have several, which go together as one way in. It
 //                       is not seen until the first of them starts, and one
 //                       with a later press than that plays it in again then
 //                       (Deck_Anim). The edit screen writes these from the
-//                       right-click menu's Animate...
+//                       Animations pane
 //    @note Say this   a note for whoever presents, on the slide it is in: not
 //                       drawn on the slide, shown beside it on request
 //    anything else      a paragraph. Each line is its own
@@ -371,7 +374,11 @@ struct Deck_Anim {
    // Which press it plays on, presenting: its click, else its piece's @step,
    // else 0 - with the slide.
    U32             step;
-   B32             after; // once the one before it of the same press has finished
+   B32             after; // once all before it of the same press have finished
+   // "order N" said: where it plays among its press's, those with one first
+   // by it, then the rest as their lines are.
+   B32             has_order;
+   U32             order;
    Deck_AnimSpeed  speed;
    Rng1U64         line; // where in the deck's text its line is, without its ending
 };
@@ -578,8 +585,9 @@ struct Deck_Slide {
    // animations. 0 for a slide that is all there at once.
    U32 step_count;
 
-   // The slide's @animate lines, in the order of their lines, on the deck's
-   // arena: anim_count of them.
+   // The slide's @animate lines, in the order they play: by step, then
+   // order (those with one first), then line. On the deck's arena:
+   // anim_count of them.
    Deck_Anim* anims;
    U64        anim_count;
 
@@ -634,7 +642,7 @@ String8 Deck_SideName(Deck_Side side);
 String8 Deck_AnimSpeedName(Deck_AnimSpeed speed);
 // An @animate line's words after whose, as the line would have them: the
 // effect, its side for fly and wipe, "click N" if it has one, "after",
-// and a speed other than normal. On arena.
+// "order N" if it has one, and a speed other than normal. On arena.
 String8 Deck_AnimWords(Arena* arena, Deck_Anim* anim);
 
 // How a title's or a block's lines are set across their room: its @align

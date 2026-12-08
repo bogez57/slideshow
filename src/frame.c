@@ -699,9 +699,9 @@ _FR_PresentInput(const App_State* app_state, FR_State* frame, StateOp_List* ops)
 // has started, and to 0 when a step back takes its press away - so it plays
 // out backwards - into _frame_state.motions for the draw. Those of a press
 // start when it comes - with the slide, once the slide's fade is over - in
-// the order of their lines: the first at once, one after another with
-// "after" once that one is VIEW_ANIM_DONE of the way, the others together
-// with it. Come to with its presses in already - a step back from the next
+// the order they play (Deck_Slide's anims): the first at once, one with
+// "after" once all before it of the press are VIEW_ANIM_DONE of the way, the
+// others together with the one before. Come to with its presses in already - a step back from the next
 // slide - what has played shows at its end, and plays nothing again. A
 // piece with an animation on the press it comes in on is not seen until one
 // of those starts; one on a later press plays it in again from nothing.
@@ -718,11 +718,11 @@ _FR_AnimateSlide(const App_State* app_state) {
    View_MotionsNone(&_frame_state.motions);
    _frame_state.motions_slide_idx = app_state->slide_idx;
 
-   // Of each press, the last animation gone through: whether it has started,
-   // and how far it is.
+   // Of each press: whether the last animation gone through has started, and
+   // whether all gone through have finished.
    B32 seen[DECK_STEP_MAX + 1] = {0};
    B32 started_of[DECK_STEP_MAX + 1] = {0};
-   F32 t_of[DECK_STEP_MAX + 1] = {0};
+   B32 done_of[DECK_STEP_MAX + 1] = {0};
    // Of each piece: whether it has an animation on the press it comes in
    // on, and whether one of those has started or is still playing out.
    B32 has_entrance[1 + DECK_MAX_BOXES + DECK_MAX_PICTURES] = {0};
@@ -749,16 +749,16 @@ _FR_AnimateSlide(const App_State* app_state) {
       B32 has_come = (press == 0) ? slide_is_in : (press <= step);
       B32 started = has_come;
       if (seen[press]) {
-         started = anim->after ? (started_of[press] && t_of[press] >= VIEW_ANIM_DONE) : started_of[press];
+         started = anim->after ? done_of[press] : started_of[press];
       }
       UI_AnimParams params = {0};
       params.target = started ? 1.0f : 0.0f;
       params.initial = (step > 0 && press <= step) ? 1.0f : 0.0f;
       params.rate = View_AnimRate(anim->speed, UI_Dt());
       F32 t = UI_Anim_(UI_KeyFromStringf(UI_KeyZero(), "present anim %llu %llu", (unsigned long long)app_state->slide_idx, (unsigned long long)i), &params);
+      done_of[press] = (seen[press] ? done_of[press] : 1) && started && t >= VIEW_ANIM_DONE;
       seen[press] = 1;
       started_of[press] = started;
-      t_of[press] = t;
 
       B32 is_entrance = (anim->step == piece_step);
       if (started || (is_entrance && t > 0.001f)) {

@@ -254,6 +254,9 @@ Deck_AnimWords(Arena* arena, Deck_Anim* anim) {
    if (anim->after) {
       Str8ListPush(arena, &words, Str8Lit("after"));
    }
+   if (anim->has_order) {
+      Str8ListPushF(arena, &words, "order %u", anim->order);
+   }
    if (anim->speed != Deck_AnimSpeed_Normal) {
       Str8ListPush(arena, &words, Deck_AnimSpeedName(anim->speed));
    }
@@ -1025,6 +1028,7 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             anim.line = line_range;
             B32 has_side = 0;
             B32 click_is_next = 0;
+            B32 order_is_next = 0;
             for (U64 i = 0; i < words.size;) {
                while (i < words.size && (words.str[i] == ' ' || words.str[i] == '\t' || words.str[i] == ',')) i += 1;
                U64 option_start = i;
@@ -1039,7 +1043,12 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
                   anim.has_click = 1;
                   anim.click = (U32)Clamp(0.0f, number, (F32)DECK_STEP_MAX);
                }
+               if (order_is_next && _Deck_TakeNumber(&as_number, &number)) {
+                  anim.has_order = 1;
+                  anim.order = (U32)Clamp(0.0f, number, (F32)DECK_MAX_ANIMS);
+               }
                click_is_next = Str8Match(option, Str8Lit("click"), StringMatchFlag_CaseInsensitive);
+               order_is_next = Str8Match(option, Str8Lit("order"), StringMatchFlag_CaseInsensitive);
                for (U64 k = 0; k < Deck_AnimEffect_COUNT; k += 1) {
                   if (Str8Match(option, Deck_AnimEffectName((Deck_AnimEffect)k), StringMatchFlag_CaseInsensitive)) {
                      anim.effect = (Deck_AnimEffect)k;
@@ -1553,6 +1562,22 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             piece_has_step = done->title_look.has_step;
          }
          anim->step = anim->has_click ? anim->click : piece_has_step ? *piece_step : 0;
+      }
+      //- bgz: then in the order they play: by press, then order, then line
+      for (U64 i = 1; i < done->anim_count; i += 1) {
+         for (U64 k = i; k > 0; k -= 1) {
+            Deck_Anim* a = &done->anims[k - 1];
+            Deck_Anim* b = &done->anims[k];
+            U64        a_order = a->has_order ? a->order : max_U64;
+            U64        b_order = b->has_order ? b->order : max_U64;
+            B32        a_later = (a->step != b->step) ? (a->step > b->step) : (a_order > b_order);
+            if (!a_later) {
+               break;
+            }
+            Deck_Anim swap = *a;
+            *a = *b;
+            *b = swap;
+         }
       }
       {
          U32 title_step = done->title_look.has_step ? done->title_look.step : max_U32;

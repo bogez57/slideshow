@@ -172,9 +172,9 @@ struct Edit_View {
 
    // The Animations pane, docked at the preview's right (edit.c, "the
    // Animations pane"): open, and how wide in UI units (0: the usual). The
-   // row picked in it - the anims_sel_nth-th animation of a piece, which is
-   // picked on the slide too - the effects to add showing,
-   // the effect the mouse is on (+1, 0 none), and how far its rows are
+   // piece its card is on, picked on the slide too, and which of the
+   // piece's animations - as many as it has: a new one, not written yet -
+   // the effect the mouse is on (+1, 0 none), and how far its list is
    // scrolled, in pixels.
    B32            anims_open;
    F32            anims_w;
@@ -182,7 +182,6 @@ struct Edit_View {
    Deck_PlaceKind anims_sel_kind;
    U64            anims_sel_idx;
    U64            anims_sel_nth;
-   B32            anims_adding;
    U64            anims_hover;
    F32            anims_scroll;
    // A row held - the anims_drag_nth-th animation of a piece - where the
