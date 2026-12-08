@@ -27,10 +27,11 @@ struct Presenter_Window {
 void Presenter_OpenWindow(Presenter_Window* window);
 void Presenter_CloseWindow(Presenter_Window* window);
 
-// Takes the window's events off this frame's: its close, and its keys, which
-// become the main window's so that either window drives the slides. Its
-// mouse is left for its own UI (Presenter_Draw). Nothing when it is not open.
-void Presenter_Input(const App_State* app_state, const Presenter_Window* window);
+// Takes the window's events off this frame's (events, which only FrameWork
+// can give): its close, and its keys, which become the main window's so that
+// either window drives the slides. Its mouse is left for its own UI
+// (Presenter_Draw). Nothing when it is not open.
+void Presenter_Input(const App_State* app_state, WM_EventList* events, const Presenter_Window* window);
 
 // Builds the window's UI, with its own UI_State, and draws it. Inside its own
 // Core_R_WindowBeginFrame and Core_R_WindowEndFrame, after FrameWork.

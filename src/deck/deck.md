@@ -12,7 +12,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 ## Functions
 
 - Opening: `Deck_OpenPath` (any kind), `Deck_OpenFolder`, `Deck_OpenFile`, `Deck_OpenText` (from the editor's text), `Deck_Close`.
-- Reading a deck: `Deck_SlideToShow` (the next slide that is not a board, an @canvas slide: those are not presented), `Deck_StepFrom` (a press on or back, by slide and step), `Deck_ShownNumber` (a slide's number among those shown, and how many there are), `Deck_SlideFromTextPos`, `Deck_SlideHasText`, `Deck_PlaceName`, `Deck_ThemeName`, `Deck_LayoutName`, `Deck_NamedColorFromIdx`, `Deck_ColorFromString`.
+- Reading a deck: `Deck_SlideToShow` (the next slide that is not a board, an @canvas slide: those are not presented), `Deck_StepFrom` (a press on or back, by slide and step), `Deck_ShownNumber` (a slide's number among those shown, and how many there are), `Deck_SlideFromTextPos`, `Deck_SlideHasText`, `Deck_CopySlide` (a copy to draw with a view's values put on it - a drag's place, a block's scroll - so the deck itself is never changed for drawing), `Deck_PlaceName`, `Deck_ThemeName`, `Deck_LayoutName`, `Deck_NamedColorFromIdx`, `Deck_ColorFromString`.
 - Pictures: `Deck_LoadSlide`, `Deck_LoadSlideOnly`, `Deck_TakeImages` (a deck read again keeps what the old one loaded), `Deck_ReopenPicture`, `Deck_PictureNamesFromFolder`, `Deck_SetPathAlias`, `Deck_ClearPathAlias`.
 - Videos: `Deck_VideoFromSlide`, `Deck_VideosFromSlide`, `Deck_SlideHasVideo`, `Deck_SlideVideosAreOpen`, `Deck_UpdateVideos`. A sound file's line, `![](song.mp3)`, is a picture whose video has no picture: `Deck_Picture`'s `is_sound`, set from the file's name when the text is read, and a video of the slide's in all of these.
 - File names: `Deck_NameIsTextDeck`, `Deck_SortNames`.
@@ -23,7 +23,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 - main.c: an empty deck under the open screen, the first time.
 - view: draws a slide from its fields.
 - edit, place, look, caret: the slide the cursor is on, and where in the text its pieces are.
-- app_state.c, frame.c, presenter: `Deck_SlideToShow`, to pass over boards when presenting, and `Deck_StepFrom` and `step_count`, for the steps.
+- app_state.c, present, presenter: `Deck_SlideToShow`, to pass over boards when presenting, and `Deck_StepFrom` and `step_count`, for the steps.
 - slide_video, presenter: a slide's videos, and the presenter's next slide.
 - copy: path aliases while a video is copied.
 - open: which files are text decks, and their order.

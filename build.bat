@@ -13,16 +13,23 @@ setlocal
 ::   build o2         optimized
 ::   build meta       rebuild metagen.exe, not only run it
 ::   build no_meta    do not run metagen
+::   build tests      bin\slideshow_tests.exe (test\tests.c) in place of the
+::                    program, then runs it
+::   build tests no_run   only builds it
 ::
 :: o2, meta and no_meta are handed on to bgz's build.
 
 :: --- unpack args -----------------------------------
 set "no_bgz=0"
 set "o2=0"
+set "tests=0"
+set "no_run=0"
 
 for %%a in (%*) do (
     if /I "%%~a"=="no_bgz" set "no_bgz=1"
     if /I "%%~a"=="o2" set "o2=1"
+    if /I "%%~a"=="tests" set "tests=1"
+    if /I "%%~a"=="no_run" set "no_run=1"
 )
 
 set "bin=bin"
@@ -72,6 +79,37 @@ set "defines=-D_USE_MATH_DEFINES -Dstrdup=_strdup -Dgnu_printf=printf"
 :: which C zeroes.
 set "warnings=-Wno-missing-field-initializers"
 ::--- (end) flags ------------------------------------------
+
+::--- (begin) checks -----------------------------------------
+:: What the compiler does not stop (src\state_ops\state_ops.md). App state
+:: changes in ops only: a function of the program's own given a writable
+:: App_State* is an op (it is given the ops too), a layer's private helper
+:: (its name starts with _), or one of state_writers. And nothing casts to a
+:: writable App_State*.
+set "state_writers=FrameWork FR_OpenPath FR_SyncDeck Recents_Load Recents_Remember Copy_Start Copy_Update Copy_CancelAll SlideVideo_Update Edit_ScrollText Caret_Click Edit_KeepPicked Vim_EditorOpened Vim_StartTyping Vim_AfterTextMouse"
+(for %%n in (%state_writers%) do echo :%%n^() > %bin%\state_writers.txt
+findstr /S /R /N /C:"^[A-Za-z][A-Za-z0-9_]*(App_State\*" src\*.c | findstr /V /C:"StateOp_List" | findstr /V /I /L /G:%bin%\state_writers.txt > %bin%\state_check.txt
+findstr /S /N /C:"(App_State*)" /C:"(App_State *)" src\*.c >> %bin%\state_check.txt
+for %%f in (%bin%\state_check.txt) do if %%~zf gtr 0 (
+	echo [ERROR] App state written outside an op - make it an op, or see state_ops.md:
+	type %bin%\state_check.txt
+	exit /b 1
+)
+::--- (end) checks -------------------------------------------
+
+
+::--- (begin) tests ----------------------------------------
+:: The same unit with BUILD_TESTS=1: test\tests.c in place of the frame and
+:: entry point (see main.c). Exits nonzero when a check fails.
+if "%tests%"=="0" goto tests_done
+echo [---building slideshow_tests]
+%compile% %warnings% %defines% %includes% -DBUILD_TESTS=1 src\main.c %bin%\bgz.lib %ffmpeg_libs% /Fo%bin%\ /Fe%bin%\slideshow_tests.exe /link /DEBUG:FULL /INCREMENTAL:NO /PDB:%bin%\slideshow_tests.pdb
+if errorlevel 1 exit /b 1
+if "%no_run%"=="1" exit /b 0
+%bin%\slideshow_tests.exe
+exit /b %errorlevel%
+:tests_done
+::--- (end) tests ------------------------------------------
 
 ::--- (begin) slideshow ------------------------------------
 echo [---building slideshow]

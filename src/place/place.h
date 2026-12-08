@@ -51,8 +51,6 @@ struct Place_Drag {
    B32             has_guide_box_y;
    Rng2F32         guide_box_x;
    Rng2F32         guide_box_y;
-   Deck_Place      before;      // the slide's place of that kind as the text has it: kept while the slide is drawn with the mouse's (Place_PutDrag)
-   B32             is_put;      // the slide has the mouse's place on it now, between Place_PutDrag and Place_TakeDrag
    // Selecting: the hit of the preview pressed (a line of words), whose box
    // is the UI's active one, or -1 for a piece's box or the room beside the
    // words. A line moved out of its block's room by the drag has no hit,
@@ -71,13 +69,11 @@ struct Place_Drag {
    B32             is_shift_click;
    // A drag of one of several pieces picked whole (edit\edit.c): the others,
    // which go with it, by the same amount. Each with where it was then, in
-   // parts of the page, and its place as the text has it, kept while the
-   // slide is drawn with the mouse's (Place_PutDrag).
+   // parts of the page.
    U64             group_count;
    Deck_PlaceKind  group_kinds[VIEW_MAX_BOXES];
    U64             group_idxs[VIEW_MAX_BOXES];
    Rng2F32         group_start[VIEW_MAX_BOXES];
-   Deck_Place      group_before[VIEW_MAX_BOXES];
 };
 
 // The mouse's own on the slide, which is not app state, written with no
@@ -127,10 +123,9 @@ struct Place_Hover {
 //
 // None of these changes app state: the drag is the mouse's own
 // (g_place_view), and what comes of it is pushed as a state op.
-// Place_PutDrag and Place_TakeDrag go around every drawing of the slide a
-// piece is being dragged on - View_DrawSlide between them - so that it is
-// drawn where the mouse has it: the first puts that place on the slide, the
-// second takes it off again.
+// Place_PutDrag, before every drawing of the slide a piece is being dragged
+// on, puts the place the mouse has on drawn - a copy of the slide made to
+// be drawn, not the deck's - so that it is drawn there.
 void Place_GiveUp(void);
 void Place_Keys(const App_State* app_state);
 // With the edit screen's keys: Ctrl and the wheel over the title or a block,
@@ -143,8 +138,7 @@ B32  Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover);
 B32  Place_IsAtWords(Deck_PlaceKind kind, U64 idx, Vec2F32 pos);
 B32  Place_PressWords(const App_State* app_state, UI_Signal signal, Deck_PlaceKind kind, U64 idx, F32 ui);
 B32  Place_SelectHeld(const App_State* app_state, UI_Signal signal);
-void Place_PutDrag(const App_State* app_state, U64 slide_idx);
-void Place_TakeDrag(const App_State* app_state, U64 slide_idx);
+void Place_PutDrag(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn);
 
 // Whether the slide's boxes, as laid out, are of the text as it is.
 B32 Place_BoxesAreGood(const App_State* app_state);

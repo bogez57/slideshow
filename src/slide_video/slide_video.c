@@ -22,7 +22,7 @@
 // that point, a click on the last word turns all sound off and on. The edit
 // screen builds the strip in the preview as UI boxes, which take its clicks
 // (edit\edit.c). The presentation draws it for a moment after one of the
-// video's keys, and while the video is paused (frame.c):
+// video's keys, and while the video is paused (present\present_view.c):
 //
 //    K            play, pause
 //    J / L        back / on, 5 seconds
@@ -112,10 +112,10 @@ SlideVideo_BuildStripHits(const App_State* app_state, Video_Video* video, Rng2F3
 
    // The parts first, then the strip under them: a press on the strip that
    // misses them is the strip's, and not the picture's.
-   UI_Box* button = FR_BuildRectBox(flags, strip.button, "%S", _SlideVideo_PartKey(scratch.arena, id, "button"));
-   UI_Box* sound = (Dim2F32(strip.sound).x > 0) ? FR_BuildRectBox(flags, strip.sound, "%S", _SlideVideo_PartKey(scratch.arena, id, "sound")) : 0;
-   UI_Box* bar = (Dim2F32(strip.bar).x > 0) ? FR_BuildRectBox(flags, strip.bar, "%S", _SlideVideo_PartKey(scratch.arena, id, "bar")) : 0;
-   UI_Box* all = FR_BuildRectBox(flags, strip.strip, "%S", _SlideVideo_PartKey(scratch.arena, id, "strip"));
+   UI_Box* button = UIBuild_RectBox(flags, strip.button, "%S", _SlideVideo_PartKey(scratch.arena, id, "button"));
+   UI_Box* sound = (Dim2F32(strip.sound).x > 0) ? UIBuild_RectBox(flags, strip.sound, "%S", _SlideVideo_PartKey(scratch.arena, id, "sound")) : 0;
+   UI_Box* bar = (Dim2F32(strip.bar).x > 0) ? UIBuild_RectBox(flags, strip.bar, "%S", _SlideVideo_PartKey(scratch.arena, id, "bar")) : 0;
+   UI_Box* all = UIBuild_RectBox(flags, strip.strip, "%S", _SlideVideo_PartKey(scratch.arena, id, "strip"));
 
    B32       result = 0;
    UI_Signal signal = UI_SignalFromBox(button);
@@ -189,9 +189,9 @@ SlideVideo_BuildStripLook(const App_State* app_state, Video_Video* video, Rng2F3
    Rng2F32 all = R2F32P((F32)(S32)strip.strip.min.x, (F32)(S32)strip.strip.min.y, strip.strip.max.x, strip.strip.max.y);
    UI_Box* box = 0;
    UI_ColorTag(Str8Lit("strip")) {
-      box = FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_Clip, all, "###video look %llu", (unsigned long long)id);
+      box = UIBuild_RectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_Clip, all, "###video look %llu", (unsigned long long)id);
    }
-   UI_Parent(box) UI_ColorTag(Str8Lit("strip")) UI_FontSize(FR_UIFontSize(strip.px)) {
+   UI_Parent(box) UI_ColorTag(Str8Lit("strip")) UI_FontSize(UIBuild_FontSize(strip.px)) {
       Vec2F32 origin = all.min;
 
       //- bgz: the time: where it is, of how long it is. First: on top

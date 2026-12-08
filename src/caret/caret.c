@@ -540,10 +540,10 @@ Caret_BuildBars(const App_State* app_state, F32 ui, B32 interactive) {
       Rng2F32 thumb_rect = R2F32P(bar.min.x, box->bar_thumb.min.y, bar.max.x, box->bar_thumb.max.y);
 
       // The thumb first, over the track and asked first.
-      UI_Box* thumb = FR_BuildRectBox(flags, thumb_rect, "###caret thumb %llu", (unsigned long long)box->idx);
+      UI_Box* thumb = UIBuild_RectBox(flags, thumb_rect, "###caret thumb %llu", (unsigned long long)box->idx);
       thumb->background_color = color;
       UI_BoxEquipCustomDraw(thumb, _Caret_DrawThumb, 0);
-      UI_Box* track = FR_BuildRectBox(flags, bar, "###caret bar %llu", (unsigned long long)box->idx);
+      UI_Box* track = UIBuild_RectBox(flags, bar, "###caret bar %llu", (unsigned long long)box->idx);
       if (!interactive) {
          continue;
       }
@@ -565,7 +565,7 @@ Caret_BuildBars(const App_State* app_state, F32 ui, B32 interactive) {
       }
       S16 scroll = thumb_signal.scroll.y + track_signal.scroll.y;
       if (scroll != 0) {
-         Caret_ScrollBlock(app_state, box->idx, (F32)scroll / FR_UI_SCROLL_PER_NOTCH);
+         Caret_ScrollBlock(app_state, box->idx, (F32)scroll / UIBUILD_SCROLL_PER_NOTCH);
          result = 1;
       }
    }
@@ -595,7 +595,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
       if (box->kind == Deck_PlaceKind_Text) {
          room_rect.max.y = Min(box->room.max.y, Max(box->rect.max.y, room_rect.min.y));
       }
-      UI_Box*   room = FR_BuildRectBox(UI_BoxFlag_MouseClickable | UI_BoxFlag_Scroll, Intersect2F32(room_rect, g_edit_view.board),
+      UI_Box*   room = UIBuild_RectBox(UI_BoxFlag_MouseClickable | UI_BoxFlag_Scroll, Intersect2F32(room_rect, g_edit_view.board),
                                        "###caret room %d %llu", (int)box->kind, (unsigned long long)box->idx);
       // A click here goes to the nearest letter, but the mouse is the bar
       // that text is typed at only right at the words (place\place.c) - and
@@ -621,7 +621,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
          Edit_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, box->kind, box->idx);
       }
       if (signal.scroll.y != 0 && box->kind == Deck_PlaceKind_Text) {
-         Caret_ScrollBlock(app_state, box->idx, (F32)signal.scroll.y / FR_UI_SCROLL_PER_NOTCH);
+         Caret_ScrollBlock(app_state, box->idx, (F32)signal.scroll.y / UIBUILD_SCROLL_PER_NOTCH);
          result = 1;
       }
    }
@@ -630,7 +630,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
 
 void
 Caret_PresentAfterDraw(const App_State* app_state, View_HitList* hits) {
-   Caret_AfterDrawOf(app_state, app_state->slide_idx);
+   UnusedVariable(app_state);
    MemoryCopyArray(g_caret_view.present_boxes, hits->boxes);
    g_caret_view.present_box_count = hits->box_count;
    g_caret_view.present_page = hits->page;
@@ -661,19 +661,18 @@ Caret_PresentWheel(const App_State* app_state, Vec2F32 pos, F32 delta) {
    return result;
 }
 
-// Scrolls put on a slide's blocks: the shared one, and one for each placed
-// block. 0 for scrolls takes them all off.
+// Scrolls put on a copy of a slide's blocks: the shared one, and one for
+// each placed block.
 PRIVATE void
-_Caret_PutScroll(Deck_Slide* slide, F32 body_scroll, F32* scrolls) {
-   slide->body_scroll = (scrolls != 0) ? body_scroll : 0;
-   for (U64 i = 0; i < slide->box_count; i += 1) {
-      slide->boxes[i].scroll = (scrolls != 0 && slide->boxes[i].place.is_set) ? scrolls[i] : 0;
+_Caret_PutScroll(Deck_Slide* drawn, F32 body_scroll, F32* scrolls) {
+   drawn->body_scroll = body_scroll;
+   for (U64 i = 0; i < drawn->box_count; i += 1) {
+      drawn->boxes[i].scroll = drawn->boxes[i].place.is_set ? scrolls[i] : 0;
    }
 }
 
 void
-Caret_BeforeDraw(const App_State* app_state) {
-   Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
+Caret_BeforeDraw(const App_State* app_state, Deck_Slide* drawn) {
    // Another slide starts from its top. The one left keeps how far down it
    // was, for as long as it fades out (Caret_BeforeDrawOf).
    if (g_caret_view.scroll_slide != app_state->slide_idx) {
@@ -684,26 +683,16 @@ Caret_BeforeDraw(const App_State* app_state) {
       MemoryZeroArray(g_caret_view.scroll);
       g_caret_view.body_scroll = 0;
    }
-   _Caret_PutScroll(slide, g_caret_view.body_scroll, g_caret_view.scroll);
+   _Caret_PutScroll(drawn, g_caret_view.body_scroll, g_caret_view.scroll);
 }
 
 void
-Caret_BeforeDrawOf(const App_State* app_state, U64 slide_idx) {
-   if (slide_idx < app_state->deck->slide_count) {
-      Deck_Slide* slide = &app_state->deck->slides[slide_idx];
-      if (slide_idx == g_caret_view.scroll_slide) {
-         _Caret_PutScroll(slide, g_caret_view.body_scroll, g_caret_view.scroll);
-      } else if (slide_idx == g_caret_view.left_slide && slide_idx != app_state->slide_idx) {
-         // Not if it has just been come back to: that starts from its top.
-         _Caret_PutScroll(slide, g_caret_view.left_body_scroll, g_caret_view.left_scroll);
-      }
-   }
-}
-
-void
-Caret_AfterDrawOf(const App_State* app_state, U64 slide_idx) {
-   if (slide_idx < app_state->deck->slide_count) {
-      _Caret_PutScroll(&app_state->deck->slides[slide_idx], 0, 0);
+Caret_BeforeDrawOf(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn) {
+   if (slide_idx == g_caret_view.scroll_slide) {
+      _Caret_PutScroll(drawn, g_caret_view.body_scroll, g_caret_view.scroll);
+   } else if (slide_idx == g_caret_view.left_slide && slide_idx != app_state->slide_idx) {
+      // Not if it has just been come back to: that starts from its top.
+      _Caret_PutScroll(drawn, g_caret_view.left_body_scroll, g_caret_view.left_scroll);
    }
 }
 
@@ -786,8 +775,8 @@ Caret_RectOfCursor(const App_State* app_state, Rng2F32* rect_out) {
 }
 
 B32
-Caret_Follow(const App_State* app_state, View_HitList* hits) {
-   Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
+Caret_Follow(const App_State* app_state, Deck_Slide* drawn, View_HitList* hits) {
+   Deck_Slide* slide = drawn;
    Editor_Editor*  editor = app_state->editor;
    // Of the cursor, which is in the text as it is: nothing if the slide
    // drawn is of the text as it was.
@@ -920,7 +909,7 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
             F32 width = Max((F32)(S32)(1.5f * ui), 1.0f);
             F32 x = (F32)(S32)caret.rect.min.x;
             UI_SetNextBackgroundColor(color);
-            FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(x, caret.rect.min.y, x + width, caret.rect.max.y), "###caret caret");
+            UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(x, caret.rect.min.y, x + width, caret.rect.max.y), "###caret caret");
          }
       }
 
@@ -949,7 +938,7 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
                   }
                }
                if (washed.max.x > washed.min.x && washed.max.y > washed.min.y) {
-                  FR_BuildRectBox(UI_BoxFlag_DrawBackground, washed, "###caret wash %llu", (unsigned long long)i);
+                  UIBuild_RectBox(UI_BoxFlag_DrawBackground, washed, "###caret wash %llu", (unsigned long long)i);
                }
             }
          }
@@ -974,7 +963,7 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
          }
          Rng2F32 rect = Intersect2F32(Pad2F32(around, thick), g_edit_view.board);
          if (rect.max.x > rect.min.x && rect.max.y > rect.min.y) {
-            FR_BuildEdge(rect, thick, UI_ColorFromSlot(UI_ColorSlot_Border), "###caret focus");
+            UIBuild_Edge(rect, thick, UI_ColorFromSlot(UI_ColorSlot_Border), "###caret focus");
          }
       }
    }

@@ -19,9 +19,16 @@
 // Nothing has to be given: Ctrl+O is the open screen (open\open.c), where a
 // deck is picked or a new one started.
 //
-// Keys are in frame.c (presenting), edit\edit.c and editor\editor.c (editing).
+// Keys are in present\present.c (presenting), edit\edit_view.c and
+// editor\editor.c (editing).
 
 #define _CRT_SECURE_NO_WARNINGS
+
+// 1 for bin\slideshow_tests.exe (build tests): test\tests.c in place of the
+// frame and the entry point below.
+#ifndef BUILD_TESTS
+# define BUILD_TESTS 0
+#endif
 
 // bgz lib
 #include "bgz_inc.h"
@@ -34,6 +41,8 @@
 //~ bgz: headers / public types
 
 #include "state_ops/state_ops.h"
+#include "ui_build/ui_build.h"
+#include "log_file/log_file.h"
 #include "image/image.h"
 #include "audio/audio.h"
 #include "audio/audio_device.h"
@@ -50,7 +59,9 @@
 #include "look/look.h"
 #include "open/open.h"
 #include "place/place.h"
+#include "present/present.h"
 #include "presenter/presenter.h"
+#include "recents/recents.h"
 #include "slide_video/slide_video.h"
 #include "vim/vim.h"
 #include "app_state.h" // after the layers' headers: it holds their types
@@ -74,10 +85,13 @@
 #include "edit/edit.c"
 #include "editor/editor.c"
 #include "image/image.c"
+#include "log_file/log_file.c"
 #include "look/look.c"
 #include "open/open.c"
 #include "place/place.c"
+#include "present/present.c"
 #include "presenter/presenter.c"
+#include "recents/recents.c"
 #include "slide_video/slide_video.c"
 #include "state_ops/state_ops.c"
 #include "text/text.c"
@@ -94,6 +108,7 @@
 #if defined(__clang__)
 # pragma clang diagnostic pop
 #endif
+#include "ui_build/ui_build.c"
 
 #include "video/video.c"
 #include "view/view.c"
@@ -101,6 +116,11 @@
 
 // The top: both screens' frame, which uses all of the above.
 #include "frame.c"
+
+// What main returns: 0 unless the tests failed.
+PRIVATE S32 _main_exit_code = 0;
+
+#if !BUILD_TESTS
 
 ////////////////////////////////
 //~ bgz: one frame
@@ -209,7 +229,7 @@ _EntryPoint(CmdLine* cmdline) {
    app_state.log = LogAlloc();
    LogSelect(app_state.log);
    LogScopeBegin();
-   FR_OpenLogFile();
+   LogFile_Open();
 
    app_state.fonts = Text_OpenFonts();
 
@@ -232,7 +252,7 @@ _EntryPoint(CmdLine* cmdline) {
    // Sound, before any deck: a deck's videos take a voice each as they open.
    Audio_Init();
 
-   FR_LoadRecents(&app_state);
+   Recents_Load(&app_state);
    if (cmdline->inputs.first != 0) {
       FR_OpenPath(&app_state, cmdline->inputs.first->string);
    } else if (app_state.recents.count != 0) {
@@ -255,7 +275,7 @@ _EntryPoint(CmdLine* cmdline) {
    // draws until the loop handles the WM_PAINT that showing it sends.
    {
       Temp temp = TempBegin(app_state.frame_arena);
-      FR_WriteLogs(LogScopeEnd(app_state.frame_arena));
+      LogFile_Write(LogScopeEnd(app_state.frame_arena));
       TempEnd(temp);
    }
 
@@ -304,15 +324,19 @@ _EntryPoint(CmdLine* cmdline) {
    if (app_state.deck_watch != 0) {
       FileWatchClose(app_state.deck_watch);
    }
-   FR_CloseLogFile();
+   LogFile_Close();
 
    Core_R_Shutdown();
 }
+
+#else
+# include "../test/tests.c"
+#endif
 
 int main(int argc, char** argv) {
    UnusedVariable(argc);
    UnusedVariable(argv);
 
    CoreMainThreadEntry(_EntryPoint, _Main_RepaintFrame);
-   return 0;
+   return _main_exit_code;
 }

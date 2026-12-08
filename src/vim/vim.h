@@ -48,7 +48,7 @@ struct Vim_State {
 };
 
 // The mode's name, for the status line, and the tag of the colour it is
-// shown in: one of the theme's (FR_BeginUIBuild, frame.c).
+// shown in: one of the theme's (UIBuild_Begin, ui_build).
 String8 Vim_ModeName(const App_State* app_state);
 String8 Vim_ModeTag(const App_State* app_state);
 

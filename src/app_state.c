@@ -174,7 +174,7 @@ App_GoToSlide(App_State* app_state, StateOp_List* ops, App_GoToSlideOpParams* pa
    if (slide_idx != app_state->slide_idx) {
       U64 now_us = NowTimeUS();
       U64 fade_us = (U64)(FR_FADE_SECONDS * 1000000.0f);
-      B32 is_soon_after_last = (FR_IsFading(app_state) ||
+      B32 is_soon_after_last = (Present_IsFading(app_state) ||
                                 (app_state->slide_changed_us != 0 && now_us - app_state->slide_changed_us < fade_us));
 
       app_state->fade_active = !is_soon_after_last;

@@ -166,9 +166,6 @@ struct Edit_View {
    // the editor's edit_count is past written_edit_count.
    B32            opacity_written;
    U64            opacity_written_edit_count;
-   B32            opacity_put;
-   B32            opacity_had;
-   F32            opacity_was;
 
    // The Animations pane, docked at the preview's right (edit.c, "the
    // Animations pane"): open, and how wide in UI units (0: the usual). The
@@ -220,8 +217,6 @@ struct Edit_View {
    // of it to keep, in parts of it as shown (turned). crop_held: what the
    // mouse holds - 1 to 8 a side or a corner, 9 the part kept, 0 nothing -
    // with crop_keep and the mouse as they were when it took hold.
-   // crop_put, crop_was: the picture's own place and crop, while it is
-   // drawn whole (_Edit_PutCrop).
    B32          crop_open;
    U64          crop_idx;
    U64          crop_slide_idx;
@@ -231,8 +226,6 @@ struct Edit_View {
    U32          crop_held;
    Rng2F32      crop_held_keep;
    Vec2F32      crop_held_mouse;
-   B32          crop_put;
-   Deck_Picture crop_was;
 
    // The pieces copied whole, on clip_arena, and the text put on the
    // system's clipboard for them: Ctrl+V pastes them as pieces while the
@@ -275,6 +268,9 @@ B32 Edit_PickedIsGood(const App_State* app_state);
 // them - with was_good what Edit_PickedIsGood said before: they stay picked.
 // For ops only.
 void Edit_KeepPicked(App_State* app_state, B32 was_good);
+// Once a frame, after the input's ops: the text scrolled to the cursor if it
+// moved, as the text's box is this frame. For the frame's update only.
+void Edit_ScrollText(App_State* app_state, Vec2F32 window_dim);
 
 // Writes a line that is about one piece of a slide - an @place, @size or
 // @color line, for the idx-th picture or block of the body, or the title:

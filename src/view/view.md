@@ -27,7 +27,7 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 
 ## Used by
 
-- frame.c: the presentation.
+- present: the presentation.
 - edit: the preview, and the small slides.
 - presenter: the slide showing and the next one.
 - place, caret, look: the boxes and runs of the preview's slide; place lines pieces up with the margins.
@@ -36,7 +36,7 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 
 - `_View_PiecesFromText` reads `{red 1.5:words}` (deck's `Deck_SpanOpenAt`) beside bold and code: the pieces inside have a colour and a scale, and `_View_RichLines` makes a line as tall as its largest words.
 - It reads links too, `[words](address)` (deck's `Deck_LinkOpenAt`): their words are drawn in the theme's accent colour (unless they have a colour of their own) and underlined, the spaces between them too. With a hit list, where they were drawn goes in its `links` (`View_Link`: one per line of a link's words, with a copy of the address), up to `VIEW_MAX_LINKS`; a block's are cut to what of it shows. `View_LinkAt` says which a point is on. A title or a heading with a `[` in it is drawn a piece at a time for them.
-- Who opens them: frame.c presenting (a click), presenter (a click on the slide showing), edit (Ctrl+click), each with app_state.c's `App_OpenLink`. The presenter window and the edit screen show a link's address with the mouse on it; presenting on the main window does not, as the audience sees that window.
+- Who opens them: present (a click), presenter (a click on the slide showing), edit (Ctrl+click), each with app_state.c's `App_OpenLink`. The presenter window and the edit screen show a link's address with the mouse on it; presenting on the main window does not, as the audience sees that window.
 
 ## What is over what
 

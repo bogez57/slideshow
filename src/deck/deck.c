@@ -1878,6 +1878,15 @@ Deck_TakeImages(Deck_Deck* dst, Deck_Deck* src) {
    ScratchEnd(scratch);
 }
 
+Deck_Slide*
+Deck_CopySlide(Arena* arena, const Deck_Slide* slide) {
+   Deck_Slide* result = PushArrayNoZero(arena, Deck_Slide, 1);
+   *result = *slide;
+   result->pictures = PushArrayNoZero(arena, Deck_Picture, Max(slide->picture_count, 1));
+   MemoryCopy(result->pictures, slide->pictures, sizeof(Deck_Picture) * slide->picture_count);
+   return result;
+}
+
 B32
 Deck_SlideHasText(Deck_Slide* slide) {
    B32 result = (slide->title.size != 0 || slide->item_count != 0);

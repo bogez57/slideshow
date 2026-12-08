@@ -6,7 +6,7 @@ A slide's video: when it plays, and its strip of controls - play and pause, the 
 
 - `App_State`'s `video_auto_slide`: the slide whose video was started because the presentation came to it, and `video_auto_step`: the step it was at, for videos that come in with a step (deck's @step). Written by `SlideVideo_Update`.
 - Whether a video plays and where it is are the video's own (src\video), changed by the ops below.
-- When one of the video's keys was last pressed, for how long the strip shows, is frame.c's (`_frame_state.video_key_us`).
+- When one of the video's keys was last pressed, for how long the strip shows, is the presentation's own (present).
 
 ## Functions and ops
 
@@ -19,6 +19,7 @@ A slide's video: when it plays, and its strip of controls - play and pause, the 
 
 ## Used by
 
-- frame.c: the keys, the update, and the strip over the presentation.
+- frame.c: the update.
+- present: the keys, and the strip over the presentation.
 - edit: the strip of a video in the preview, which takes clicks.
 - presenter: its play and pause button.

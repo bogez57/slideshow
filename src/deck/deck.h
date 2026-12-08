@@ -740,6 +740,11 @@ void Deck_TakeImages(Deck_Deck* dst, Deck_Deck* src);
 // slide's index, which is where to start. For the others that is 0.
 Deck_Deck* Deck_OpenPath(String8 path, U64* first_slide_out);
 
+// A copy of the slide on arena, to be drawn with what is not in the text
+// put on it - a place the mouse has, a block's scroll. Its own pictures and
+// boxes; its items, notes and animations are the deck's.
+Deck_Slide* Deck_CopySlide(Arena* arena, const Deck_Slide* slide);
+
 // Whether there is anything on the slide but its picture.
 B32 Deck_SlideHasText(Deck_Slide* slide);
 // Which of the slide's pictures is its background - filling the slide,

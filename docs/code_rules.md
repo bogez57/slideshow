@@ -45,7 +45,9 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   that is the commit message's. A layer's `.md` says what is true now, about
   a screen, and is changed in the same commit as its code.
 - Tests are small and plain: data in, data out, a minimal harness, no
-  framework. What needs the real program running is checked by using it.
+  framework, in `test/`, which mirrors `src/` (`test/deck/deck_tests.c`).
+  `build tests` builds `bin\slideshow_tests.exe` and runs it. What needs the
+  real program running is checked by using it.
 - Bigger features are talked through and planned first, then land as small,
   clearly explained steps, each built and checked before the next.
 - Hand-written sources, docs and `.bat` files have CRLF line endings.

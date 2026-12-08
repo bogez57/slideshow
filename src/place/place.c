@@ -50,8 +50,8 @@
 // deck, the line can be changed by hand, and one Ctrl+Z takes the move back.
 // While the button is down nothing is written, and nothing of the deck is
 // changed: the drag is the mouse's own (g_place_view.drag), and the slide is
-// given the place the mouse makes only while it is drawn (Place_PutDrag,
-// Place_TakeDrag), as a block's scroll is (caret\caret.c).
+// given the place the mouse makes only where it is drawn: on a copy of it
+// (Place_PutDrag), as a block's scroll is (caret\caret.c).
 //
 // A press that does not go anywhere is a click, as before: the cursor goes
 // to the words (edit\edit.c). So a press inside a box is a click, and only
@@ -688,7 +688,6 @@ _Place_Begin(const App_State* app_state, View_Box* from, U32 corner, Vec2F32 pos
    drag->start = R2F32P((box.min.x - page.min.x) / page_dim.x, (box.min.y - page.min.y) / page_dim.y,
                         (box.max.x - page.min.x) / page_dim.x, (box.max.y - page.min.y) / page_dim.y);
    drag->now = drag->start;
-   drag->before = *_Place_PlaceOf(&app_state->deck->slides[app_state->slide_idx], kind, idx);
 
    // Moved, not resized, as one of several picked whole: the others go with
    // it.
@@ -774,39 +773,20 @@ Place_GiveUp(void) {
 }
 
 void
-Place_PutDrag(const App_State* app_state, U64 slide_idx) {
+Place_PutDrag(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn) {
    Place_Drag*    drag = &g_place_view.drag;
-   Deck_Deck*     deck = app_state->deck;
    Editor_Editor* editor = app_state->editor;
    B32            is_moved = (drag->state == Place_DragState_Dragging || drag->state == Place_DragState_Dropped);
-   if (is_moved && !drag->is_put && drag->slide_idx == slide_idx && slide_idx < deck->slide_count && editor != 0 &&
-       editor->edit_count == drag->edit_count) {
-      Deck_Place* place = _Place_PlaceOf(&deck->slides[slide_idx], drag->kind, drag->idx);
-      drag->before = *place;
+   if (is_moved && drag->slide_idx == slide_idx && editor != 0 && editor->edit_count == drag->edit_count) {
+      Deck_Place* place = _Place_PlaceOf(drawn, drag->kind, drag->idx);
       place->is_set = 1;
       place->rect = drag->now;
-      drag->is_put = 1;
       // Only a move takes the others along: a resize is the one piece's.
       for (U64 i = 0; i < drag->group_count && drag->corner == 0; i += 1) {
-         Deck_Place* other = _Place_PlaceOf(&deck->slides[slide_idx], drag->group_kinds[i], drag->group_idxs[i]);
-         drag->group_before[i] = *other;
+         Deck_Place* other = _Place_PlaceOf(drawn, drag->group_kinds[i], drag->group_idxs[i]);
          other->is_set = 1;
          other->rect = _Place_GroupRect(drag, i);
       }
-   }
-}
-
-void
-Place_TakeDrag(const App_State* app_state, U64 slide_idx) {
-   Place_Drag* drag = &g_place_view.drag;
-   Deck_Deck*  deck = app_state->deck;
-   if (drag->is_put && drag->slide_idx == slide_idx && slide_idx < deck->slide_count) {
-      // The others first: in the order they were put, backwards.
-      for (U64 i = (drag->corner == 0) ? drag->group_count : 0; i > 0; i -= 1) {
-         *_Place_PlaceOf(&deck->slides[slide_idx], drag->group_kinds[i - 1], drag->group_idxs[i - 1]) = drag->group_before[i - 1];
-      }
-      *_Place_PlaceOf(&deck->slides[slide_idx], drag->kind, drag->idx) = drag->before;
-      drag->is_put = 0;
    }
 }
 
@@ -1394,7 +1374,7 @@ _Place_Signal(const App_State* app_state, UI_Box* box, B32 has_piece, Deck_Place
    // With Ctrl down the wheel sizes words, and does not come here: the UI
    // gives a box no wheel that has Ctrl with it (Place_CtrlWheel).
    if (signal.scroll.y != 0 && has_piece && kind == Deck_PlaceKind_Text) {
-      Caret_ScrollBlock(app_state, idx, (F32)signal.scroll.y / FR_UI_SCROLL_PER_NOTCH);
+      Caret_ScrollBlock(app_state, idx, (F32)signal.scroll.y / UIBUILD_SCROLL_PER_NOTCH);
       result = 1;
    }
 
@@ -1417,7 +1397,7 @@ Place_BuildCorners(const App_State* app_state, F32 ui, B32 interactive, Place_Ho
          if (!_Place_HasHandle(box->rect, corner, ui)) {
             continue;
          }
-         UI_Box* handle = FR_BuildRectBox(flags, _Place_HandleRect(box->rect, corner, ui), "###place corner %d %llu %u",
+         UI_Box* handle = UIBuild_RectBox(flags, _Place_HandleRect(box->rect, corner, ui), "###place corner %d %llu %u",
                                           (int)box->kind, (unsigned long long)box->idx, corner);
          handle->hover_cursor = _Place_HoverCursor(app_state, 1, box->kind, box->idx, corner);
          result |= _Place_Signal(app_state, handle, 1, box->kind, box->idx, corner, -1, hover, ui);
@@ -1447,7 +1427,7 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
    // only held, until the button comes up.
    Place_Drag* drag = &g_place_view.drag;
    if (drag->state == Place_DragState_Selecting && drag->select_hit >= (S64)g_edit_view.hit_count) {
-      UI_Box* held = FR_BuildRectBox(flags, R2F32P(0, 0, 0, 0), "###place hit %llu", (unsigned long long)drag->select_hit);
+      UI_Box* held = UIBuild_RectBox(flags, R2F32P(0, 0, 0, 0), "###place hit %llu", (unsigned long long)drag->select_hit);
       held->hover_cursor = WM_Cursor_IBar;
       result |= Place_SelectHeld(app_state, UI_SignalFromBox(held));
    }
@@ -1473,11 +1453,11 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
             continue;
          }
          hit_built[i - 1] = 1;
-         UI_Box* ui_hit = FR_BuildRectBox(flags, hit->rect, "###place hit %llu", (unsigned long long)(i - 1));
+         UI_Box* ui_hit = UIBuild_RectBox(flags, hit->rect, "###place hit %llu", (unsigned long long)(i - 1));
          ui_hit->hover_cursor = _Place_HoverCursor(app_state, 1, kind, idx, 0);
          result |= _Place_Signal(app_state, ui_hit, 1, kind, idx, 0, (S64)(i - 1), hover, ui);
       }
-      UI_Box* ui_box = FR_BuildRectBox(flags, box->rect, "###place box %d %llu", (int)box->kind, (unsigned long long)box->idx);
+      UI_Box* ui_box = UIBuild_RectBox(flags, box->rect, "###place box %d %llu", (int)box->kind, (unsigned long long)box->idx);
       ui_box->hover_cursor = _Place_HoverCursor(app_state, 1, box->kind, box->idx, 0);
       result |= _Place_Signal(app_state, ui_box, 1, box->kind, box->idx, 0, -1, hover, ui);
    }
@@ -1492,7 +1472,7 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
       Deck_PlaceKind kind = Deck_PlaceKind_Title;
       U64            idx = 0;
       B32            has_piece = _Place_PieceOfHit(slide, hit, &kind, &idx);
-      UI_Box*        box = FR_BuildRectBox(flags, hit->rect, "###place hit %llu", (unsigned long long)(i - 1));
+      UI_Box*        box = UIBuild_RectBox(flags, hit->rect, "###place hit %llu", (unsigned long long)(i - 1));
       box->hover_cursor = _Place_HoverCursor(app_state, has_piece, kind, idx, 0);
       result |= _Place_Signal(app_state, box, has_piece, kind, idx, 0, (S64)(i - 1), hover, ui);
    }
@@ -1528,13 +1508,13 @@ Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover) {
             // Across all of a board that shows, where its page is not all there is.
             Rng2F32 span = g_edit_view.is_board ? g_edit_view.board : page;
             x = g_edit_view.is_board ? x : Clamp(page.min.x, x, page.max.x - guide_thick);
-            FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(x, span.min.y, x + guide_thick, span.max.y), "###place guide x");
+            UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(x, span.min.y, x + guide_thick, span.max.y), "###place guide x");
          }
          if (drag->has_guide_y) {
             F32 y = (F32)(S32)(page.min.y + drag->guide_y * page_dim.y - guide_thick * 0.5f);
             Rng2F32 span = g_edit_view.is_board ? g_edit_view.board : page;
             y = g_edit_view.is_board ? y : Clamp(page.min.y, y, page.max.y - guide_thick);
-            FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(span.min.x, y, span.max.x, y + guide_thick), "###place guide y");
+            UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(span.min.x, y, span.max.x, y + guide_thick), "###place guide y");
          }
          Vec4F32 box_color = UI_ColorFromSlot(UI_ColorSlot_Border);
          for (U32 axis = 0; axis < 2; axis += 1) {
@@ -1545,7 +1525,7 @@ Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover) {
             }
             Rng2F32 box = R2F32P((F32)(S32)(page.min.x + from.min.x * page_dim.x), (F32)(S32)(page.min.y + from.min.y * page_dim.y),
                                  (F32)(S32)(page.min.x + from.max.x * page_dim.x), (F32)(S32)(page.min.y + from.max.y * page_dim.y));
-            FR_BuildEdge(box, guide_thick, box_color, "###place guide box %u", axis);
+            UIBuild_Edge(box, guide_thick, box_color, "###place guide box %u", axis);
          }
       }
    }
@@ -1564,7 +1544,7 @@ Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover) {
          Rng2F32 handle = _Place_HandleRect(box, corner, ui);
          B32     is_hot = is_dragging ? (drag->corner == corner) : (hover->corner == corner);
          UI_SetNextBackgroundColor(accent);
-         UI_Box* outer = FR_BuildRectBox(UI_BoxFlag_DrawBackground, handle, "###place look corner %u", corner);
+         UI_Box* outer = UIBuild_RectBox(UI_BoxFlag_DrawBackground, handle, "###place look corner %u", corner);
          UI_Parent(outer) UI_ColorTag(Str8Lit("handle")) {
             Rng2F32 inner = R2F32P(thick, thick, Dim2F32(handle).x - thick, Dim2F32(handle).y - thick);
             if (is_hot) {
@@ -1577,7 +1557,7 @@ Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover) {
 
       Vec4F32 line_color = accent;
       line_color.w = is_dragging ? 1.0f : 0.7f;
-      FR_BuildEdge(box, thick, line_color, "###place look outline");
+      UIBuild_Edge(box, thick, line_color, "###place look outline");
       result = 1;
    }
 

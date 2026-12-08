@@ -516,7 +516,7 @@ Complete_Build(const App_State* app_state, Editor_Box box, Vec2F32 window_dim, F
          if (at.max.y > at.min.y) {
             Vec4F32 color = UI_ThemeColor(Str8Lit("dim"), UI_ColorSlot_Text);
             color.w *= 0.75f;
-            FR_BuildWords(box.font, box.px, at.min, color, hint, "###complete hint");
+            UIBuild_Words(box.font, box.px, at.min, color, hint, "###complete hint");
          }
       }
       return;
@@ -563,19 +563,19 @@ Complete_Build(const App_State* app_state, Editor_Box box, Vec2F32 window_dim, F
    for (U64 i = first; i < first + shown; i += 1) {
       Complete_Item* item = &list.v[i];
       F32            text_y = (F32)(S32)(row_y + (row_h - line_h) * 0.5f);
-      FR_BuildWords(name_font, px, V2F32(x + pad, text_y), name_color, item->name, "###complete name %llu", (unsigned long long)i);
+      UIBuild_Words(name_font, px, V2F32(x + pad, text_y), name_color, item->name, "###complete name %llu", (unsigned long long)i);
       if (item->what.size != 0) {
-         FR_BuildWords(what_font, px, V2F32(x + pad + name_w + pad * 2.0f, text_y), what_color, item->what, "###complete what %llu",
+         UIBuild_Words(what_font, px, V2F32(x + pad + name_w + pad * 2.0f, text_y), what_color, item->what, "###complete what %llu",
                        (unsigned long long)i);
       }
       if (i == list.selected_idx) {
          UI_SetNextBackgroundColor(V4F32(0.22f, 0.32f, 0.55f, 1.0f));
-         FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(x, row_y, x + width, row_y + row_h), "###complete selected");
+         UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(x, row_y, x + width, row_y + row_h), "###complete selected");
       }
       row_y += row_h;
    }
 
    UI_SetNextBackgroundColor(V4F32(0.12f, 0.125f, 0.145f, 1.0f));
-   UI_Box* panel = FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder, R2F32P(x, y, x + width, y + height), "###complete panel");
+   UI_Box* panel = UIBuild_RectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder, R2F32P(x, y, x + width, y + height), "###complete panel");
    panel->border_color = V4F32(1, 1, 1, 0.16f);
 }

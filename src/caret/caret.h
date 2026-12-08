@@ -62,8 +62,9 @@ global Caret_View g_caret_view;
 // Caret_DragSelect), 1 if a block's words were moved on under the mouse.
 //
 // Around the preview's slide as it is laid out (edit\edit.c):
-// Caret_BeforeDraw, before View_DrawSlide, puts on the slide how far down
-// each block's words it shows; Caret_Follow, after it, moves the words to
+// Caret_BeforeDraw, before View_DrawSlide, puts on drawn - a copy of the
+// slide showing made to be drawn - how far down each block's words it
+// shows; Caret_Follow, after it, with the same copy, moves the words to
 // follow the caret and keeps them to where they end - 1 if it moved any, and
 // the slide is to be laid out again; Caret_KeepRuns keeps the runs, for
 // clicks and the caret.
@@ -82,8 +83,8 @@ B32  Caret_Click(App_State* app_state, Vec2F32 pos, B32 keeps_mark);
 void Caret_ScrollBlock(const App_State* app_state, U64 block_idx, F32 delta);
 void Caret_ScrollToTop(void);
 B32  Caret_DragTo(const App_State* app_state, Deck_PlaceKind kind, U64 idx, Vec2F32 pos);
-void Caret_BeforeDraw(const App_State* app_state);
-B32  Caret_Follow(const App_State* app_state, View_HitList* hits);
+void Caret_BeforeDraw(const App_State* app_state, Deck_Slide* drawn);
+B32  Caret_Follow(const App_State* app_state, Deck_Slide* drawn, View_HitList* hits);
 void Caret_KeepRuns(View_HitList* hits);
 void Caret_BeforeLayout(const App_State* app_state);
 B32  Caret_BuildBars(const App_State* app_state, F32 ui, B32 interactive);
@@ -97,16 +98,15 @@ B32  Caret_RectOfCursor(const App_State* app_state, Rng2F32* rect_out);
 // Presenting: a block with more words than room is moved through by the
 // wheel over it, as far as it was in the edit screen when the slide came
 // up. Caret_PresentAfterDraw, after Caret_BeforeDraw and the slide's
-// View_DrawSlide, takes the scroll off the slide and keeps its boxes;
+// View_DrawSlide, keeps its boxes;
 // Caret_PresentWheel is the wheel at pos, delta notches down - 1 if it was
 // over such a block.
 void Caret_PresentAfterDraw(const App_State* app_state, View_HitList* hits);
 B32  Caret_PresentWheel(const App_State* app_state, Vec2F32 pos, F32 delta);
 // Another drawing of a slide - the one fading out, the presenter window's -
 // with its blocks as far down their words as where it is shown, or was
-// when it was left; Caret_AfterDrawOf takes that off again.
-void Caret_BeforeDrawOf(const App_State* app_state, U64 slide_idx);
-void Caret_AfterDrawOf(const App_State* app_state, U64 slide_idx);
+// when it was left: put on drawn, a copy of slide_idx made to be drawn.
+void Caret_BeforeDrawOf(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn);
 
 //- bgz: state ops, pushed with StateOp_<Name>(ops)
 

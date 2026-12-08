@@ -169,7 +169,7 @@ _Editor_StepHistory(Editor_Editor* editor, Editor_Snapshot* from, U64* from_coun
 // What is selected. With selects_lines, the whole of every line from the
 // mark's to the cursor's, and the \n that ends the last.
 U64
-Editor_SelectionMin(Editor_Editor* editor) {
+Editor_SelectionMin(const Editor_Editor* editor) {
    U64 result = Min(editor->cursor, editor->mark);
    if (editor->selects_lines) {
       result = Editor_LineStart(editor, result);
@@ -178,7 +178,7 @@ Editor_SelectionMin(Editor_Editor* editor) {
 }
 
 U64
-Editor_SelectionMax(Editor_Editor* editor) {
+Editor_SelectionMax(const Editor_Editor* editor) {
    U64 result = Max(editor->cursor, editor->mark);
    if (editor->selects_lines) {
       result = Min(Editor_LineEnd(editor, result) + 1, editor->size);
@@ -193,7 +193,7 @@ _Editor_IsContinuation(U8 c) {
 }
 
 U64
-Editor_PrevChar(Editor_Editor* editor, U64 pos) {
+Editor_PrevChar(const Editor_Editor* editor, U64 pos) {
    if (pos > 0) {
       pos -= 1;
       while (pos > 0 && _Editor_IsContinuation(editor->text[pos])) pos -= 1;
@@ -202,7 +202,7 @@ Editor_PrevChar(Editor_Editor* editor, U64 pos) {
 }
 
 U64
-Editor_NextChar(Editor_Editor* editor, U64 pos) {
+Editor_NextChar(const Editor_Editor* editor, U64 pos) {
    if (pos < editor->size) {
       pos += 1;
       while (pos < editor->size && _Editor_IsContinuation(editor->text[pos])) pos += 1;
@@ -213,13 +213,13 @@ Editor_NextChar(Editor_Editor* editor, U64 pos) {
 // The start and end of the line pos is on, as the file has lines. The end is
 // where its \n is, or the end of the text.
 U64
-Editor_LineStart(Editor_Editor* editor, U64 pos) {
+Editor_LineStart(const Editor_Editor* editor, U64 pos) {
    while (pos > 0 && editor->text[pos - 1] != '\n') pos -= 1;
    return pos;
 }
 
 U64
-Editor_LineEnd(Editor_Editor* editor, U64 pos) {
+Editor_LineEnd(const Editor_Editor* editor, U64 pos) {
    while (pos < editor->size && editor->text[pos] != '\n') pos += 1;
    return pos;
 }
@@ -247,7 +247,7 @@ _Editor_WordRight(Editor_Editor* editor, U64 pos) {
 
 // How many characters there are from start to pos.
 PRIVATE U64
-_Editor_ColumnCount(Editor_Editor* editor, U64 start, U64 pos) {
+_Editor_ColumnCount(const Editor_Editor* editor, U64 start, U64 pos) {
    U64 result = 0;
    for (U64 i = start; i < pos && i < editor->size; i += 1) {
       if (!_Editor_IsContinuation(editor->text[i])) {
@@ -264,7 +264,7 @@ _Editor_ColumnCount(Editor_Editor* editor, U64 start, U64 pos) {
 // than max_columns is cut into rows after the last space that fits, or at
 // max_columns if it has none. A space a row is cut after stays on that row.
 PRIVATE U64
-_Editor_FillRows(Editor_Editor* editor, U64 max_columns, Editor_Row* rows) {
+_Editor_FillRows(const Editor_Editor* editor, U64 max_columns, Editor_Row* rows) {
    U64 count = 0;
    U64 line_start = 0;
 
@@ -311,7 +311,7 @@ _Editor_FillRows(Editor_Editor* editor, U64 max_columns, Editor_Row* rows) {
 }
 
 PRIVATE Editor_RowArray
-_Editor_Layout(Arena* arena, Editor_Editor* editor, U64 max_columns) {
+_Editor_Layout(Arena* arena, const Editor_Editor* editor, U64 max_columns) {
    Editor_RowArray result = {0};
    max_columns = Max(max_columns, 8);
    result.count = _Editor_FillRows(editor, max_columns, 0);
@@ -921,13 +921,11 @@ Editor_Redo(Editor_Editor* editor) {
 //~ bgz: drawing
 
 void
-Editor_Draw(Editor_Editor* editor, Arena* arena, Editor_Box box) {
+Editor_Scroll(Editor_Editor* editor, Arena* arena, Editor_Box box) {
    _Editor_Metrics metrics = _Editor_MetricsFromBox(box);
    Editor_RowArray rows = _Editor_Layout(arena, editor, metrics.columns);
-   F32         view_h = Dim2F32(metrics.text_rect).y;
-
-   //- bgz: scrolling
-   U64 cursor_row = _Editor_RowFromPos(rows, editor->cursor);
+   F32             view_h = Dim2F32(metrics.text_rect).y;
+   U64             cursor_row = _Editor_RowFromPos(rows, editor->cursor);
    if (editor->scroll_to_cursor) {
       editor->scroll_to_cursor = 0;
       F32 cursor_top = (F32)cursor_row * metrics.row_h;
@@ -944,6 +942,15 @@ Editor_Draw(Editor_Editor* editor, Arena* arena, Editor_Box box) {
    editor->scroll_y = Clamp(0, editor->scroll_y, max_scroll);
    // Whole pixels, or every row of text is blurred.
    editor->scroll_y = (F32)(S32)editor->scroll_y;
+}
+
+void
+Editor_Draw(const Editor_Editor* editor, Arena* arena, Editor_Box box) {
+   _Editor_Metrics metrics = _Editor_MetricsFromBox(box);
+   Editor_RowArray rows = _Editor_Layout(arena, editor, metrics.columns);
+   F32             view_h = Dim2F32(metrics.text_rect).y;
+   U64             cursor_row = _Editor_RowFromPos(rows, editor->cursor);
+   F32             max_scroll = (F32)(rows.count - 1) * metrics.row_h;
 
    Core_D_Rect(box.rect, R2F32P(0, 0, 1, 1), V4F32(0.085f, 0.09f, 0.105f, 1.0f));
    Core_D_PushClip(box.rect);

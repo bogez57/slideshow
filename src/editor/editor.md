@@ -14,7 +14,7 @@ A plain text editor for one file: the text, the cursor and selection, undo, and 
 - `block_cursor`, `selects_lines`: how the cursor is drawn and what a selection takes in, set by vim.
 - `Editor_Box`'s `frame`: a part of the text drawn with a line around its rows. The edit screen's: the block the cursor is in.
 - Its keys, one change each, for whatever reads the keys (it reads none itself): `Editor_MoveCursor` (an `Editor_Move`: a character, a word, a row, a box of rows, a row's or the text's start or end, or select all), `Editor_Delete`, `Editor_Newline` (Return, and bullets), `Editor_Indent` (Tab and Shift+Tab), `Editor_Undo`, `Editor_Redo`.
-- Its box: `Editor_Press`, `Editor_Drag`, `Editor_Wheel`, `Editor_Draw`, `Editor_RectFromPos` (where a character is drawn). `Editor_Draw` colours a line by what it starts with (a new slide, a heading, a picture, an @ line), and inside a line the deck's marks: a look's `{red:` and `}` dim with its words in its colour, a link's `[` and `](address)` dim with its words in the link colour.
+- Its box: `Editor_Press`, `Editor_Drag`, `Editor_Wheel`, `Editor_Scroll` (to the cursor if it moved, and kept to the text there is: before drawing), `Editor_Draw` (reads only), `Editor_RectFromPos` (where a character is drawn). `Editor_Draw` colours a line by what it starts with (a new slide, a heading, a picture, an @ line), and inside a line the deck's marks: a look's `{red:` and `}` dim with its words in its colour, a link's `[` and `](address)` dim with its words in the link colour.
 
 ## Used by
 

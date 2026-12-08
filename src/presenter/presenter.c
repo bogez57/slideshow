@@ -72,11 +72,10 @@ Presenter_CloseWindow(Presenter_Window* window) {
 }
 
 void
-Presenter_Input(const App_State* app_state, const Presenter_Window* window) {
+Presenter_Input(const App_State* app_state, WM_EventList* events, const Presenter_Window* window) {
    if (window->os_window.u64[0] == 0) {
       return;
    }
-   WM_EventList* events = app_state->events;
 
    WM_Event* next_event = 0;
    for (WM_Event* event = events->first; event != 0; event = next_event) {
@@ -138,10 +137,9 @@ _Presenter_DrawSlide(UI_Box* box, void* user_data) {
    if (s->keeps_scroll) {
       // The slide showing: with its links kept.
       View_HitList hits = {0};
-      Caret_BeforeDrawOf(app_state, s->slide_idx);
-      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, &deck->slides[s->slide_idx], s->rect, s->alpha, s->step, 0,
-                     &hits);
-      Caret_AfterDrawOf(app_state, s->slide_idx);
+      Deck_Slide*  drawn = Deck_CopySlide(app_state->frame_arena, &deck->slides[s->slide_idx]);
+      Caret_BeforeDrawOf(app_state, s->slide_idx, drawn);
+      View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, drawn, s->rect, s->alpha, s->step, 0, &hits);
       MemoryCopyArray(_presenter_links, hits.links);
       _presenter_link_count = hits.link_count;
       _presenter_links_slide_idx = s->slide_idx;
@@ -162,7 +160,7 @@ _Presenter_BuildSlide(const App_State* app_state, U64 slide_idx, Rng2F32 rect, B
    s->step = VIEW_ALL_STEPS;
    s->rect = rect;
    s->alpha = 1.0f;
-   UI_Box* box = FR_BuildRectBox(is_clicked ? UI_BoxFlag_MouseClickable : 0, rect, "%s %llu", key, (unsigned long long)slide_idx);
+   UI_Box* box = UIBuild_RectBox(is_clicked ? UI_BoxFlag_MouseClickable : 0, rect, "%s %llu", key, (unsigned long long)slide_idx);
    UI_BoxEquipCustomDraw(box, _Presenter_DrawSlide, s);
    if (box_out != 0) {
       *box_out = box;
@@ -182,10 +180,10 @@ _Presenter_Button(const App_State* app_state, Rng2F32 rect, String8 label, F32 p
    if (label_w > room && label_w > 0) {
       px = (F32)(S32)Max(px * room / label_w, 8.0f);
    }
-   UI_SetNextFontSize(FR_UIFontSize(px));
+   UI_SetNextFontSize(UIBuild_FontSize(px));
    UI_SetNextTextAlignment(UI_TextAlign_Center);
    UI_SetNextTextColor(UI_ThemeColor(is_enabled ? Str8Lit("") : Str8Lit("button off"), UI_ColorSlot_Text));
-   UI_Box* box = FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawText | UI_BoxFlag_Clip | (is_enabled ? UI_BoxFlag_MouseClickable : 0),
+   UI_Box* box = UIBuild_RectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawText | UI_BoxFlag_Clip | (is_enabled ? UI_BoxFlag_MouseClickable : 0),
                                  rect, "%s", key);
    UI_BoxEquipDisplayString(box, label);
 
@@ -286,13 +284,13 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          Vec2F32 mouse = UI_Mouse();
          for (U64 i = 0; i < _presenter_link_count; i += 1) {
             if (Contains2F32(_presenter_links[i].rect, mouse) && _presenter_links[i].address_size != 0) {
-               FR_BuildTip(fonts->regular, label_px, ui, _presenter_links[i].rect, R2F32P(0, 0, window_dim.x, window_dim.y),
+               UIBuild_Tip(fonts->regular, label_px, ui, _presenter_links[i].rect, R2F32P(0, 0, window_dim.x, window_dim.y),
                            Str8(_presenter_links[i].address, _presenter_links[i].address_size));
                break;
             }
          }
          for (U64 i = 0; i < _presenter_link_count; i += 1) {
-            UI_Box* link_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, _presenter_links[i].rect, "###presenter link %llu", (unsigned long long)i);
+            UI_Box* link_box = UIBuild_RectBox(UI_BoxFlag_MouseClickable, _presenter_links[i].rect, "###presenter link %llu", (unsigned long long)i);
             link_box->hover_cursor = WM_Cursor_HandPoint;
             if (UI_SignalFromBox(link_box).f & UI_SignalFlag_LeftPressed) {
                StateOp_App_OpenLink(ops)->address =
@@ -307,11 +305,11 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
       //- bgz: its notes, under it
       {
          F32 y = slide_rect.max.y + pad;
-         FR_BuildWords(fonts->bold, label_px, V2F32(left.min.x, y), color_dim, Str8Lit("Notes"), "###presenter notes label");
+         UIBuild_Words(fonts->bold, label_px, V2F32(left.min.x, y), color_dim, Str8Lit("Notes"), "###presenter notes label");
          y += label_h * 1.4f;
 
          F32     line_h = Text_LineHeight(fonts->regular, notes_px);
-         UI_Box* notes_box = FR_BuildRectBox(UI_BoxFlag_Clip, R2F32P(left.min.x, y, left.max.x, left.max.y), "###presenter notes");
+         UI_Box* notes_box = UIBuild_RectBox(UI_BoxFlag_Clip, R2F32P(left.min.x, y, left.max.x, left.max.y), "###presenter notes");
          UI_Parent(notes_box) {
             String8List notes = slide->notes;
             Vec4F32     notes_color = color_text;
@@ -328,7 +326,7 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
                   if (y + line_h > left.max.y) {
                      break;
                   }
-                  FR_BuildWords(fonts->regular, notes_px, V2F32(left.min.x, y), notes_color, line->string, "###presenter note %llu",
+                  UIBuild_Words(fonts->regular, notes_px, V2F32(left.min.x, y), notes_color, line->string, "###presenter note %llu",
                                 (unsigned long long)line_idx);
                   line_idx += 1;
                   y += line_h;
@@ -340,7 +338,7 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
 
       //- bgz: the slide after it. The right column is clipped to itself: in
       // a small window what does not fit is cut off, not drawn over the left.
-      UI_Box* right_box = FR_BuildRectBox(UI_BoxFlag_Clip, right, "###presenter right");
+      UI_Box* right_box = UIBuild_RectBox(UI_BoxFlag_Clip, right, "###presenter right");
       UI_Parent(right_box) {
          F32 right_w = Dim2F32(right).x;
          F32 right_h = Dim2F32(right).y;
@@ -385,7 +383,7 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          F32 under_h = gap * 1.5f + button_h + pad + count_h * 1.5f + clock_h * 1.1f + button_h + gap * 1.5f + label_h;
 
          F32 y = right.min.y;
-         FR_BuildWords(fonts->bold, label_px, V2F32(right.min.x, y), color_dim,
+         UIBuild_Words(fonts->bold, label_px, V2F32(right.min.x, y), color_dim,
                        (app_state->step_idx < slide->step_count) ? Str8Lit("Next step") : Str8Lit("Next"), "###presenter next label");
          y += label_h * 1.4f;
 
@@ -434,10 +432,10 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
             }
          } else {
             UI_SetNextBackgroundColor(UI_ThemeColor(Str8Lit("end"), UI_ColorSlot_Background));
-            UI_SetNextFontSize(FR_UIFontSize(count_px));
+            UI_SetNextFontSize(UIBuild_FontSize(count_px));
             UI_SetNextTextAlignment(UI_TextAlign_Center);
             UI_SetNextTextColor(color_dim);
-            UI_Box* end = FR_BuildRectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawText, next_rect, "###presenter the end");
+            UI_Box* end = UIBuild_RectBox(UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawText, next_rect, "###presenter the end");
             UI_BoxEquipDisplayString(end, Str8Lit("The end"));
          }
          y = next_rect.max.y + gap * 1.5f;
@@ -465,15 +463,15 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
 
          //- bgz: where in the deck, and how long it has been
          if (y + count_h <= right.max.y) {
-            FR_BuildWords(fonts->regular, count_px, V2F32(right.min.x, y), color_text, count, "###presenter count");
+            UIBuild_Words(fonts->regular, count_px, V2F32(right.min.x, y), color_text, count, "###presenter count");
          }
          y += count_h * 1.5f;
 
          // Stopped, it is dim. A click on it stops it and starts it, as the
          // button under it does.
          if (y + clock_h <= right.max.y) {
-            FR_BuildWords(fonts->bold, clock_px, V2F32(right.min.x, y), is_paused ? color_dim : color_clock, clock, "###presenter clock");
-            UI_Box* clock_box = FR_BuildRectBox(UI_BoxFlag_MouseClickable, R2F32P(right.min.x, y, right.min.x + Min(clock_w, right_w), y + clock_h),
+            UIBuild_Words(fonts->bold, clock_px, V2F32(right.min.x, y), is_paused ? color_dim : color_clock, clock, "###presenter clock");
+            UI_Box* clock_box = UIBuild_RectBox(UI_BoxFlag_MouseClickable, R2F32P(right.min.x, y, right.min.x + Min(clock_w, right_w), y + clock_h),
                                                 "###presenter clock click");
             if (UI_SignalFromBox(clock_box).f & UI_SignalFlag_LeftPressed) {
                StateOp_Presenter_ToggleClock(ops);
@@ -509,7 +507,7 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          String8List hint = Text_Wrap(UI_BuildArena(), fonts->regular, label_px, Str8Lit("V closes this window"), right_w);
          U64         hint_idx = 0;
          for (String8Node* line = hint.first; line != 0 && y + label_h <= right.max.y; line = line->next, hint_idx += 1) {
-            FR_BuildWords(fonts->regular, label_px, V2F32(right.min.x, y), color_dim, line->string, "###presenter hint %llu",
+            UIBuild_Words(fonts->regular, label_px, V2F32(right.min.x, y), color_dim, line->string, "###presenter hint %llu",
                           (unsigned long long)hint_idx);
             y += label_h;
          }
@@ -535,7 +533,7 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
          }
 
          // Only the part of each inside the strip shows, and can be clicked.
-         UI_Box* strip_box = FR_BuildRectBox(UI_BoxFlag_Clip, strip, "###presenter strip");
+         UI_Box* strip_box = UIBuild_RectBox(UI_BoxFlag_Clip, strip, "###presenter strip");
          U64     row_idx = 0;
          UI_Parent(strip_box) for (U64 i = 0; i < deck->slide_count; i += 1) {
             if (deck->slides[i].is_canvas) {
@@ -570,14 +568,14 @@ _Presenter_Build(const App_State* app_state, Vec2F32 window_dim) {
 
    //- bgz: the window's background, under everything
    UI_SetNextBackgroundColor(UI_ThemeColor(Str8Lit(""), UI_ColorSlot_Background));
-   FR_BuildRectBox(UI_BoxFlag_DrawBackground, R2F32P(0, 0, window_dim.x, window_dim.y), "###presenter background");
+   UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(0, 0, window_dim.x, window_dim.y), "###presenter background");
 }
 
 void
 Presenter_Draw(const App_State* app_state, const Presenter_Window* window) {
    Vec2F32 window_dim = Dim2F32(Core_WM_ClientRectFromWindow(window->os_window));
 
-   FR_BeginUIBuild(app_state, window->ui_state, window->os_window, &_presenter_ui_last_frame_us);
+   UIBuild_Begin(app_state, window->ui_state, window->os_window, &_presenter_ui_last_frame_us);
    // What is shown is text as it is - a note, a title - never a box's key.
    UI_FlagsAdd(UI_BoxFlag_DisableIDString) UI_ColorTag(Str8Lit("presenter")) {
       _Presenter_Build(app_state, window_dim);
@@ -586,7 +584,7 @@ Presenter_Draw(const App_State* app_state, const Presenter_Window* window) {
 
    D_Bucket* bucket = Core_D_BucketMake();
    Core_D_BucketScope(bucket) {
-      FR_DrawUITree(window->ui_state);
+      UIBuild_DrawTree(window->ui_state);
    }
    Core_D_SubmitBucket(window->os_window, window->eqp, bucket);
 

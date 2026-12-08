@@ -150,17 +150,17 @@ void Editor_SetCursor(Editor_Editor* editor, U64 pos);
 
 // The start and end of the line pos is on, as the file has lines. The end is
 // where its \n is, or the end of the text.
-U64 Editor_LineStart(Editor_Editor* editor, U64 pos);
-U64 Editor_LineEnd(Editor_Editor* editor, U64 pos);
+U64 Editor_LineStart(const Editor_Editor* editor, U64 pos);
+U64 Editor_LineEnd(const Editor_Editor* editor, U64 pos);
 
 // The character before pos and the one after: a whole one, however many
 // bytes it is.
-U64 Editor_PrevChar(Editor_Editor* editor, U64 pos);
-U64 Editor_NextChar(Editor_Editor* editor, U64 pos);
+U64 Editor_PrevChar(const Editor_Editor* editor, U64 pos);
+U64 Editor_NextChar(const Editor_Editor* editor, U64 pos);
 
 // What is selected, start and end. Both the cursor when nothing is.
-U64 Editor_SelectionMin(Editor_Editor* editor);
-U64 Editor_SelectionMax(Editor_Editor* editor);
+U64 Editor_SelectionMin(const Editor_Editor* editor);
+U64 Editor_SelectionMax(const Editor_Editor* editor);
 
 // Text as the editor keeps it, from text as it comes from a file or the
 // clipboard: no \r, four spaces for a tab, no other control characters. On
@@ -229,4 +229,8 @@ void Editor_Wheel(Editor_Editor* editor, Editor_Box box, F32 notches);
 // arena.
 Rng2F32 Editor_RectFromPos(Editor_Editor* editor, Arena* arena, Editor_Box box, U64 pos);
 
-void Editor_Draw(Editor_Editor* editor, Arena* arena, Editor_Box box);
+// Editor_Scroll, before the text is drawn in box: scrolled to the cursor if
+// it moved (scroll_to_cursor), and kept to the text there is. Editor_Draw
+// then only reads.
+void Editor_Scroll(Editor_Editor* editor, Arena* arena, Editor_Box box);
+void Editor_Draw(const Editor_Editor* editor, Arena* arena, Editor_Box box);

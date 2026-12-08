@@ -367,7 +367,7 @@ PRIVATE _Open_Layout
 _Open_LayoutFromWindowDim(Vec2F32 window_dim, U64 row_count) {
    _Open_Layout result = {0};
 
-   F32 ui = FR_UIScale(window_dim);
+   F32 ui = UIBuild_Scale(window_dim);
    result.ui = ui;
    result.ui_px = (F32)(S32)(16.0f * ui);
    result.row_h = (F32)(S32)(30.0f * ui);
@@ -492,7 +492,7 @@ _Open_BuildTitle(const App_State* app_state, Rng2F32 rect, F32 pad, F32 ui, Stri
       UI_Spacer(UI_Px(pad, 1));
       UI_SetNextPrefWidth(UI_Pct(1, 0));
       UI_SetNextFont(app_state->fonts.bold);
-      UI_SetNextFontSize(FR_UIFontSize((F32)(S32)(20.0f * ui)));
+      UI_SetNextFontSize(UIBuild_FontSize((F32)(S32)(20.0f * ui)));
       UI_Label(title);
       UI_SetNextPrefWidth(UI_TextDim(1, 1));
       UI_SetNextColorTag(right_tag);
@@ -579,7 +579,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
    UI_Box* backdrop = UI_BuildBoxFromStringf(UI_BoxFlag_DrawBackground | UI_BoxFlag_Clickable | UI_BoxFlag_Scroll,
                                              "###open backdrop");
 
-   UI_Parent(backdrop) UI_FontSize(FR_UIFontSize(layout.ui_px)) {
+   UI_Parent(backdrop) UI_FontSize(UIBuild_FontSize(layout.ui_px)) {
       UI_SetNextFixedX(layout.panel.min.x);
       UI_SetNextFixedY(layout.panel.min.y);
       UI_SetNextPrefWidth(UI_Px(Dim2F32(layout.panel).x, 1));

@@ -11,7 +11,8 @@
 // What a screen keeps from frame to frame that is not this - where things
 // were laid out, what the mouse holds, how far a list is scrolled - is the
 // layer's own view (g_edit_view, g_caret_view, g_place_view, open.c's
-// _open_view) or frame.c's _frame_state, written with no op.
+// _open_view, present's _present_view) or frame.c's _frame_state, written
+// with no op.
 
 typedef struct App_State App_State;
 struct App_State {
@@ -25,12 +26,12 @@ struct App_State {
    Text_Fonts fonts;
    // The UI layer (src\ui): its box cache, hot and active boxes, and so on.
    // A UI tree is built inside FrameWork every frame, between
-   // FR_BeginUIBuild and UI_EndBuild (frame.c).
+   // UIBuild_Begin and UI_EndBuild (frame.c, ui_build).
    UI_State* ui_state;
    FNT_Tag   ui_icon_font; // raddebugger's icon font, data\fonts\Icons.ttf. The zero tag without it: no icons
    // What is logged (LogInfoF, LogUserErrorF) is gathered a frame at a time
    // and written to local\logs\slideshow_log.txt beside the program, and to
-   // the console (FR_WriteLogs).
+   // the console (log_file\log_file.h).
    Log* log;
 
    // This frame's events, on frame_arena. The list is main.c's, which fills
@@ -97,7 +98,7 @@ struct App_State {
    FileWatch* deck_watch;
 
    // Which of the two screens is up: the edit screen (edit\edit.c), with the
-   // text beside a preview, or the presentation (frame.c). Only a deck with
+   // text beside a preview, or the presentation (present\present.c). Only a deck with
    // an editor has the edit screen.
    B32 is_editing;
    B32 hide_text;   // edit screen: the left side is put away (Alt+[), and the preview has the window
@@ -134,13 +135,13 @@ struct App_State {
    String8 open_folder; // whole, from the drive. Empty: the list of drives
 
    // The decks opened lately, the latest first, as whole paths. Kept in a
-   // file beside the program from one run to the next (FR_LoadRecents).
+   // file beside the program from one run to the next (recents\recents.h).
    Arena*       recents_arena;
    String8Array recents;
 
    // A change of slide fades the old one out as the new one comes in. The
    // fade is of the change made at slide_changed_us; how far through it is
-   // is frame.c's (FR_IsFading).
+   // is the presentation's (Present_IsFading).
    B32 fade_active;
    U64 fade_from_idx; // the slide that was showing. Past the last: none, fade from the background
    U32 fade_from_step; // how many of its steps were in
