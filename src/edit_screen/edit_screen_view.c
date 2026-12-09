@@ -1562,10 +1562,16 @@ _EditScreen_BuildOpacity(const App_State* app_state, _EditScreen_Layout* layout,
    Rng2F32 bar = R2F32P(bar_x, row_y, bar_x + bar_w, row_y + row_h);
    B32     closes = 0;
 
-   //- bgz: the bar, held: what the mouse has, drawn; let go of: written
-   UI_Signal signal = UI_SignalFromBox(UIBuild_RectBox(UI_BoxFlag_MouseClickable, bar, "###edit opacity bar"));
+   //- bgz: the slider, held: what the mouse has, drawn; let go of: written
+   B32 was_written = (g_edit_screen_view.opacity_written && app_state->editor != 0 &&
+                      app_state->editor->edit_count == g_edit_screen_view.opacity_written_edit_count);
+   U32 before = (g_edit_screen_view.opacity_held || was_written) ? g_edit_screen_view.opacity_held_percent : _EditScreen_OpacityPercent(app_state, kind, idx);
+   F32 part = (F32)before / 100.0f;
+   // A box's place is from its parent's top left (the root's: the window's).
+   Vec2F32 origin = UI_TopParent()->rect.p0;
+   UI_SetNextRect(R2F32P(bar.min.x - origin.x, bar.min.y - origin.y, bar.max.x - origin.x, bar.max.y - origin.y));
+   UI_Signal signal = UI_Slider(&part, Str8Lit("###edit opacity bar"));
    if (signal.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_LeftDragging)) {
-      F32 part = Clamp(0.0f, (UI_Mouse().x - bar.min.x) / bar_w, 1.0f);
       g_edit_screen_view.opacity_held = 1;
       g_edit_screen_view.opacity_written = 0;
       g_edit_screen_view.opacity_held_percent = (U32)(part * 100.0f + 0.5f);
@@ -1598,18 +1604,6 @@ _EditScreen_BuildOpacity(const App_State* app_state, _EditScreen_Layout* layout,
       g_edit_screen_view.opacity_written = 0;
    }
 
-   //- bgz: the knob, the part that shows, the track: over each other in that order
-   F32 knob = (F32)(S32)Max(12.0f * ui, 8.0f);
-   F32 track_h = (F32)(S32)Max(3.0f * ui, 2.0f);
-   F32 track_y = (F32)(S32)(row_y + (row_h - track_h) * 0.5f);
-   F32 fill_x = (F32)(S32)(bar.min.x + bar_w * (F32)now / 100.0f);
-   F32 knob_y = (F32)(S32)(row_y + (row_h - knob) * 0.5f);
-   UI_SetNextBackgroundColor(V4F32(1, 1, 1, 1));
-   UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(fill_x - knob * 0.5f, knob_y, fill_x + knob * 0.5f, knob_y + knob), "###edit opacity knob");
-   UI_SetNextBackgroundColor(V4F32(0.30f, 0.50f, 0.95f, 1.0f));
-   UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(bar.min.x, track_y, fill_x, track_y + track_h), "###edit opacity fill");
-   UI_SetNextBackgroundColor(V4F32(1, 1, 1, 0.25f));
-   UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(bar.min.x, track_y, bar.max.x, track_y + track_h), "###edit opacity track");
 
    //- bgz: its edge and its ground, as the menu's
    UIBuild_Edge(panel, 1.0f, V4F32(1, 1, 1, 0.22f), "###edit opacity edge");

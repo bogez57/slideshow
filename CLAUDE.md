@@ -59,8 +59,9 @@ For a person new to the repo: `README.md`.
 - Numbered bullets ("1. point", counted) and Ctrl+V of a clipboard picture
   (bgz's clipboard picture, Windows only) (2026-12-09): written, checked by
   compiling only.
-- UI rule (J, 2026-12-09): every UI need uses what `src/ui` offers; if it
-  offers nothing for it, tell J before writing anything (`docs/code_rules.md`).
+- UI rule (J, 2026-12-09): every UI need uses what `src/ui` offers; what it
+  lacks, J is told, then it is a new widget in `src/ui/ui_basic_widgets` on
+  ui_core, editor's copy too (`docs/code_rules.md`). `UI_Slider` is the first.
 - Known, not done: true fullscreen (bgz has none, so the main window is
   maximized) and a condition variable video.c no longer releases both need
   additions to bgz, made in the editor's bgz first.

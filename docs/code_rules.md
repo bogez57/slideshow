@@ -49,9 +49,11 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   only for what goes with it (a window's build begun, boxes at a place in
   window pixels). Nothing is drawn or kept beside the library that it
   already offers. When the library does not offer something a change
-  needs, J is told before that change goes in, and decides: added to
-  `src/ui` (in the editor project first, then copied over), or done in the
-  slideshow's own code.
+  needs, J is told first; then it is written as a new widget in
+  `src/ui/ui_basic_widgets` (`.h` and `.c`), built on ui_core (its boxes,
+  signals, drag, hot and active animation, theme colours), in the editor
+  project's copy first and the same code in the slideshow's - not in a
+  layer's `_view.c` or in `ui_build`. `UI_Slider` is the first.
 - The build enforces a rule once it is settled: a hard failure is better
   than a silent mistake.
 - Names say whose a thing is and what it is: `Deck_` for the deck layer's,

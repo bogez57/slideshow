@@ -249,6 +249,9 @@ UIBuild_Begin(const App_State* app_state, UI_State* ui_state, WM_Window window, 
        {"menu", UI_ColorSlot_Background, UI_TRANSPARENT},
        {"scroll track", UI_ColorSlot_Background, UI_TRANSPARENT},
        {"scroll thumb", UI_ColorSlot_Background, {{1.00f, 1.00f, 1.00f, 0.18f}}},
+       {"slider track", UI_ColorSlot_Background, {{1.00f, 1.00f, 1.00f, 0.25f}}},
+       {"slider fill", UI_ColorSlot_Background, {{0.30f, 0.50f, 0.95f, 1.00f}}},
+       {"slider knob", UI_ColorSlot_Background, {{1.00f, 1.00f, 1.00f, 1.00f}}},
 
        //- bgz: the slideshow's panels: the open screen (open\open.c), the
        // edit screen's Format panel and status line (edit_screen\edit_screen.c)

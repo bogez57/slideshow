@@ -1164,6 +1164,68 @@ void UI_DrawSpans(UI_Box* box, void* user_data) {
 }
 
 ////////////////////////////////
+//~ bgz: Slider
+
+typedef struct _UI_SliderDraw _UI_SliderDraw;
+struct _UI_SliderDraw {
+   F32     value;
+   Vec4F32 track;
+   Vec4F32 fill;
+   Vec4F32 knob;
+};
+
+PRIVATE void _UI_DrawSlider(UI_Box* box, void* user_data) {
+   _UI_SliderDraw* draw  = (_UI_SliderDraw*)user_data;
+   Rng2F32         rect  = box->rect;
+   F32             w     = rect.x1 - rect.x0;
+   F32             h     = rect.y1 - rect.y0;
+   F32             hot   = Max(box->hot_t, box->active_t);
+   F32             thick = (F32)(S32)Max(2.0f, h * (0.12f + 0.08f * hot));
+   F32             y0    = (F32)(S32)(rect.y0 + (h - thick) * 0.5f);
+   F32             x     = (F32)(S32)(rect.x0 + w * draw->value);
+   F32             knob  = (F32)(S32)Max(8.0f, h * 0.45f);
+   F32             ky0   = (F32)(S32)(rect.y0 + (h - knob) * 0.5f);
+   Rng2F32         uv    = R2F32(V2F32(0, 0), V2F32(1, 1));
+
+   R_Rect2DInst* track = Core_D_Rect(R2F32P(rect.x0, y0, rect.x1, y0 + thick), uv, draw->track);
+   R_Rect2DInst* fill  = Core_D_Rect(R2F32P(rect.x0, y0, x, y0 + thick), uv, draw->fill);
+   R_Rect2DInst* dot   = Core_D_Rect(R2F32P(x - knob * 0.5f, ky0, x + knob * 0.5f, ky0 + knob), uv, draw->knob);
+   for EachEnumVal(Corner, corner) {
+      track->corner_radii[corner] = thick * 0.5f;
+      fill->corner_radii[corner]  = thick * 0.5f;
+      dot->corner_radii[corner]   = knob * 0.5f;
+   }
+}
+
+UI_Signal UI_Slider(F32* value, String8 string) {
+   UI_Box*   box    = UI_BuildBoxFromString(UI_BoxFlag_MouseClickable | UI_BoxFlag_DrawHotEffects | UI_BoxFlag_DrawActiveEffects, string);
+   UI_Signal signal = UI_SignalFromBox(box);
+   F32       w      = box->rect.x1 - box->rect.x0;
+
+   if ((signal.f & (UI_SignalFlag_LeftPressed | UI_SignalFlag_LeftDragging)) && w > 0) {
+      *value = Clamp(0.0f, (UI_Mouse().x - box->rect.x0) / w, 1.0f);
+   }
+
+   _UI_SliderDraw* draw = PushArray(UI_BuildArena(), _UI_SliderDraw, 1);
+   draw->value          = Clamp(0.0f, *value, 1.0f);
+   draw->track          = UI_ThemeColor(Str8Lit("slider track"), UI_ColorSlot_Background);
+   draw->fill           = UI_ThemeColor(Str8Lit("slider fill"), UI_ColorSlot_Background);
+   draw->knob           = UI_ThemeColor(Str8Lit("slider knob"), UI_ColorSlot_Background);
+   UI_BoxEquipCustomDraw(box, _UI_DrawSlider, draw);
+   return signal;
+}
+
+UI_Signal UI_SliderF(F32* value, char* fmt, ...) {
+   Temp    scratch = ScratchBegin(0, 0);
+   va_list args;
+   va_start(args, fmt);
+   String8 string = PushStr8FV(scratch.arena, fmt, args);
+   va_end(args);
+   UI_Signal result = UI_Slider(value, string);
+   ScratchEnd(scratch);
+   return result;
+}
+////////////////////////////////
 //~ bgz: Line Text
 
 PRIVATE S64 _UI_LineTextClamp(const UI_LineText* text, S64 pos) {

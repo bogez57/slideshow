@@ -221,6 +221,19 @@ exported void UI_SpanListPush(Arena* arena, UI_SpanList* list, F32 x0, F32 x1, V
 exported void UI_DrawSpans(UI_Box* box, void* user_data);
 
 ////////////////////////////////
+//~ bgz: Slider
+//
+// A value from 0 to 1 on a bar, across: a track, the part of it up to the
+// value filled, and a round knob there. The caller sizes and places the box
+// (its pref size, or UI_SetNextRect). A press or a drag on it sets *value
+// from the mouse, clamped to 0..1; the signal says when (pressed, dragging,
+// released). The track thickens under the mouse and while dragged. Its
+// colours are the theme's background for "slider track", "slider fill" and
+// "slider knob".
+exported UI_Signal UI_Slider(F32* value, String8 string);
+exported UI_Signal UI_SliderF(F32* value, char* fmt, ...);
+
+////////////////////////////////
 //~ bgz: Line Text
 //
 // One line of text someone types into: the palette's search, a query's answer.
