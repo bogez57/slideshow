@@ -22,10 +22,10 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 - frame.c: opens, reads again and closes decks, and loads the slide showing.
 - main.c: an empty deck under the open screen, the first time.
 - view: draws a slide from its fields.
-- edit, place, look, caret: the slide the cursor is on, and where in the text its pieces are.
+- edit_screen, place, text_style, caret: the slide the cursor is on, and where in the text its pieces are.
 - app_state.c, present, presenter: `Deck_SlideToShow`, to pass over boards when presenting, and `Deck_StepFrom` and `step_count`, for the steps.
 - slide_video, presenter: a slide's videos, and the presenter's next slide.
-- copy: path aliases while a video is copied.
+- file_copy: path aliases while a video is copied.
 - open: which files are text decks, and their order.
 
 ## Opacity
@@ -52,7 +52,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 
 - `@animate fly left`, `@animate title fade`, `@animate picture zoom click 2 after slow` (the format at the top of deck.h): presenting, how a block, the title or a picture (a video, a shape) comes in. Whose is found as @opacity's is; then the words in any order: an effect (`Deck_AnimEffect`: fade, fly, zoom, wipe), a side for fly and wipe (`Deck_Side`: left, right, top, bottom; up and down too; bottom for fly and left for wipe with none), `click N` (the press it plays on; without it, with the piece's @step, or with the slide), `after` (waits for all the animations before it on the same press to end; else plays with the one before it), `order N` (where it plays among its press's: those with one first, by it, then the rest as their lines are; the edit screen writes it on all of a press's, and only when their lines' order is not the order wanted), and a speed (`Deck_AnimSpeed`: slow, fast). Words not known are passed over.
 - Every line counts: `Deck_Slide`'s `anims`, `anim_count` (up to `DECK_MAX_ANIMS`), in the order they play: by `step`, then `order`, then line. Each `Deck_Anim` has whose it is (`kind`, `idx`), its words, `step` (the press it plays on, worked out when the text is read) and `line`.
-- `Deck_AnimWords`: the words of a line for an animation, as edit writes them; `Deck_AnimEffectName`, `Deck_SideName`, `Deck_AnimSpeedName`.
+- `Deck_AnimWords`: the words of a line for an animation, as edit_screen writes them; `Deck_AnimEffectName`, `Deck_SideName`, `Deck_AnimSpeedName`.
 - `Deck_StepFrom`: where one press on or back goes from a slide and a step - the slide's next or last step, else the next slide shown at its start, or the one before with all its steps.
 
 ## Shapes

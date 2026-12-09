@@ -4,6 +4,12 @@ The presentation: the deck shown slide by slide, a step at a time, with what is 
 
 ## State
 
+In `App_State`'s `present`, a `Present_State`, changed by app_state.c's ops, and by opening a deck and making it again from the text:
+
+- `show_info`, `show_notes`, `show_help`: the slide's number, its notes, the list of keys, over the slide.
+- `fade_active`, `fade_from_idx`, `fade_from_step`: the fade of the last change of slide, and the slide and step it is from.
+- `playing`, `play_from_us`: the deck moving on by itself, and when the slide showing began its turn.
+
 - `_present_view`: what matters for a few frames and is lost with nothing: the wheel's left-over, when a video key was last pressed, the fade of the last change of slide, the links of the slide showing and its animations. Written by this layer only, with no state op. Everything else it shows is app state.
 
 ## Functions

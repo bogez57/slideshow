@@ -14,7 +14,7 @@ None in `App_State`. The caret's own, `g_caret_view` (`Caret_View`, caret.h), wr
 - `focus_hidden`, `focus_hidden_cursor`: Esc has taken the box around the piece the cursor is in off the preview.
 - `present_boxes`, `present_box_count`, `present_page`: presenting, the boxes of the slide showing, for the wheel.
 
-The runs of letters it reads are edit's (`g_edit_view.runs`). A scroll is put only on the copy of a slide made to draw it (`Caret_BeforeDraw`, `Caret_BeforeDrawOf`), never on the deck's.
+The runs of letters it reads are edit_screen's (`g_edit_screen_view.runs`). A scroll is put only on the copy of a slide made to draw it (`Caret_BeforeDraw`, `Caret_BeforeDrawOf`), never on the deck's.
 
 ## Functions
 
@@ -23,13 +23,13 @@ The runs of letters it reads are edit's (`g_edit_view.runs`). A scroll is put on
 - Ops: `Caret_PressRoom` (a press in the room of the words), `Caret_DragSelect` (selecting by dragging), `Caret_SelectWord`, `Caret_SelectLine` (a double and a triple click).
 - `Caret_BeforeDraw`, `Caret_Follow`, `Caret_KeepRuns`: around the preview's slide as it is laid out.
 - `Caret_BeforeLayout`, `Caret_BuildBars`, `Caret_BuildRooms`, `Caret_BuildLook`: its UI boxes.
-- `Caret_RectOfCursor`: where the cursor is on the preview's slide, for edit to move a board to it.
+- `Caret_RectOfCursor`: where the cursor is on the preview's slide, for edit_screen to move a board to it.
 - `Caret_PresentAfterDraw`, `Caret_PresentWheel`: presenting.
 - `Caret_BeforeDrawOf`: another drawing of a slide, with its blocks where they were.
 
 ## Used by
 
-- edit: around the preview, and a click on it.
+- edit_screen: around the preview, and a click on it.
 - place: selecting with the mouse.
 - present: presenting, and the slide fading out.
 - presenter: its drawings of the slides.

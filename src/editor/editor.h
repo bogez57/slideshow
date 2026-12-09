@@ -5,7 +5,7 @@
 //
 // A plain text editor for one file: the text, the cursor and selection, undo,
 // and the box it is typed into and drawn in. What the text means is not its
-// business - edit\edit.c hands the text to the deck layer.
+// business - edit_screen\edit_screen.c hands the text to the deck layer.
 //
 // The text is UTF-8 with \n line endings and no tabs, whatever the file had:
 // Editor_Open converts, and Editor_Save writes the file's own line endings back.

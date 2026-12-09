@@ -44,7 +44,7 @@ PRIVATE _Present_View _present_view;
 
 B32
 Present_IsFading(const App_State* app_state) {
-   return (app_state->fade_active && _present_view.fade_done_of_us != app_state->slide_changed_us);
+   return (app_state->present.fade_active && _present_view.fade_done_of_us != app_state->slide_changed_us);
 }
 
 void
@@ -245,8 +245,8 @@ Present_Input(const App_State* app_state, StateOp_List* ops) {
       //- bgz: playing
       //
       // P's op runs after this, so what it will leave is worked out here.
-      B32 playing = app_state->playing;
-      U64 play_from_us = app_state->play_from_us;
+      B32 playing = app_state->present.playing;
+      U64 play_from_us = app_state->present.play_from_us;
       if (Core_WM_KeyPress(events, window, 0, WM_Key_P)) {
          StateOp_App_TogglePlaying(ops);
          playing = !playing;

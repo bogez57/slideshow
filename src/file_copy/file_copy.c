@@ -21,10 +21,10 @@
 // Closing the program while one is still going asks once, as unsaved changes
 // do: the picture line would name a file that is not there.
 
-#define _COPY_PIECE_SIZE MB(4)
+#define _FILE_COPY_PIECE_SIZE MB(4)
 
-struct Copy_Job {
-   Copy_Job* next;
+struct FileCopy_Job {
+   FileCopy_Job* next;
    Arena*    arena;
    String8   src; // the original
    String8   dst; // in the deck's folder
@@ -42,8 +42,8 @@ struct Copy_Job {
 };
 
 PRIVATE void
-_Copy_Thread(void* p) {
-   Copy_Job* job = (Copy_Job*)p;
+_FileCopy_Thread(void* p) {
+   FileCopy_Job* job = (FileCopy_Job*)p;
    SetThreadNameF("file copy");
 
    Arena* arena = ArenaAlloc();
@@ -66,7 +66,7 @@ _Copy_Thread(void* p) {
          }
 
          ArenaClear(arena);
-         String8 piece = StringFromFileRange(arena, in, R1U64(off, Min(off + _COPY_PIECE_SIZE, size)));
+         String8 piece = StringFromFileRange(arena, in, R1U64(off, Min(off + _FILE_COPY_PIECE_SIZE, size)));
          if (piece.size == 0 || FileWrite(out, R1U64(off, off + piece.size), piece.str) != piece.size) {
             ok = 0;
          }
@@ -96,9 +96,9 @@ _Copy_Thread(void* p) {
 
 // Whether dst is being copied to already.
 B32
-Copy_IsCopyingTo(const App_State* app_state, String8 dst) {
+FileCopy_IsCopyingTo(const App_State* app_state, String8 dst) {
    B32 result = 0;
-   for (Copy_Job* job = app_state->copy.first; job != 0; job = job->next) {
+   for (FileCopy_Job* job = app_state->file_copy.first; job != 0; job = job->next) {
       if (Str8Match(job->dst, dst, StringMatchFlag_CaseInsensitive)) {
          result = 1;
          break;
@@ -110,9 +110,9 @@ Copy_IsCopyingTo(const App_State* app_state, String8 dst) {
 // Starts copying src to dst, and has dst stand for src in the deck until
 // the copy has taken over.
 void
-Copy_Start(App_State* app_state, String8 src, String8 dst) {
+FileCopy_Start(App_State* app_state, String8 src, String8 dst) {
    Arena*    arena = ArenaAlloc();
-   Copy_Job* job = PushArray(arena, Copy_Job, 1);
+   FileCopy_Job* job = PushArray(arena, FileCopy_Job, 1);
    job->arena = arena;
    job->src = PushStr8Copy(arena, src);
    job->dst = PushStr8Copy(arena, dst);
@@ -121,17 +121,17 @@ Copy_Start(App_State* app_state, String8 src, String8 dst) {
 
    Deck_SetPathAlias(job->dst, job->src);
 
-   job->next = app_state->copy.first;
-   app_state->copy.first = job;
-   job->thread = ThreadLaunch(_Copy_Thread, job);
+   job->next = app_state->file_copy.first;
+   app_state->file_copy.first = job;
+   job->thread = ThreadLaunch(_FileCopy_Thread, job);
    LogInfoF("Copying %S to %S\n", src, dst);
 }
 
 // Whether a copy is still being made.
 B32
-Copy_IsBusy(const App_State* app_state) {
+FileCopy_IsBusy(const App_State* app_state) {
    B32 result = 0;
-   for (Copy_Job* job = app_state->copy.first; job != 0; job = job->next) {
+   for (FileCopy_Job* job = app_state->file_copy.first; job != 0; job = job->next) {
       MutexTake(job->mutex);
       B32 done = job->done;
       MutexDrop(job->mutex);
@@ -144,7 +144,7 @@ Copy_IsBusy(const App_State* app_state) {
 }
 
 PRIVATE void
-_Copy_Release(Copy_Job* job) {
+_FileCopy_Release(FileCopy_Job* job) {
    ThreadJoin(job->thread, max_U64);
    MutexRelease(job->mutex);
    ArenaRelease(job->arena);
@@ -153,11 +153,11 @@ _Copy_Release(Copy_Job* job) {
 // Once a frame: a copy that is through is taken over to, if its video is not
 // playing, or given up on.
 void
-Copy_Update(App_State* app_state) {
+FileCopy_Update(App_State* app_state) {
    Deck_Deck* deck = app_state->deck;
 
-   Copy_Job** link = &app_state->copy.first;
-   for (Copy_Job* job = *link; job != 0; job = *link) {
+   FileCopy_Job** link = &app_state->file_copy.first;
+   for (FileCopy_Job* job = *link; job != 0; job = *link) {
       MutexTake(job->mutex);
       B32 done = job->done;
       B32 ok = job->ok;
@@ -209,14 +209,14 @@ Copy_Update(App_State* app_state) {
             }
             LogInfoF("%S is copied, and used from now on\n", job->dst);
             StateOp_App_Notice(app_state->op_list)->notice = Str8Lit("Video copied into the deck's folder");
-            g_edit_view.pictures_scanned_us = 0; // the list of pictures, if open, is out of date
+            g_edit_screen_view.pictures_scanned_us = 0; // the list of pictures, if open, is out of date
             is_finished = 1;
          }
       }
 
       if (is_finished) {
          *link = job->next;
-         _Copy_Release(job);
+         _FileCopy_Release(job);
       } else {
          link = &job->next;
       }
@@ -226,13 +226,13 @@ Copy_Update(App_State* app_state) {
 // At exit: every copy still going is stopped, and what it had written is
 // deleted.
 void
-Copy_CancelAll(App_State* app_state) {
-   for (Copy_Job* job = app_state->copy.first, *next = 0; job != 0; job = next) {
+FileCopy_CancelAll(App_State* app_state) {
+   for (FileCopy_Job* job = app_state->file_copy.first, *next = 0; job != 0; job = next) {
       next = job->next;
       MutexTake(job->mutex);
       job->cancel = 1;
       MutexDrop(job->mutex);
-      _Copy_Release(job);
+      _FileCopy_Release(job);
    }
-   app_state->copy.first = 0;
+   app_state->file_copy.first = 0;
 }

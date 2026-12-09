@@ -9,14 +9,14 @@
 // UI_State of its own (Presenter_Draw, presenter\presenter.c).
 //
 // Built with it: the open screen (Open_Build, open\open.c) and the whole
-// edit screen (Edit_Build, edit\edit.c): the text (drawn by its box, with the
+// edit screen (EditScreen_Build, edit_screen\edit_screen.c): the text (drawn by its box, with the
 // editor), the Format panel, list of pictures, status line, and the preview -
 // the slide (drawn by its box, with the view), what is over it (the caret,
 // the boxes of its pieces and their corners, scroll bars, videos' controls),
 // the caption, the small slides and the + - and the presentation
 // (Present_Build, present\present_view.c): its slide, drawn by its box, and what is over it.
 //
-// The UI's events are what the screens' own input (Edit_Input, Open_Input)
+// The UI's events are what the screens' own input (EditScreen_Input, Open_Input)
 // left: a click that took is eaten there. The hand-drawn parts that take
 // clicks and the UI parts do not overlap, so neither gets the other's
 // clicks; while the open screen is up, the edit screen's input does not run
@@ -212,7 +212,7 @@ UIBuild_Begin(const App_State* app_state, UI_State* ui_state, WM_Window window, 
        {"scroll thumb", UI_ColorSlot_Background, {{1.00f, 1.00f, 1.00f, 0.18f}}},
 
        //- bgz: the slideshow's panels: the open screen (open\open.c), the
-       // edit screen's Format panel and status line (edit\edit.c)
+       // edit screen's Format panel and status line (edit_screen\edit_screen.c)
        {"backdrop", UI_ColorSlot_Background, {{0.00f, 0.00f, 0.00f, 0.60f}}}, // over what is behind the open screen
        {"panel", UI_ColorSlot_Background, {{0.11f, 0.115f, 0.135f, 1.00f}}},
        {"panel_bar", UI_ColorSlot_Background, {{0.16f, 0.17f, 0.20f, 1.00f}}}, // title, foot, status line
@@ -231,7 +231,7 @@ UIBuild_Begin(const App_State* app_state, UI_State* ui_state, WM_Window window, 
        {"syntax", UI_ColorSlot_Text, {{1.00f, 0.80f, 0.40f, 1.00f}}},          // a Format line, as it is written
        {"picture", UI_ColorSlot_Text, {{0.60f, 0.85f, 0.60f, 1.00f}}},         // a picture's name
 
-       //- bgz: the edit screen's preview (edit\edit.c, caret\caret.c,
+       //- bgz: the edit screen's preview (edit_screen\edit_screen.c, caret\caret.c,
        // place\place.c, slide_video\slide_video.c). What is of the slide itself - the
        // caret, a piece's outline, the wash under the mouse, a block's scroll
        // bar - is in the slide's theme's colours instead, to show on it.

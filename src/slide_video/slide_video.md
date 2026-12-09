@@ -23,5 +23,5 @@ Its files: slide_video.c (when a slide's videos play, the state ops, the keys, t
 
 - frame.c: the update.
 - present: the keys, and the strip over the presentation.
-- edit: the strip of a video in the preview, which takes clicks.
+- edit_screen: the strip of a video in the preview, which takes clicks.
 - presenter: its play and pause button.

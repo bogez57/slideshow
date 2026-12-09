@@ -8,7 +8,7 @@
 //    2. the input            of the screen that is up, which pushes ops
 //    3. _FR_UpdateAppState   runs those, so a key is drawn the frame it is pressed
 //    4. the UI build         the open screen, and the whole of the screen that
-//                            is up: the edit screen (edit\edit.c), or the
+//                            is up: the edit screen (edit_screen\edit_screen.c), or the
 //                            presentation (present\present.c). Its clicks
 //                            push ops, for step 1 of the next frame
 //    5. the draw
@@ -242,17 +242,17 @@ FR_OpenPath(App_State* app_state, String8 path) {
    app_state->slide_idx = first_slide;
    app_state->step_idx = 0;
    app_state->slide_changed_us = now_us;
-   app_state->play_from_us = now_us;
-   app_state->playing = 0;
+   app_state->present.play_from_us = now_us;
+   app_state->present.playing = 0;
    app_state->quit_warned = 0;
    // The slide numbers are the new deck's: none of its videos was started.
    app_state->slide_video.auto_slide = 0;
    Present_DeckOpened();
    // Nor is what the edit screen kept of the old deck's slide the new one's:
    // where its pieces were laid out, and a piece held by the mouse.
-   g_edit_view.hit_count = 0;
-   g_edit_view.run_count = 0;
-   g_edit_view.box_count = 0;
+   g_edit_screen_view.hit_count = 0;
+   g_edit_screen_view.run_count = 0;
+   g_edit_screen_view.box_count = 0;
    Place_GiveUp();
 
    // A text deck opens on the edit screen. Its deck is made again from the
@@ -277,12 +277,12 @@ FR_OpenPath(App_State* app_state, String8 path) {
       ScratchEnd(scratch);
    }
    app_state->is_editing = is_text;
-   app_state->show_format = 1;
+   app_state->edit_screen.show_format = 1;
 
    // The old deck's slides are gone, so the first of the new one fades in
    // over the background.
-   app_state->fade_active = 1;
-   app_state->fade_from_idx = deck->slide_count;
+   app_state->present.fade_active = 1;
+   app_state->present.fade_from_idx = deck->slide_count;
 
    // Remembered, to be opened again at the next start - if it is there: a
    // text deck that has not been saved yet is not.
@@ -340,7 +340,7 @@ FR_SyncDeck(App_State* app_state) {
          app_state->slide_idx = (deck->slide_count != 0) ? deck->slide_count - 1 : 0;
       }
       // The slide a fade was from may be no more.
-      app_state->fade_active = 0;
+      app_state->present.fade_active = 0;
    }
 }
 
@@ -383,9 +383,9 @@ _FR_UpdateAppState(App_State* app_state, StateOp_List* ops, B32 is_after_input, 
    // Once a frame, on the state the input's ops left - the slide showing,
    // the screen that is up: what goes on by itself.
    if (is_after_input) {
-      Copy_Update(app_state);
+      FileCopy_Update(app_state);
       SlideVideo_Update(app_state);
-      Edit_ScrollText(app_state, window_dim);
+      EditScreen_ScrollText(app_state, window_dim);
    }
 
    return app_state;
@@ -478,7 +478,7 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
    if (app_state->open.show) {
       Open_Input(app_state, ops);
    } else if (app_state->is_editing) {
-      Edit_Input(app_state, ops, window_dim);
+      EditScreen_Input(app_state, ops, window_dim);
    } else {
       Present_Input(app_state, ops);
    }
@@ -513,7 +513,7 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
          }
          // Asked after: a deck opened from the open screen is up already.
          if (app_state->is_editing) {
-            Edit_Build(app_state, ops, window_dim, !app_state->open.show);
+            EditScreen_Build(app_state, ops, window_dim, !app_state->open.show);
          } else {
             Present_Build(app_state, window_dim);
          }

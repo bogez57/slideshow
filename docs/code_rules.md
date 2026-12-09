@@ -19,7 +19,7 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   header is the whole
   of what the rest of the program may use; everything else in the layer is
   `PRIVATE` (`#define PRIVATE static`) with a leading `_`:
-  `PRIVATE void _Edit_LayoutPreview(...)`. A layer is something you could
+  `PRIVATE void _EditScreen_LayoutPreview(...)`. A layer is something you could
   split, rearrange or delete without touching anything outside it.
 - `frame.c` is the catch-all for small one-off things and for what is
   passing rather than kept: the frame's own work, the log. Something can
@@ -31,7 +31,7 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   that wants a change pushes an op (`StateOp_<Name>(ops)`); every op is
   declared in its layer's header. Everything else is given a
   `const App_State*` and only reads. A layer's own screen state (the edit
-  screen's `g_edit_view`) is that layer's, not app state.
+  screen's `g_edit_screen_view`) is that layer's, not app state.
 - Reading and writing are kept apart. Code that builds or draws the screen
   reads state and pushes ops; it never changes state itself. Slow work
   happens on a copy and hands back a result: no locks, no shared mutable

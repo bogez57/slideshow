@@ -126,10 +126,10 @@ _Caret_PlaceFromPos(const App_State* app_state, View_Run* runs, U64 run_count, U
       U64            slide_idx = 0;
       Deck_PlaceKind kind = Deck_PlaceKind_Title;
       U64            idx = 0;
-      if (is_blank && Look_Target(app_state, &slide_idx, &kind, &idx) && kind == Deck_PlaceKind_Text && idx == above->idx) {
+      if (is_blank && TextStyle_Target(app_state, &slide_idx, &kind, &idx) && kind == Deck_PlaceKind_Text && idx == above->idx) {
          F32 left = above->rect.min.x;
-         for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-            View_Box* box = &g_edit_view.boxes[i];
+         for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+            View_Box* box = &g_edit_screen_view.boxes[i];
             if (box->kind == Deck_PlaceKind_Text && box->idx == idx) {
                // Where its first letter will be: in the middle or at the
                // right, when the slide or the block's @align puts every
@@ -184,8 +184,8 @@ PRIVATE View_Box*
 _Caret_WordsBoxAt(const App_State* app_state, Vec2F32 pos) {
    View_Box* result = Place_BoxAt(app_state, pos);
    if (result == 0) {
-      for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-         View_Box* box = &g_edit_view.boxes[i];
+      for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+         View_Box* box = &g_edit_screen_view.boxes[i];
          if (box->kind != Deck_PlaceKind_Picture && Contains2F32(box->room, pos)) {
             result = box;
          }
@@ -211,14 +211,14 @@ _Caret_ClickIn(App_State* app_state, View_Box* box, Vec2F32 pos, B32 keeps_mark,
       F32       nearest_far = 0;
       // Twice through, the first time without the lines cut by the room's
       // edge, when whole_lines asks for that and some are whole.
-      for (U64 k = 0; k < g_edit_view.run_count * 2; k += 1) {
-         if (k == g_edit_view.run_count && nearest != 0) {
+      for (U64 k = 0; k < g_edit_screen_view.run_count * 2; k += 1) {
+         if (k == g_edit_screen_view.run_count && nearest != 0) {
             break;
          }
-         View_Run* run = &g_edit_view.runs[k % g_edit_view.run_count];
+         View_Run* run = &g_edit_screen_view.runs[k % g_edit_screen_view.run_count];
          B32       is_whole = (run->rect.min.y >= box->room.min.y - 1.0f && run->rect.max.y <= box->room.max.y + 1.0f);
          if (run->kind != box->kind || run->idx != box->idx || run->rect.max.y <= box->room.min.y ||
-             run->rect.min.y >= box->room.max.y || (k < g_edit_view.run_count && whole_lines && !is_whole)) {
+             run->rect.min.y >= box->room.max.y || (k < g_edit_screen_view.run_count && whole_lines && !is_whole)) {
             continue;
          }
          F32 down = (pos.y < run->rect.min.y) ? run->rect.min.y - pos.y : (pos.y >= run->rect.max.y) ? pos.y - run->rect.max.y : 0;
@@ -250,7 +250,7 @@ _Caret_ClickIn(App_State* app_state, View_Box* box, Vec2F32 pos, B32 keeps_mark,
 
 B32
 Caret_Click(App_State* app_state, Vec2F32 pos, B32 keeps_mark) {
-   if (!_Caret_RunsAreGood(app_state) || !Contains2F32(g_edit_view.board, pos)) {
+   if (!_Caret_RunsAreGood(app_state) || !Contains2F32(g_edit_screen_view.board, pos)) {
       return 0;
    }
    return _Caret_ClickIn(app_state, _Caret_WordsBoxAt(app_state, pos), pos, keeps_mark, 0);
@@ -275,13 +275,13 @@ Caret_DragTo(const App_State* app_state, Deck_PlaceKind kind, U64 idx, Vec2F32 p
    B32 result = 0;
    if (_Caret_RunsAreGood(app_state)) {
       View_Box* box = 0;
-      for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-         if (g_edit_view.boxes[i].kind == kind && g_edit_view.boxes[i].idx == idx && kind != Deck_PlaceKind_Picture) {
-            box = &g_edit_view.boxes[i];
+      for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+         if (g_edit_screen_view.boxes[i].kind == kind && g_edit_screen_view.boxes[i].idx == idx && kind != Deck_PlaceKind_Picture) {
+            box = &g_edit_screen_view.boxes[i];
          }
       }
       if (box != 0) {
-         F32 scale = View_ScaleFromDim(Dim2F32(g_edit_view.page));
+         F32 scale = View_ScaleFromDim(Dim2F32(g_edit_screen_view.page));
          B32 is_past = 0;
          if (kind == Deck_PlaceKind_Text && scale > 0) {
             F32 past = (pos.y < box->room.min.y) ? pos.y - box->room.min.y : (pos.y > box->room.max.y) ? pos.y - box->room.max.y : 0;
@@ -289,8 +289,8 @@ Caret_DragTo(const App_State* app_state, Deck_PlaceKind kind, U64 idx, Vec2F32 p
             if (is_past) {
                // Its lines' height: the first run of its words.
                F32 line_h = 0;
-               for (U64 i = 0; i < g_edit_view.run_count && line_h <= 0; i += 1) {
-                  View_Run* run = &g_edit_view.runs[i];
+               for (U64 i = 0; i < g_edit_screen_view.run_count && line_h <= 0; i += 1) {
+                  View_Run* run = &g_edit_screen_view.runs[i];
                   if (run->kind == kind && run->idx == idx) {
                      line_h = run->rect.max.y - run->rect.min.y;
                   }
@@ -331,8 +331,8 @@ Caret_PressRoom(App_State* app_state, StateOp_List* ops, Caret_PressRoomOpParams
    UnusedVariable(ops);
    // The cursor is in the words now: no piece is picked whole. Said so
    // here: with the cursor already where the click puts it, nothing else
-   // would show that they are not (Edit_PickedIsGood).
-   g_edit_view.picked_count = 0;
+   // would show that they are not (EditScreen_PickedIsGood).
+   g_edit_screen_view.picked_count = 0;
    Caret_Click(app_state, params->pos, params->keeps_mark);
 }
 STATE_OP(Caret_PressRoom)
@@ -344,9 +344,9 @@ Caret_DragSelect(App_State* app_state, StateOp_List* ops, Caret_DragSelectOpPara
    UnusedVariable(ops);
    if (_Caret_RunsAreGood(app_state) && params->kind != Deck_PlaceKind_Picture) {
       View_Box* box = 0;
-      for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-         if (g_edit_view.boxes[i].kind == params->kind && g_edit_view.boxes[i].idx == params->idx) {
-            box = &g_edit_view.boxes[i];
+      for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+         if (g_edit_screen_view.boxes[i].kind == params->kind && g_edit_screen_view.boxes[i].idx == params->idx) {
+            box = &g_edit_screen_view.boxes[i];
          }
       }
       _Caret_ClickIn(app_state, box, params->pos, 1, params->whole_lines);
@@ -404,8 +404,8 @@ Caret_SelectLine(App_State* app_state, StateOp_List* ops, Caret_SelectLineOpPara
    B32 has_any = 0;
    U64 min = 0;
    U64 max = 0;
-   for (U64 i = 0; i < g_edit_view.run_count; i += 1) {
-      View_Run* run = &g_edit_view.runs[i];
+   for (U64 i = 0; i < g_edit_screen_view.run_count; i += 1) {
+      View_Run* run = &g_edit_screen_view.runs[i];
       if (run->kind != kind || run->idx != idx || run->text_range.min < line_min || run->text_range.max > line_max) {
          continue;
       }
@@ -463,7 +463,7 @@ _Caret_MaxScroll(View_Box* box, F32 scale) {
 PRIVATE void
 _Caret_DragBar(const App_State* app_state, View_Box* box, F32 mouse_y) {
    Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
-   F32         scale = View_ScaleFromDim(Dim2F32(g_edit_view.page));
+   F32         scale = View_ScaleFromDim(Dim2F32(g_edit_screen_view.page));
    F32         track_h = box->bar_track.max.y - box->bar_track.min.y;
    F32         thumb_h = box->bar_thumb.max.y - box->bar_thumb.min.y;
    F32         part = (track_h > thumb_h) ? (mouse_y - g_caret_view.bar_grab - box->bar_track.min.y) / (track_h - thumb_h) : 0.0f;
@@ -480,8 +480,8 @@ Caret_BeforeLayout(const App_State* app_state) {
    // box is there every frame the block has more words than room. Its
    // place is the last layout's, which is where the mouse was taken to it.
    View_Box* box = 0;
-   for (U64 i = 0; i < g_edit_view.box_count && app_state->slide_idx < app_state->deck->slide_count; i += 1) {
-      View_Box* candidate = &g_edit_view.boxes[i];
+   for (U64 i = 0; i < g_edit_screen_view.box_count && app_state->slide_idx < app_state->deck->slide_count; i += 1) {
+      View_Box* candidate = &g_edit_screen_view.boxes[i];
       if (candidate->kind == Deck_PlaceKind_Text && candidate->idx == g_caret_view.bar_block && candidate->words_height > 0) {
          box = candidate;
       }
@@ -611,13 +611,13 @@ _Caret_BoxOfCursor(const App_State* app_state, View_Box* boxes, U64 box_count, V
    U64            idx = caret_out->idx;
    B32            has_piece = caret_out->is_found;
    // A picture's line is the picture's, not the words': the edit screen
-   // puts the box around the picture (Edit_Build). Without this, the line
+   // puts the box around the picture (EditScreen_Build). Without this, the line
    // of a picture just clicked or dropped would have the box around the
-   // title or a block of words instead - the piece Look_Target picks for
+   // title or a block of words instead - the piece TextStyle_Target picks for
    // a line that is not about words - and the picture none.
    if (!has_piece && !_Caret_CursorIsOnPictureLine(app_state)) {
       U64 slide_idx = 0;
-      has_piece = (Look_Target(app_state, &slide_idx, &kind, &idx) && slide_idx == app_state->slide_idx);
+      has_piece = (TextStyle_Target(app_state, &slide_idx, &kind, &idx) && slide_idx == app_state->slide_idx);
    }
    View_Box* result = 0;
    for (U64 i = 0; i < box_count && has_piece; i += 1) {
@@ -632,7 +632,7 @@ B32
 Caret_RectOfCursor(const App_State* app_state, Rng2F32* rect_out) {
    B32 result = 0;
    if (app_state->editor != 0 && app_state->slide_idx < app_state->deck->slide_count && _Caret_RunsAreGood(app_state)) {
-      _Caret_Place caret = _Caret_PlaceFromPos(app_state, g_edit_view.runs, g_edit_view.run_count, app_state->editor->cursor);
+      _Caret_Place caret = _Caret_PlaceFromPos(app_state, g_edit_screen_view.runs, g_edit_screen_view.run_count, app_state->editor->cursor);
       if (caret.is_found) {
          *rect_out = caret.rect;
          result = 1;
@@ -728,7 +728,7 @@ Caret_Follow(const App_State* app_state, Deck_Slide* drawn, View_HitList* hits) 
 void
 Caret_KeepRuns(View_HitList* hits) {
    // On the arena the hits are kept on, which the layout has just cleared.
-   g_edit_view.runs = _Caret_RunsFromHits(g_edit_view.hits_arena, hits, &g_edit_view.run_count);
+   g_edit_screen_view.runs = _Caret_RunsFromHits(g_edit_screen_view.hits_arena, hits, &g_edit_screen_view.run_count);
 }
 
 #include "caret_view.c"

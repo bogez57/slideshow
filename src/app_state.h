@@ -10,7 +10,7 @@
 //
 // What a screen keeps from frame to frame that is not this - where things
 // were laid out, what the mouse holds, how far a list is scrolled - is the
-// layer's own view (g_edit_view, g_caret_view, g_place_view, open.c's
+// layer's own view (g_edit_screen_view, g_caret_view, g_place_view, open.c's
 // _open_view, present's _present_view) or frame.c's _frame_state, written
 // with no op.
 
@@ -40,15 +40,15 @@ struct App_State {
 
    B32 quit;
 
-   B32 show_info; // the slide's number and name, in the corner
-   B32 show_notes; // the slide's notes and what comes next, along the bottom
-   B32 show_help; // the list of keys
+   // What is over the presentation, its fade and its playing
+   // (present\present.h).
+   Present_State present;
 
    // The videos the presentation started (slide_video\slide_video.h).
    SlideVideo_State slide_video;
 
-   // Files on their way into the deck's folder (copy\copy.h).
-   Copy_State copy;
+   // Files on their way into the deck's folder (file_copy\file_copy.h).
+   FileCopy_State file_copy;
 
    // The presenter's window (presenter\presenter.h): a second window, for the
    // screen only whoever presents sees, with the slide, the one after it,
@@ -89,15 +89,13 @@ struct App_State {
    Arena*     watch_arena;
    FileWatch* deck_watch;
 
-   // Which of the two screens is up: the edit screen (edit\edit.c), with the
+   // Which of the two screens is up: the edit screen (edit_screen\edit_screen.c), with the
    // text beside a preview, or the presentation (present\present.c). Only a deck with
    // an editor has the edit screen.
    B32 is_editing;
-   B32 hide_text;   // edit screen: the left side is put away (Alt+[), and the preview has the window
-   B32 show_format; // edit screen: the list of what can be written is open
-   // Edit screen: the list of pictures to pick from, open in place of the
-   // format panel's lines.
-   B32 show_pictures;
+
+   // The edit screen's panels (edit_screen\edit_screen.h).
+   EditScreen_State edit_screen;
 
    // A line of text shown for a few seconds: something saved, something
    // refused. Always a string that lasts (a literal).
@@ -111,19 +109,6 @@ struct App_State {
    // The open screen (open\open.h): over whichever screen is up, the decks
    // opened lately and what is in a folder, to pick a deck from.
    Open_State open;
-
-
-   // A change of slide fades the old one out as the new one comes in. The
-   // fade is of the change made at slide_changed_us; how far through it is
-   // is the presentation's (Present_IsFading).
-   B32 fade_active;
-   U64 fade_from_idx; // the slide that was showing. Past the last: none, fade from the background
-   U32 fade_from_step; // how many of its steps were in
-
-   // Playing: the deck moves on by itself, a slide every FR_PLAY_SECONDS,
-   // and from the last slide back to the first.
-   B32 playing;
-   U64 play_from_us; // when the slide showing began its turn
 };
 ////////////////////////////////
 //~ bgz: state ops (app_state.c)

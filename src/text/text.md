@@ -19,4 +19,4 @@ Drawing and measuring text, on top of bgz's font cache and draw layers. Sizes ar
 - main.c: opens the fonts at the start.
 - view: the slides' words.
 - editor: the text pane.
-- present, edit, caret, open, presenter, slide_video, ui_build: the hand-drawn parts of the screens, and measuring for the UI's boxes.
+- present, edit_screen, caret, open, presenter, slide_video, ui_build: the hand-drawn parts of the screens, and measuring for the UI's boxes.

@@ -17,4 +17,4 @@ An image file, decoded and handed to the renderer as a texture. Decoding is stb_
 
 - deck: loads and releases the slides' pictures.
 - view: draws a loaded picture.
-- edit, open: tell image files from others by their names.
+- edit_screen, open: tell image files from others by their names.

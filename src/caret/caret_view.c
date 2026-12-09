@@ -34,8 +34,8 @@ Caret_BuildBars(const App_State* app_state, F32 ui, B32 interactive) {
    color.w = 0.55f;
    F32 bar_w = 10.0f * ui;
 
-   for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-      View_Box* box = &g_edit_view.boxes[i];
+   for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+      View_Box* box = &g_edit_screen_view.boxes[i];
       if (box->kind != Deck_PlaceKind_Text || box->words_height <= 0) {
          continue;
       }
@@ -86,8 +86,8 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
    }
    // Under the pieces' own boxes, which are built before: the room under a
    // block's words, and beside the title's.
-   for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-      View_Box* box = &g_edit_view.boxes[i];
+   for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+      View_Box* box = &g_edit_screen_view.boxes[i];
       if (box->kind == Deck_PlaceKind_Picture) {
          continue;
       }
@@ -101,7 +101,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
       if (box->kind == Deck_PlaceKind_Text) {
          room_rect.max.y = Min(box->room.max.y, Max(box->rect.max.y, room_rect.min.y));
       }
-      UI_Box*   room = UIBuild_RectBox(UI_BoxFlag_MouseClickable | UI_BoxFlag_Scroll, Intersect2F32(room_rect, g_edit_view.board),
+      UI_Box*   room = UIBuild_RectBox(UI_BoxFlag_MouseClickable | UI_BoxFlag_Scroll, Intersect2F32(room_rect, g_edit_screen_view.board),
                                        "###caret room %d %llu", (int)box->kind, (unsigned long long)box->idx);
       // A click here goes to the nearest letter, but the mouse is the bar
       // that text is typed at only right at the words (place\place.c) - and
@@ -124,7 +124,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
       result |= Place_SelectHeld(app_state, signal);
       // The menu, as on the piece's words (place\place.c).
       if (signal.f & UI_SignalFlag_RightPressed) {
-         Edit_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, box->kind, box->idx);
+         EditScreen_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, box->kind, box->idx);
       }
       if (signal.scroll.y != 0 && box->kind == Deck_PlaceKind_Text) {
          Caret_ScrollBlock(app_state, box->idx, (F32)signal.scroll.y / UIBUILD_SCROLL_PER_NOTCH);
@@ -143,8 +143,8 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
    }
    Deck_Slide*    slide = &deck->slides[app_state->slide_idx];
    _Caret_Place   caret = {0};
-   View_Box*      box = _Caret_BoxOfCursor(app_state, g_edit_view.boxes, g_edit_view.box_count, g_edit_view.runs,
-                                           g_edit_view.run_count, &caret);
+   View_Box*      box = _Caret_BoxOfCursor(app_state, g_edit_screen_view.boxes, g_edit_screen_view.box_count, g_edit_screen_view.runs,
+                                           g_edit_screen_view.run_count, &caret);
    Deck_PlaceKind kind = caret.kind;
    U64            idx = caret.idx;
    if (box != 0) {
@@ -163,16 +163,16 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
 
       //- bgz: the caret, on top: solid just after input, then blinking, as
       // the editor's is. In the colour of the words, which shows on the theme.
-      // Not in a box picked whole (edit\edit.c): Delete takes all of it out,
+      // Not in a box picked whole (edit_screen\edit_screen.c): Delete takes all of it out,
       // not a letter at the caret.
       if (caret.is_found && caret.rect.min.y >= box->room.min.y - 1.0f && caret.rect.max.y <= box->room.max.y + 1.0f &&
-          !Edit_PieceIsPicked(app_state, kind, idx)) {
+          !EditScreen_PieceIsPicked(app_state, kind, idx)) {
          U64 since_input_us = NowTimeUS() - editor->last_input_us;
          B32 is_on = (since_input_us < 500000) || ((since_input_us / 500000) % 2 == 0);
          if (is_on) {
             View_Colors colors = View_ColorsFromTheme(deck->theme);
             Vec4F32     color = (kind == Deck_PlaceKind_Title) ? colors.title : colors.body;
-            Deck_Look*  look = Look_Of(slide, kind, idx);
+            Deck_Look*  look = TextStyle_Of(slide, kind, idx);
             if (look->has_color) {
                color = look->color;
             }
@@ -189,22 +189,22 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
          String8 text = Editor_Text(editor);
          U64     select_min = Min(editor->cursor, editor->mark);
          U64     select_max = Max(editor->cursor, editor->mark);
-         for (U64 i = 0; i < g_edit_view.run_count && select_min != select_max; i += 1) {
-            View_Run* run = &g_edit_view.runs[i];
+         for (U64 i = 0; i < g_edit_screen_view.run_count && select_min != select_max; i += 1) {
+            View_Run* run = &g_edit_screen_view.runs[i];
             U64       from = Max(run->text_range.min, select_min);
             U64       to = Min(run->text_range.max, select_max);
             if (from < to) {
                Rng2F32 washed = R2F32P(_Caret_XInRun(text, run, from), run->rect.min.y, _Caret_XInRun(text, run, to), run->rect.max.y);
                // On to the next word of the line, if that is selected too:
                // the space between them, so the wash is not in pieces.
-               View_Run* next = (i + 1 < g_edit_view.run_count) ? &g_edit_view.runs[i + 1] : 0;
+               View_Run* next = (i + 1 < g_edit_screen_view.run_count) ? &g_edit_screen_view.runs[i + 1] : 0;
                if (next != 0 && to == run->text_range.max && select_max > next->text_range.min && next->rect.min.y == run->rect.min.y &&
                    next->kind == run->kind && next->idx == run->idx && next->rect.min.x > washed.max.x) {
                   washed.max.x = next->rect.min.x;
                }
-               for (U64 k = 0; k < g_edit_view.box_count; k += 1) {
-                  if (g_edit_view.boxes[k].kind == run->kind && g_edit_view.boxes[k].idx == run->idx) {
-                     washed = Intersect2F32(washed, g_edit_view.boxes[k].room);
+               for (U64 k = 0; k < g_edit_screen_view.box_count; k += 1) {
+                  if (g_edit_screen_view.boxes[k].kind == run->kind && g_edit_screen_view.boxes[k].idx == run->idx) {
+                     washed = Intersect2F32(washed, g_edit_screen_view.boxes[k].room);
                   }
                }
                if (washed.max.x > washed.min.x && washed.max.y > washed.min.y) {
@@ -231,7 +231,7 @@ Caret_BuildLook(const App_State* app_state, F32 ui) {
          if (kind == Deck_PlaceKind_Text) {
             around.max.y = Min(box->room.max.y, Max(box->rect.max.y, caret.is_found ? caret.rect.max.y : 0.0f));
          }
-         Rng2F32 rect = Intersect2F32(Pad2F32(around, thick), g_edit_view.board);
+         Rng2F32 rect = Intersect2F32(Pad2F32(around, thick), g_edit_screen_view.board);
          if (rect.max.x > rect.min.x && rect.max.y > rect.min.y) {
             UIBuild_Edge(rect, thick, UI_ColorFromSlot(UI_ColorSlot_Border), "###caret focus");
          }

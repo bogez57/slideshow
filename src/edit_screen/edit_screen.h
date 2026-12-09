@@ -1,18 +1,28 @@
 #pragma once
 
 ////////////////////////////////
-//~ bgz: edit
+//~ bgz: edit_screen
 //
-// The edit screen. What it is and how it works is at the top of edit.c; here
+// The edit screen. What it is and how it works is at the top of edit_screen.c; here
 // is what the rest of the program calls.
 
 typedef struct App_State App_State;
 
+// In App_State. Changed by ops only.
+typedef struct EditScreen_State EditScreen_State;
+struct EditScreen_State {
+   B32 hide_text;   // the left side is put away (Alt+[), and the preview has the window
+   B32 show_format; // the list of what can be written is open
+   // The list of pictures to pick from, open in place of the format panel's
+   // lines.
+   B32 show_pictures;
+};
+
 // A piece of a slide copied (Ctrl+C, Ctrl+X, Ctrl+D): what it takes to
 // write it on a slide again. A block of words or a title is pasted as a
 // block of its own, a picture as a picture.
-typedef struct Edit_ClipPiece Edit_ClipPiece;
-struct Edit_ClipPiece {
+typedef struct EditScreen_ClipPiece EditScreen_ClipPiece;
+struct EditScreen_ClipPiece {
    B32     is_picture;
    Rng2F32 rect;  // where it was, in parts of the page: its @place line's
    String8 lines; // its own lines, as the text had them: a block's words, or the picture's line. Each ends with \n
@@ -21,8 +31,8 @@ struct Edit_ClipPiece {
 
 // The edit screen's own, which is not app state, written with no state op:
 // the preview's slide as it was last laid out, and its panel's lists.
-typedef struct Edit_View Edit_View;
-struct Edit_View {
+typedef struct EditScreen_View EditScreen_View;
+struct EditScreen_View {
    // Where the pieces of the slide in the preview are, as it was laid out
    // this frame in the UI build, and where in the text each is from - what
    // the boxes over it are built from. Good for the text as it was then:
@@ -60,7 +70,7 @@ struct Edit_View {
    // parts of the page, and board_zoom how many times its usual size the
    // page is: 0 for not moved yet, the page where a slide's is. The wheel
    // moves it, Ctrl and the wheel zoom, the middle button drags it
-   // (edit.c, "the board").
+   // (edit_screen.c, "the board").
    B32     is_board;
    Rng2F32 board;
    Rng2F32 board_base;
@@ -113,7 +123,7 @@ struct Edit_View {
    Vec2F32 draw_to;
 
    // A text box just drawn on the slide's open space
-   // (Edit_AddTextBox), while nothing has been done to it: where its lines
+   // (EditScreen_AddTextBox), while nothing has been done to it: where its lines
    // are in the text, and the editor's edit_count once they were written.
    // Left like that - clicked away from, or Esc - it is taken out again, as
    // presentation programs do, so clicks that only miss things do not leave
@@ -126,12 +136,12 @@ struct Edit_View {
    // words clicked in its box away from the words - where it is taken hold
    // of to be moved. Ctrl+click adds a piece to them, or takes it out, and
    // Shift+click picks every piece of the kind of the first. Delete or
-   // Backspace takes all of them out (Edit_DeletePiece), a drag of one moves
+   // Backspace takes all of them out (EditScreen_DeletePiece), a drag of one moves
    // them all (place\place.c), and Ctrl and the wheel over one sizes the
-   // words of them all (look\look.c). Picked for as long as the text, the
+   // words of them all (text_style\text_style.c). Picked for as long as the text, the
    // cursor and the slide are as the click left them: typing, or the cursor
-   // going anywhere, and they are not (Edit_PieceIsPicked) - but what is
-   // done to them keeps them picked (Edit_KeepPicked).
+   // going anywhere, and they are not (EditScreen_PieceIsPicked) - but what is
+   // done to them keeps them picked (EditScreen_KeepPicked).
    U64            picked_count; // 0: none
    Deck_PlaceKind picked_kinds[VIEW_MAX_BOXES];
    U64            picked_idxs[VIEW_MAX_BOXES];
@@ -140,7 +150,7 @@ struct Edit_View {
    U64            picked_cursor;
    U64            picked_mark;
 
-   // The menu a right-click on the preview's slide opens (edit.c, "the
+   // The menu a right-click on the preview's slide opens (edit_screen.c, "the
    // right-click menu"): where its top left is, in pixels, and whether it
    // was opened on a piece - menu_kind, menu_idx - or on open space.
    B32            menu_open;
@@ -153,8 +163,8 @@ struct Edit_View {
 
    // The opacity slider the menu's Opacity opens, for the piece the menu was
    // on: where its top left is. While its bar is held, held_percent is drawn
-   // on the piece (_Edit_PutOpacity) and nothing is written; when the button
-   // comes up, Edit_SetOpacity writes it, one step to undo. put, had, was:
+   // on the piece (_EditScreen_PutOpacity) and nothing is written; when the button
+   // comes up, EditScreen_SetOpacity writes it, one step to undo. put, had, was:
    // the piece's own while the slide is drawn with the held one.
    B32            opacity_open;
    Vec2F32        opacity_pos;
@@ -167,7 +177,7 @@ struct Edit_View {
    B32            opacity_written;
    U64            opacity_written_edit_count;
 
-   // The Animations pane, docked at the preview's right (edit.c, "the
+   // The Animations pane, docked at the preview's right (edit_screen.c, "the
    // Animations pane"): open, and how wide in UI units (0: the usual). The
    // piece its card is on, picked on the slide too, and which of the
    // piece's animations - as many as it has: a new one, not written yet -
@@ -209,7 +219,7 @@ struct Edit_View {
    U64            anim_play_count;
    View_Motions   anim_motions;
 
-   // Crop mode, which the menu's "Crop..." starts (edit.c, "crop mode"),
+   // Crop mode, which the menu's "Crop..." starts (edit_screen.c, "crop mode"),
    // for the crop_idx-th picture of slide crop_slide_idx, while the text is
    // as it was then (crop_edit_count). The picture is drawn whole, its
    // @crop off, at crop_full - in parts of the page: where all of it is
@@ -233,65 +243,65 @@ struct Edit_View {
    // Pasted on the slide they were copied from, each paste is a little
    // further down and right, so they are not over each other.
    Arena*         clip_arena;
-   Edit_ClipPiece clip[VIEW_MAX_BOXES];
+   EditScreen_ClipPiece clip[VIEW_MAX_BOXES];
    U64            clip_count;
    String8        clip_text;
    U64            clip_slide_idx;
    U64            clip_paste_count;
 };
-global Edit_View g_edit_view;
+global EditScreen_View g_edit_screen_view;
 
-// Edit_Input: the keys, the editor's among them. Edit_Build builds the whole
+// EditScreen_Input: the keys, the editor's among them. EditScreen_Build builds the whole
 // screen in FrameWork's UI build: the text (the editor draws it, and has its
 // mouse), the Format panel, the list of pictures, the status line, and the
 // preview. Not interactive: drawn, but taking no clicks or wheel, as when the
 // open screen is over it. Neither changes app state: what a key or a click
-// does is pushed as a state op (edit.c's own, and look's, caret's, place's).
-void Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim);
-void Edit_Build(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim, B32 interactive);
+// does is pushed as a state op (edit_screen.c's own, and text_style's, caret's, place's).
+void EditScreen_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim);
+void EditScreen_Build(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim, B32 interactive);
 
-// Which of the preview's pieces (g_edit_view.hits) a point is on, or -1:
+// Which of the preview's pieces (g_edit_screen_view.hits) a point is on, or -1:
 // where pieces are over each other, the one drawn last.
-S64 Edit_PreviewHitAt(Vec2F32 pos);
+S64 EditScreen_PreviewHitAt(Vec2F32 pos);
 
 // Whether the piece of the preview's slide of kind and idx is picked whole
-// (g_edit_view.picked_idxs) and still is: Delete takes it out. The caret is
+// (g_edit_screen_view.picked_idxs) and still is: Delete takes it out. The caret is
 // not drawn in a block or a title picked so.
-B32 Edit_PieceIsPicked(const App_State* app_state, Deck_PlaceKind kind, U64 idx);
+B32 EditScreen_PieceIsPicked(const App_State* app_state, Deck_PlaceKind kind, U64 idx);
 // A right-click on the preview's slide at pos, in pixels: its menu opens
 // there. has_piece: on the piece of kind and idx, which is picked - alone,
 // if it was not picked already. Not an op: the menu is the screen's own.
-void Edit_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_PlaceKind kind, U64 idx);
+void EditScreen_OpenMenu(const App_State* app_state, Vec2F32 pos, B32 has_piece, Deck_PlaceKind kind, U64 idx);
 // Whether any piece is picked, and still is.
-B32 Edit_PickedIsGood(const App_State* app_state);
+B32 EditScreen_PickedIsGood(const App_State* app_state);
 // After an op that changed the text for the pieces picked - moved or sized
-// them - with was_good what Edit_PickedIsGood said before: they stay picked.
+// them - with was_good what EditScreen_PickedIsGood said before: they stay picked.
 // For ops only.
-void Edit_KeepPicked(App_State* app_state, B32 was_good);
+void EditScreen_KeepPicked(App_State* app_state, B32 was_good);
 // Once a frame, after the input's ops: the text scrolled to the cursor if it
 // moved, as the text's box is this frame. For the frame's update only.
-void Edit_ScrollText(App_State* app_state, Vec2F32 window_dim);
+void EditScreen_ScrollText(App_State* app_state, Vec2F32 window_dim);
 
 // Writes a line that is about one piece of a slide - an @place, @size or
 // @color line, for the idx-th picture or block of the body, or the title:
 // over the one there is (old_line, with has_line), or as a new line next to
-// the piece's own. Edit_TakeOutLine takes such a line out of the text, with
+// the piece's own. EditScreen_TakeOutLine takes such a line out of the text, with
 // its line ending. Both change the text: for ops only.
-void Edit_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32 has_line, Rng1U64 old_line,
+void EditScreen_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32 has_line, Rng1U64 old_line,
                      String8 line);
-void Edit_TakeOutLine(Editor_Editor* editor, Rng1U64 line);
+void EditScreen_TakeOutLine(Editor_Editor* editor, Rng1U64 line);
 
 //- bgz: state ops, pushed with StateOp_<Name>(ops)
 //
 // Every way the edit screen changes app state. The first two, which other
-// layers push, are said here; the rest above their functions in edit.c.
+// layers push, are said here; the rest above their functions in edit_screen.c.
 
 // An image or video file to put on the slide the cursor is on, copied into
 // the deck's folder if it is not there: one dropped on the window, or
 // picked from the list under an @ line (complete\complete.c). path: on
 // ops->arena.
-typedef struct Edit_DropPictureOpParams Edit_DropPictureOpParams;
-struct Edit_DropPictureOpParams {
+typedef struct EditScreen_DropPictureOpParams EditScreen_DropPictureOpParams;
+struct EditScreen_DropPictureOpParams {
    String8 path;
    // With has_place, the picture is put there: place is in parts of the
    // page, and written as its @place line (the right-click menu's "Add a
@@ -299,18 +309,18 @@ struct Edit_DropPictureOpParams {
    B32     has_place;
    Rng2F32 place;
 };
-Edit_DropPictureOpParams* StateOp_Edit_DropPicture(StateOp_List* ops);
+EditScreen_DropPictureOpParams* StateOp_EditScreen_DropPicture(StateOp_List* ops);
 
 // The preview: a press on the slide at pos, as a click - to the letter of the
 // words there, or the picture's name (keeps_mark: selecting from where the
 // cursor was). picks: the press was on the piece of kind and idx away from
 // its words - a picture, or the box of the title or a block - so the piece
-// is picked whole as well (g_edit_view.picked_count). adds: Ctrl was down -
+// is picked whole as well (g_edit_screen_view.picked_count). adds: Ctrl was down -
 // the piece is added to those picked, or taken out of them, and the cursor
 // does not move. picks_all: Shift was down with pieces picked - every piece
 // of the kind of the first is picked.
-typedef struct Edit_PreviewClickOpParams Edit_PreviewClickOpParams;
-struct Edit_PreviewClickOpParams {
+typedef struct EditScreen_PreviewClickOpParams EditScreen_PreviewClickOpParams;
+struct EditScreen_PreviewClickOpParams {
    Vec2F32        pos;
    B32            keeps_mark;
    B32            picks;
@@ -322,119 +332,119 @@ struct Edit_PreviewClickOpParams {
    Deck_PlaceKind kind;
    U64            idx;
 };
-Edit_PreviewClickOpParams* StateOp_Edit_PreviewClick(StateOp_List* ops);
+EditScreen_PreviewClickOpParams* StateOp_EditScreen_PreviewClick(StateOp_List* ops);
 
-typedef struct Edit_TextPressOpParams Edit_TextPressOpParams;
-struct Edit_TextPressOpParams {
+typedef struct EditScreen_TextPressOpParams EditScreen_TextPressOpParams;
+struct EditScreen_TextPressOpParams {
    Editor_Box box;
    Vec2F32    pos;
    B32        keeps_mark;
 };
-Edit_TextPressOpParams* StateOp_Edit_TextPress(StateOp_List* ops);
+EditScreen_TextPressOpParams* StateOp_EditScreen_TextPress(StateOp_List* ops);
 
-typedef struct Edit_TextDragOpParams Edit_TextDragOpParams;
-struct Edit_TextDragOpParams {
+typedef struct EditScreen_TextDragOpParams EditScreen_TextDragOpParams;
+struct EditScreen_TextDragOpParams {
    Editor_Box box;
    Vec2F32    pos;
 };
-Edit_TextDragOpParams* StateOp_Edit_TextDrag(StateOp_List* ops);
+EditScreen_TextDragOpParams* StateOp_EditScreen_TextDrag(StateOp_List* ops);
 
-typedef struct Edit_TextWheelOpParams Edit_TextWheelOpParams;
-struct Edit_TextWheelOpParams {
+typedef struct EditScreen_TextWheelOpParams EditScreen_TextWheelOpParams;
+struct EditScreen_TextWheelOpParams {
    Editor_Box box;
    F32        notches;
 };
-Edit_TextWheelOpParams* StateOp_Edit_TextWheel(StateOp_List* ops);
+EditScreen_TextWheelOpParams* StateOp_EditScreen_TextWheel(StateOp_List* ops);
 
-void StateOp_Edit_ToggleFormat(StateOp_List* ops);
+void StateOp_EditScreen_ToggleFormat(StateOp_List* ops);
 
-void StateOp_Edit_ToggleText(StateOp_List* ops);
+void StateOp_EditScreen_ToggleText(StateOp_List* ops);
 
-void StateOp_Edit_ClosePictures(StateOp_List* ops);
+void StateOp_EditScreen_ClosePictures(StateOp_List* ops);
 
-void StateOp_Edit_Deselect(StateOp_List* ops);
+void StateOp_EditScreen_Deselect(StateOp_List* ops);
 
-typedef struct Edit_WrapOpParams Edit_WrapOpParams;
-struct Edit_WrapOpParams {
+typedef struct EditScreen_WrapOpParams EditScreen_WrapOpParams;
+struct EditScreen_WrapOpParams {
    B32 is_code;
 };
-Edit_WrapOpParams* StateOp_Edit_Wrap(StateOp_List* ops);
+EditScreen_WrapOpParams* StateOp_EditScreen_Wrap(StateOp_List* ops);
 
-void StateOp_Edit_MakeLink(StateOp_List* ops);
+void StateOp_EditScreen_MakeLink(StateOp_List* ops);
 
-void StateOp_Edit_Save(StateOp_List* ops);
+void StateOp_EditScreen_Save(StateOp_List* ops);
 
-void StateOp_Edit_Present(StateOp_List* ops);
+void StateOp_EditScreen_Present(StateOp_List* ops);
 
-typedef struct Edit_MoveSlideOpParams Edit_MoveSlideOpParams;
-struct Edit_MoveSlideOpParams {
+typedef struct EditScreen_MoveSlideOpParams EditScreen_MoveSlideOpParams;
+struct EditScreen_MoveSlideOpParams {
    B32 to_later;
 };
-Edit_MoveSlideOpParams* StateOp_Edit_MoveSlide(StateOp_List* ops);
+EditScreen_MoveSlideOpParams* StateOp_EditScreen_MoveSlide(StateOp_List* ops);
 
-void StateOp_Edit_AddSlide(StateOp_List* ops);
+void StateOp_EditScreen_AddSlide(StateOp_List* ops);
 
-typedef struct Edit_ReplacePictureOpParams Edit_ReplacePictureOpParams;
-struct Edit_ReplacePictureOpParams {
+typedef struct EditScreen_ReplacePictureOpParams EditScreen_ReplacePictureOpParams;
+struct EditScreen_ReplacePictureOpParams {
    U64     idx;
    String8 path;
 };
-Edit_ReplacePictureOpParams* StateOp_Edit_ReplacePicture(StateOp_List* ops);
+EditScreen_ReplacePictureOpParams* StateOp_EditScreen_ReplacePicture(StateOp_List* ops);
 
 // One of the words of the slide's @video line put on or taken off: how its
 // video plays. The slide's @video lines are written as one, under the line
 // the slide starts with or above its # Title, or taken out when no word is
 // left.
-typedef enum Edit_VideoWord {
-   Edit_VideoWord_Loop,
-   Edit_VideoWord_Mute,
-   Edit_VideoWord_Manual,
-} Edit_VideoWord;
-typedef struct Edit_ToggleVideoOpParams Edit_ToggleVideoOpParams;
-struct Edit_ToggleVideoOpParams {
-   Edit_VideoWord word;
+typedef enum EditScreen_VideoWord {
+   EditScreen_VideoWord_Loop,
+   EditScreen_VideoWord_Mute,
+   EditScreen_VideoWord_Manual,
+} EditScreen_VideoWord;
+typedef struct EditScreen_ToggleVideoOpParams EditScreen_ToggleVideoOpParams;
+struct EditScreen_ToggleVideoOpParams {
+   EditScreen_VideoWord word;
 };
-Edit_ToggleVideoOpParams* StateOp_Edit_ToggleVideo(StateOp_List* ops);
+EditScreen_ToggleVideoOpParams* StateOp_EditScreen_ToggleVideo(StateOp_List* ops);
 
 // What the menu changes of a shape (an @shape line, deck.h).
-typedef enum Edit_ShapeChange {
-   Edit_ShapeChange_Color,   // to named_idx: a colour with a name, or DECK_NAMED_COLOR_COUNT for none - the theme's
-   Edit_ShapeChange_Outline, // filled, or an outline only
-   Edit_ShapeChange_Turn,    // a line's or an arrow's way, the next round
-} Edit_ShapeChange;
-typedef struct Edit_ChangeShapeOpParams Edit_ChangeShapeOpParams;
-struct Edit_ChangeShapeOpParams {
+typedef enum EditScreen_ShapeChange {
+   EditScreen_ShapeChange_Color,   // to named_idx: a colour with a name, or DECK_NAMED_COLOR_COUNT for none - the theme's
+   EditScreen_ShapeChange_Outline, // filled, or an outline only
+   EditScreen_ShapeChange_Turn,    // a line's or an arrow's way, the next round
+} EditScreen_ShapeChange;
+typedef struct EditScreen_ChangeShapeOpParams EditScreen_ChangeShapeOpParams;
+struct EditScreen_ChangeShapeOpParams {
    U64              idx; // of the slide showing's pictures
-   Edit_ShapeChange change;
+   EditScreen_ShapeChange change;
    U64              named_idx;
 };
-Edit_ChangeShapeOpParams* StateOp_Edit_ChangeShape(StateOp_List* ops);
+EditScreen_ChangeShapeOpParams* StateOp_EditScreen_ChangeShape(StateOp_List* ops);
 
-typedef struct Edit_AddShapeOpParams Edit_AddShapeOpParams;
-struct Edit_AddShapeOpParams {
+typedef struct EditScreen_AddShapeOpParams EditScreen_AddShapeOpParams;
+struct EditScreen_AddShapeOpParams {
    Deck_ShapeKind kind;
    Rng2F32        place; // in parts of the page
 };
-Edit_AddShapeOpParams* StateOp_Edit_AddShape(StateOp_List* ops);
+EditScreen_AddShapeOpParams* StateOp_EditScreen_AddShape(StateOp_List* ops);
 
-typedef struct Edit_SetOpacityOpParams Edit_SetOpacityOpParams;
-struct Edit_SetOpacityOpParams {
+typedef struct EditScreen_SetOpacityOpParams EditScreen_SetOpacityOpParams;
+struct EditScreen_SetOpacityOpParams {
    Deck_PlaceKind kind;    // a picture (a video, a shape), a block of the body, or the title
    U64            idx;     // of the slide showing's pictures or blocks
    U32            percent; // 100: the line taken out
 };
-Edit_SetOpacityOpParams* StateOp_Edit_SetOpacity(StateOp_List* ops);
+EditScreen_SetOpacityOpParams* StateOp_EditScreen_SetOpacity(StateOp_List* ops);
 
-typedef struct Edit_SetStepOpParams Edit_SetStepOpParams;
-struct Edit_SetStepOpParams {
+typedef struct EditScreen_SetStepOpParams EditScreen_SetStepOpParams;
+struct EditScreen_SetStepOpParams {
    Deck_PlaceKind kind; // a picture (a video, a shape), a block of the body, or the title
    U64            idx;  // of the slide showing's pictures or blocks
    U32            step; // 0: the line taken out
 };
-Edit_SetStepOpParams* StateOp_Edit_SetStep(StateOp_List* ops);
+EditScreen_SetStepOpParams* StateOp_EditScreen_SetStep(StateOp_List* ops);
 
-typedef struct Edit_SetAnimOpParams Edit_SetAnimOpParams;
-struct Edit_SetAnimOpParams {
+typedef struct EditScreen_SetAnimOpParams EditScreen_SetAnimOpParams;
+struct EditScreen_SetAnimOpParams {
    Deck_PlaceKind kind;   // a picture (a video, a shape), a block of the body, or the title
    U64            idx;    // of the slide showing's pictures or blocks
    U64            nth;    // which of the piece's animations; as many as it has: a new one
@@ -445,150 +455,150 @@ struct Edit_SetAnimOpParams {
    B32            has_at;
    U64            at;
 };
-Edit_SetAnimOpParams* StateOp_Edit_SetAnim(StateOp_List* ops);
+EditScreen_SetAnimOpParams* StateOp_EditScreen_SetAnim(StateOp_List* ops);
 
-void StateOp_Edit_ToggleStepBullets(StateOp_List* ops);
+void StateOp_EditScreen_ToggleStepBullets(StateOp_List* ops);
 
-typedef struct Edit_SetTurnsOpParams Edit_SetTurnsOpParams;
-struct Edit_SetTurnsOpParams {
+typedef struct EditScreen_SetTurnsOpParams EditScreen_SetTurnsOpParams;
+struct EditScreen_SetTurnsOpParams {
    U64     idx;
    U32     turns; // quarter turns clockwise, 0 to 3. 0: the line taken out
    B32     has_place;
    Rng2F32 place; // its @place, in parts of the page, with has_place
 };
-Edit_SetTurnsOpParams* StateOp_Edit_SetTurns(StateOp_List* ops);
+EditScreen_SetTurnsOpParams* StateOp_EditScreen_SetTurns(StateOp_List* ops);
 
-typedef struct Edit_SetFlipOpParams Edit_SetFlipOpParams;
-struct Edit_SetFlipOpParams {
+typedef struct EditScreen_SetFlipOpParams EditScreen_SetFlipOpParams;
+struct EditScreen_SetFlipOpParams {
    U64 idx;
    B32 flip_x; // mirrored left to right
    B32 flip_y; // top to bottom. Neither: the line taken out
 };
-Edit_SetFlipOpParams* StateOp_Edit_SetFlip(StateOp_List* ops);
+EditScreen_SetFlipOpParams* StateOp_EditScreen_SetFlip(StateOp_List* ops);
 
-typedef struct Edit_SetCropOpParams Edit_SetCropOpParams;
-struct Edit_SetCropOpParams {
+typedef struct EditScreen_SetCropOpParams EditScreen_SetCropOpParams;
+struct EditScreen_SetCropOpParams {
    U64     idx;
    B32     has_crop; // 0: the line taken out
    Rng2F32 crop;     // in parts of the picture as the file has it
    B32     has_place;
    Rng2F32 place; // its @place, in parts of the page, with has_place
 };
-Edit_SetCropOpParams* StateOp_Edit_SetCrop(StateOp_List* ops);
+EditScreen_SetCropOpParams* StateOp_EditScreen_SetCrop(StateOp_List* ops);
 
-typedef struct Edit_GoToNoteOpParams Edit_GoToNoteOpParams;
-struct Edit_GoToNoteOpParams {
+typedef struct EditScreen_GoToNoteOpParams EditScreen_GoToNoteOpParams;
+struct EditScreen_GoToNoteOpParams {
    B32 adds;
    U64 pos;
    U64 edit_count; // the editor's when pos was found
 };
-Edit_GoToNoteOpParams* StateOp_Edit_GoToNote(StateOp_List* ops);
+EditScreen_GoToNoteOpParams* StateOp_EditScreen_GoToNote(StateOp_List* ops);
 
 // The words selected copied, cut, or what is on the clipboard put in their
 // place: the text menu's, as Ctrl+C, Ctrl+X and Ctrl+V in the text are.
-typedef enum Edit_WordsClip {
-   Edit_WordsClip_Copy,
-   Edit_WordsClip_Cut,
-   Edit_WordsClip_Paste,
-} Edit_WordsClip;
-typedef struct Edit_ClipWordsOpParams Edit_ClipWordsOpParams;
-struct Edit_ClipWordsOpParams {
-   Edit_WordsClip clip;
+typedef enum EditScreen_WordsClip {
+   EditScreen_WordsClip_Copy,
+   EditScreen_WordsClip_Cut,
+   EditScreen_WordsClip_Paste,
+} EditScreen_WordsClip;
+typedef struct EditScreen_ClipWordsOpParams EditScreen_ClipWordsOpParams;
+struct EditScreen_ClipWordsOpParams {
+   EditScreen_WordsClip clip;
 };
-Edit_ClipWordsOpParams* StateOp_Edit_ClipWords(StateOp_List* ops);
+EditScreen_ClipWordsOpParams* StateOp_EditScreen_ClipWords(StateOp_List* ops);
 
-typedef struct Edit_SetLayoutOpParams Edit_SetLayoutOpParams;
-struct Edit_SetLayoutOpParams {
+typedef struct EditScreen_SetLayoutOpParams EditScreen_SetLayoutOpParams;
+struct EditScreen_SetLayoutOpParams {
    Deck_Layout layout;
 };
-Edit_SetLayoutOpParams* StateOp_Edit_SetLayout(StateOp_List* ops);
+EditScreen_SetLayoutOpParams* StateOp_EditScreen_SetLayout(StateOp_List* ops);
 
 // What the slide menu does to the slide the cursor is on.
-typedef enum Edit_SlideChange {
-   Edit_SlideChange_Duplicate, // a copy of it after it, and the cursor in the copy
-   Edit_SlideChange_Delete,    // its piece of the text taken out
-   Edit_SlideChange_Board,     // a slide made a board (@canvas), or a board a slide
-} Edit_SlideChange;
-typedef struct Edit_ChangeSlideOpParams Edit_ChangeSlideOpParams;
-struct Edit_ChangeSlideOpParams {
-   Edit_SlideChange change;
+typedef enum EditScreen_SlideChange {
+   EditScreen_SlideChange_Duplicate, // a copy of it after it, and the cursor in the copy
+   EditScreen_SlideChange_Delete,    // its piece of the text taken out
+   EditScreen_SlideChange_Board,     // a slide made a board (@canvas), or a board a slide
+} EditScreen_SlideChange;
+typedef struct EditScreen_ChangeSlideOpParams EditScreen_ChangeSlideOpParams;
+struct EditScreen_ChangeSlideOpParams {
+   EditScreen_SlideChange change;
 };
-Edit_ChangeSlideOpParams* StateOp_Edit_ChangeSlide(StateOp_List* ops);
+EditScreen_ChangeSlideOpParams* StateOp_EditScreen_ChangeSlide(StateOp_List* ops);
 
 // What a line of a block is, set from the menu: how it starts.
-typedef enum Edit_LineKind {
-   Edit_LineKind_Paragraph,
-   Edit_LineKind_Bullet,      // "- "
-   Edit_LineKind_InnerBullet, // "  - "
-   Edit_LineKind_Heading,     // "## "
-} Edit_LineKind;
-typedef struct Edit_SetLineKindOpParams Edit_SetLineKindOpParams;
-struct Edit_SetLineKindOpParams {
-   Edit_LineKind kind;
+typedef enum EditScreen_LineKind {
+   EditScreen_LineKind_Paragraph,
+   EditScreen_LineKind_Bullet,      // "- "
+   EditScreen_LineKind_InnerBullet, // "  - "
+   EditScreen_LineKind_Heading,     // "## "
+} EditScreen_LineKind;
+typedef struct EditScreen_SetLineKindOpParams EditScreen_SetLineKindOpParams;
+struct EditScreen_SetLineKindOpParams {
+   EditScreen_LineKind kind;
 };
-Edit_SetLineKindOpParams* StateOp_Edit_SetLineKind(StateOp_List* ops);
+EditScreen_SetLineKindOpParams* StateOp_EditScreen_SetLineKind(StateOp_List* ops);
 
-typedef struct Edit_GoToSlideOpParams Edit_GoToSlideOpParams;
-struct Edit_GoToSlideOpParams {
+typedef struct EditScreen_GoToSlideOpParams EditScreen_GoToSlideOpParams;
+struct EditScreen_GoToSlideOpParams {
    U64 slide_idx;
 };
-Edit_GoToSlideOpParams* StateOp_Edit_GoToSlide(StateOp_List* ops);
+EditScreen_GoToSlideOpParams* StateOp_EditScreen_GoToSlide(StateOp_List* ops);
 
-typedef struct Edit_PutPictureOpParams Edit_PutPictureOpParams;
-struct Edit_PutPictureOpParams {
+typedef struct EditScreen_PutPictureOpParams EditScreen_PutPictureOpParams;
+struct EditScreen_PutPictureOpParams {
    String8 name;
 };
-Edit_PutPictureOpParams* StateOp_Edit_PutPicture(StateOp_List* ops);
+EditScreen_PutPictureOpParams* StateOp_EditScreen_PutPicture(StateOp_List* ops);
 
-typedef struct Edit_FormatRowOpParams Edit_FormatRowOpParams;
-struct Edit_FormatRowOpParams {
+typedef struct EditScreen_FormatRowOpParams EditScreen_FormatRowOpParams;
+struct EditScreen_FormatRowOpParams {
    U64 row_idx;
 };
-Edit_FormatRowOpParams* StateOp_Edit_FormatRow(StateOp_List* ops);
+EditScreen_FormatRowOpParams* StateOp_EditScreen_FormatRow(StateOp_List* ops);
 
-typedef struct Edit_PickPieceOpParams Edit_PickPieceOpParams;
-struct Edit_PickPieceOpParams {
+typedef struct EditScreen_PickPieceOpParams EditScreen_PickPieceOpParams;
+struct EditScreen_PickPieceOpParams {
    Deck_PlaceKind kind;
    U64            idx;
 };
-Edit_PickPieceOpParams* StateOp_Edit_PickPiece(StateOp_List* ops);
+EditScreen_PickPieceOpParams* StateOp_EditScreen_PickPiece(StateOp_List* ops);
 
-typedef struct Edit_AddTextBoxOpParams Edit_AddTextBoxOpParams;
-struct Edit_AddTextBoxOpParams {
+typedef struct EditScreen_AddTextBoxOpParams EditScreen_AddTextBoxOpParams;
+struct EditScreen_AddTextBoxOpParams {
    Rng2F32 rect;
 };
-Edit_AddTextBoxOpParams* StateOp_Edit_AddTextBox(StateOp_List* ops);
+EditScreen_AddTextBoxOpParams* StateOp_EditScreen_AddTextBox(StateOp_List* ops);
 
-void StateOp_Edit_DeletePiece(StateOp_List* ops);
+void StateOp_EditScreen_DeletePiece(StateOp_List* ops);
 
-typedef struct Edit_CopyPiecesOpParams Edit_CopyPiecesOpParams;
-struct Edit_CopyPiecesOpParams {
+typedef struct EditScreen_CopyPiecesOpParams EditScreen_CopyPiecesOpParams;
+struct EditScreen_CopyPiecesOpParams {
    B32 is_cut;
 };
-Edit_CopyPiecesOpParams* StateOp_Edit_CopyPieces(StateOp_List* ops);
+EditScreen_CopyPiecesOpParams* StateOp_EditScreen_CopyPieces(StateOp_List* ops);
 
-void StateOp_Edit_PastePieces(StateOp_List* ops);
+void StateOp_EditScreen_PastePieces(StateOp_List* ops);
 
-void StateOp_Edit_DuplicatePieces(StateOp_List* ops);
+void StateOp_EditScreen_DuplicatePieces(StateOp_List* ops);
 
-typedef struct Edit_OrderPiecesOpParams Edit_OrderPiecesOpParams;
-struct Edit_OrderPiecesOpParams {
+typedef struct EditScreen_OrderPiecesOpParams EditScreen_OrderPiecesOpParams;
+struct EditScreen_OrderPiecesOpParams {
    B32 to_back;
 };
-Edit_OrderPiecesOpParams* StateOp_Edit_OrderPieces(StateOp_List* ops);
+EditScreen_OrderPiecesOpParams* StateOp_EditScreen_OrderPieces(StateOp_List* ops);
 
-typedef struct Edit_SetBackgroundOpParams Edit_SetBackgroundOpParams;
-struct Edit_SetBackgroundOpParams {
+typedef struct EditScreen_SetBackgroundOpParams EditScreen_SetBackgroundOpParams;
+struct EditScreen_SetBackgroundOpParams {
    B32 removes;
    U64 idx; // the picture made the background
 };
-Edit_SetBackgroundOpParams* StateOp_Edit_SetBackground(StateOp_List* ops);
+EditScreen_SetBackgroundOpParams* StateOp_EditScreen_SetBackground(StateOp_List* ops);
 
-void StateOp_Edit_LiftPieces(StateOp_List* ops);
+void StateOp_EditScreen_LiftPieces(StateOp_List* ops);
 
-typedef struct Edit_PickRectOpParams Edit_PickRectOpParams;
-struct Edit_PickRectOpParams {
+typedef struct EditScreen_PickRectOpParams EditScreen_PickRectOpParams;
+struct EditScreen_PickRectOpParams {
    Rng2F32 rect;
    B32     adds;
 };
-Edit_PickRectOpParams* StateOp_Edit_PickRect(StateOp_List* ops);
+EditScreen_PickRectOpParams* StateOp_EditScreen_PickRect(StateOp_List* ops);

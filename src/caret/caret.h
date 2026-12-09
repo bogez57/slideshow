@@ -55,13 +55,13 @@ global Caret_View g_caret_view;
 // Caret_Click: a press at pos in the preview - 1 if it was in the title's
 // words or a block's, and the cursor has gone to the letter there
 // (keeps_mark: selecting from where it was). It changes the cursor: for ops
-// only (Caret_PressRoom, and edit's Edit_PreviewClick). Caret_ScrollBlock: a
+// only (Caret_PressRoom, and edit_screen's EditScreen_PreviewClick). Caret_ScrollBlock: a
 // block's words moved delta notches down. Caret_ScrollToTop: every block
 // from its top again. Caret_DragTo: the mouse held from a press at a piece's
 // words, now at pos - what is between is selected (it pushes
 // Caret_DragSelect), 1 if a block's words were moved on under the mouse.
 //
-// Around the preview's slide as it is laid out (edit\edit.c):
+// Around the preview's slide as it is laid out (edit_screen\edit_screen.c):
 // Caret_BeforeDraw, before View_DrawSlide, puts on drawn - a copy of the
 // slide showing made to be drawn - how far down each block's words it
 // shows; Caret_Follow, after it, with the same copy, moves the words to
@@ -93,7 +93,7 @@ B32  Caret_BuildLook(const App_State* app_state, F32 ui);
 // Where the cursor is on the preview's slide as it was last laid out, in
 // pixels: the caret's line. 0 if the cursor is not in words that are on the
 // slide - on a line that is about a piece, say. For a board to be moved to
-// it (edit\edit.c).
+// it (edit_screen\edit_screen.c).
 B32  Caret_RectOfCursor(const App_State* app_state, Rng2F32* rect_out);
 // Presenting: a block with more words than room is moved through by the
 // wheel over it, as far as it was in the edit screen when the slide came

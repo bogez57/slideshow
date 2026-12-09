@@ -19,7 +19,7 @@
 // Nothing has to be given: Ctrl+O is the open screen (open\open.c), where a
 // deck is picked or a new one started.
 //
-// Keys are in present\present.c (presenting), edit\edit_view.c and
+// Keys are in present\present.c (presenting), edit_screen\edit_screen.c and
 // editor\editor.c (editing).
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -55,9 +55,9 @@
 #include "editor/editor.h"
 #include "caret/caret.h"
 #include "complete/complete.h"
-#include "copy/copy.h"
-#include "edit/edit.h"
-#include "look/look.h"
+#include "file_copy/file_copy.h"
+#include "edit_screen/edit_screen.h"
+#include "text_style/text_style.h"
 #include "open/open.h"
 #include "place/place.h"
 #include "present/present.h"
@@ -80,12 +80,12 @@
 #include "audio/audio.c"
 #include "caret/caret.c"
 #include "complete/complete.c"
-#include "copy/copy.c"
+#include "file_copy/file_copy.c"
 #include "deck/deck.c"
-#include "edit/edit.c"
+#include "edit_screen/edit_screen.c"
 #include "editor/editor.c"
 #include "image/image.c"
-#include "look/look.c"
+#include "text_style/text_style.c"
 #include "open/open.c"
 #include "place/place.c"
 #include "present/present.c"
@@ -317,7 +317,7 @@ _EntryPoint(CmdLine* cmdline) {
    if (_presenter_window.os_window.u64[0] != 0) {
       Presenter_CloseWindow(&_presenter_window);
    }
-   Copy_CancelAll(&app_state);
+   FileCopy_CancelAll(&app_state);
    Audio_Shutdown();
    if (app_state.deck_watch != 0) {
       FileWatchClose(app_state.deck_watch);

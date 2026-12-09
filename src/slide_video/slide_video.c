@@ -21,7 +21,7 @@
 // A click on the first word plays and pauses, a click on the bar goes to
 // that point, a click on the last word turns all sound off and on. The edit
 // screen builds the strip in the preview as UI boxes, which take its clicks
-// (edit\edit.c). The presentation draws it for a moment after one of the
+// (edit_screen\edit_screen.c). The presentation draws it for a moment after one of the
 // video's keys, and while the video is paused (present\present_view.c):
 //
 //    K            play, pause

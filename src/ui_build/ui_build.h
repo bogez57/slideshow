@@ -29,7 +29,7 @@ UI_Box* UIBuild_RectBox(UI_BoxFlags flags, Rng2F32 rect, char* fmt, ...);
 UI_Box* UIBuild_Edge(Rng2F32 rect, F32 thick, Vec4F32 color, char* fmt, ...);
 // Between the two, the boxes those build are kept inside rect: only what of
 // each is in it is built, and nothing of one that is all outside. For the
-// pieces of a board (edit\edit.c), which can be anywhere, past the preview.
+// pieces of a board (edit_screen\edit_screen.c), which can be anywhere, past the preview.
 void UIBuild_BeginClip(Rng2F32 rect);
 void UIBuild_EndClip(void);
 

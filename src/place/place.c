@@ -19,7 +19,7 @@
 //                     when it comes near one. A line shows what it is on,
 //                     and an outline the other box the line is from
 //    pick it          click it away from its words - a picture anywhere:
-//                     Delete then takes it out (edit\edit.c). Ctrl+click
+//                     Delete then takes it out (edit_screen\edit_screen.c). Ctrl+click
 //                     adds more, Shift+click picks all of the kind
 //    move several     drag one of several picked: the others go with it,
 //                     as far, each kept on the page. One line each, written
@@ -33,9 +33,9 @@
 //    space them       with three or more, Ctrl+Shift+H across and
 //                     Ctrl+Shift+V down: the same room between each two
 //    size its words   Ctrl and the wheel over the title or a block
-//                     (look\look.c)
+//                     (text_style\text_style.c)
 //    put it back      right-click it, and "Put back where the layout has it"
-//                     in the menu (edit\edit.c)
+//                     in the menu (edit_screen\edit_screen.c)
 //    give up a drag   Esc - or F5, which presents
 //
 // The mouse says which it would be (_Place_HoverCursor): over a handle the
@@ -54,7 +54,7 @@
 // (Place_PutDrag), as a block's scroll is (caret\caret.c).
 //
 // A press that does not go anywhere is a click, as before: the cursor goes
-// to the words (edit\edit.c). So a press inside a box is a click, and only
+// to the words (edit_screen\edit_screen.c). So a press inside a box is a click, and only
 // watched for a drag. A press on a handle is a drag at once.
 //
 // A press right at the words (Place_IsAtWords) moves nothing: held and
@@ -63,7 +63,7 @@
 // a box is where it is taken hold of to be moved.
 //
 // All of it is UI boxes (src\ui), built in the edit screen's UI build after
-// its slide is laid out for the frame (edit\edit.c), so they are where the
+// its slide is laid out for the frame (edit_screen\edit_screen.c), so they are where the
 // pieces are now:
 //
 //    Place_BuildHits   boxes that are clicked and not drawn: every handle,
@@ -152,9 +152,9 @@ _Place_HasHandle(Rng2F32 box, U32 handle, F32 ui) {
 // Whether the slide's boxes, as laid out, are of the text as it is.
 B32
 Place_BoxesAreGood(const App_State* app_state) {
-   return (app_state->editor != 0 && app_state->editor->edit_count == g_edit_view.hits_edit_count &&
+   return (app_state->editor != 0 && app_state->editor->edit_count == g_edit_screen_view.hits_edit_count &&
            !app_state->open.show && app_state->slide_idx < app_state->deck->slide_count &&
-           Dim2F32(g_edit_view.page).x > 0 && Dim2F32(g_edit_view.page).y > 0);
+           Dim2F32(g_edit_screen_view.page).x > 0 && Dim2F32(g_edit_screen_view.page).y > 0);
 }
 
 // The slide's place of a kind: a picture's is the picture's own, and a
@@ -197,8 +197,8 @@ View_Box*
 Place_BoxAt(const App_State* app_state, Vec2F32 pos) {
    Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
    View_Box*   result = 0;
-   for (U64 i = g_edit_view.box_count; i > 0 && result == 0; i -= 1) {
-      View_Box* box = &g_edit_view.boxes[i - 1];
+   for (U64 i = g_edit_screen_view.box_count; i > 0 && result == 0; i -= 1) {
+      View_Box* box = &g_edit_screen_view.boxes[i - 1];
       if (Contains2F32(box->rect, pos) && !(box->kind == Deck_PlaceKind_Picture && box->idx >= slide->picture_count)) {
          result = box;
       }
@@ -208,13 +208,13 @@ Place_BoxAt(const App_State* app_state, Vec2F32 pos) {
 
 // Writes the slide's @place line for kind - for the idx-th picture, or block
 // of the body: over the one it has (before), or as a new line above the
-// picture's line, the title's, or the block's first (Edit_PutLineFor).
+// picture's line, the title's, or the block's first (EditScreen_PutLineFor).
 PRIVATE void
 _Place_WriteLine(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, Deck_Place* before, Rng2F32 rect) {
    Temp    scratch = ScratchBegin(0, 0);
    String8 line = PushStr8F(scratch.arena, "@place %S %.3f %.3f %.3f %.3f", Deck_PlaceName(kind), rect.min.x, rect.min.y,
                             rect.max.x - rect.min.x, rect.max.y - rect.min.y);
-   Edit_PutLineFor(editor, slide, kind, idx, before->has_line, before->line, line);
+   EditScreen_PutLineFor(editor, slide, kind, idx, before->has_line, before->line, line);
    ScratchEnd(scratch);
 }
 
@@ -222,7 +222,7 @@ _Place_WriteLine(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, 
 PRIVATE void
 _Place_RemoveLine(Editor_Editor* editor, Deck_Place* place) {
    if (place->has_line) {
-      Edit_TakeOutLine(editor, place->line);
+      EditScreen_TakeOutLine(editor, place->line);
    }
 }
 
@@ -257,7 +257,7 @@ _Place_RectFromMouse(Place_Drag* drag, Rng2F32 page, Vec2F32 mouse) {
    if (drag->corner == 0) {
       // All of it, kept on the page - if it was all on the page. Not on a
       // board, which has no edge.
-      B32 is_board = g_edit_view.is_board;
+      B32 is_board = g_edit_screen_view.is_board;
       if (start.min.x >= 0 && start.max.x <= 1.0f && !is_board) {
          dx = Clamp(-start.min.x, dx, 1.0f - start.max.x);
       }
@@ -282,7 +282,7 @@ _Place_RectFromMouse(Place_Drag* drag, Rng2F32 page, Vec2F32 mouse) {
       // The most there is room for on the page, from that corner.
       F32 max_w = Max(is_left ? anchor_x : 1.0f - anchor_x, min_w);
       F32 max_h = Max(is_top ? anchor_y : 1.0f - anchor_y, min_h);
-      if (g_edit_view.is_board) {
+      if (g_edit_screen_view.is_board) {
          // A board has room for as much as an @place line can say.
          max_w = 2.0f;
          max_h = 2.0f;
@@ -299,13 +299,13 @@ _Place_RectFromMouse(Place_Drag* drag, Rng2F32 page, Vec2F32 mouse) {
          if (side_x != 0) {
             F32 middle = (start.min.y + start.max.y) * 0.5f;
             F32 room = 2.0f * Min(middle, 1.0f - middle);
-            if (room >= h0 && !g_edit_view.is_board) {
+            if (room >= h0 && !g_edit_screen_view.is_board) {
                grow = Min(grow, room / h0);
             }
          } else {
             F32 middle = (start.min.x + start.max.x) * 0.5f;
             F32 room = 2.0f * Min(middle, 1.0f - middle);
-            if (room >= w0 && !g_edit_view.is_board) {
+            if (room >= w0 && !g_edit_screen_view.is_board) {
                grow = Min(grow, room / w0);
             }
          }
@@ -440,7 +440,7 @@ _Place_SetGuide(Place_Drag* drag, B32 is_x, _Place_Line* lines, S64 line_idx, Rn
 // What it was lined up with goes into the drag, to be drawn.
 PRIVATE Rng2F32
 _Place_LinedUp(Place_Drag* drag, Rng2F32 rect, F32 ui) {
-   Rng2F32 page = g_edit_view.page;
+   Rng2F32 page = g_edit_screen_view.page;
    Vec2F32 page_dim = Dim2F32(page);
    drag->has_guide_x = 0;
    drag->has_guide_y = 0;
@@ -461,8 +461,8 @@ _Place_LinedUp(Place_Drag* drag, Rng2F32 rect, F32 ui) {
       ys[y_count++] = (_Place_Line){page_ys[i], -1};
    }
    U64 box_count = 0;
-   for (U64 i = 0; i < g_edit_view.box_count && box_count < ArrayCount(boxes); i += 1) {
-      View_Box* box = &g_edit_view.boxes[i];
+   for (U64 i = 0; i < g_edit_screen_view.box_count && box_count < ArrayCount(boxes); i += 1) {
+      View_Box* box = &g_edit_screen_view.boxes[i];
       B32       is_dragged = (box->kind == drag->kind && box->idx == drag->idx);
       // Nor the others that go with it: they move as it does, and a line
       // of theirs would be one that runs ahead of it.
@@ -497,11 +497,11 @@ _Place_LinedUp(Place_Drag* drag, Rng2F32 rect, F32 ui) {
       // Kept on the page, as the mouse keeps it - if it was all on the page.
       // One a hand-written line put partly off can go anywhere.
       F32 lo_x = -1.0f, hi_x = 1.0f, lo_y = -1.0f, hi_y = 1.0f;
-      if (drag->start.min.x >= 0 && drag->start.max.x <= 1.0f && !g_edit_view.is_board) {
+      if (drag->start.min.x >= 0 && drag->start.max.x <= 1.0f && !g_edit_screen_view.is_board) {
          lo_x = -rect.min.x;
          hi_x = 1.0f - rect.max.x;
       }
-      if (drag->start.min.y >= 0 && drag->start.max.y <= 1.0f && !g_edit_view.is_board) {
+      if (drag->start.min.y >= 0 && drag->start.max.y <= 1.0f && !g_edit_screen_view.is_board) {
          lo_y = -rect.min.y;
          hi_y = 1.0f - rect.max.y;
       }
@@ -569,7 +569,7 @@ _Place_LinedUp(Place_Drag* drag, Rng2F32 rect, F32 ui) {
       F32 lo_h = min_size.y;
       F32 hi_w = Max(is_left ? anchor_x : 1.0f - anchor_x, lo_w);
       F32 hi_h = Max(is_top ? anchor_y : 1.0f - anchor_y, lo_h);
-      if (g_edit_view.is_board) {
+      if (g_edit_screen_view.is_board) {
          hi_w = 2.0f;
          hi_h = 2.0f;
       }
@@ -667,7 +667,7 @@ PRIVATE View_Box* _Place_BoxOf(Deck_PlaceKind kind, U64 idx);
 PRIVATE void
 _Place_Begin(const App_State* app_state, View_Box* from, U32 corner, Vec2F32 pos, Place_DragState state) {
    Place_Drag* drag = &g_place_view.drag;
-   Rng2F32         page = g_edit_view.page;
+   Rng2F32         page = g_edit_screen_view.page;
    Vec2F32         page_dim = Dim2F32(page);
    Rng2F32         box = from->rect;
    Deck_PlaceKind  kind = from->kind;
@@ -691,10 +691,10 @@ _Place_Begin(const App_State* app_state, View_Box* from, U32 corner, Vec2F32 pos
 
    // Moved, not resized, as one of several picked whole: the others go with
    // it.
-   if (corner == 0 && Edit_PieceIsPicked(app_state, kind, idx)) {
-      for (U64 i = 0; i < g_edit_view.picked_count; i += 1) {
-         Deck_PlaceKind other_kind = g_edit_view.picked_kinds[i];
-         U64            other_idx = g_edit_view.picked_idxs[i];
+   if (corner == 0 && EditScreen_PieceIsPicked(app_state, kind, idx)) {
+      for (U64 i = 0; i < g_edit_screen_view.picked_count; i += 1) {
+         Deck_PlaceKind other_kind = g_edit_screen_view.picked_kinds[i];
+         U64            other_idx = g_edit_screen_view.picked_idxs[i];
          View_Box*      other = _Place_BoxOf(other_kind, other_idx);
          if ((other_kind == kind && other_idx == idx) || other == 0 || drag->group_count >= VIEW_MAX_BOXES) {
             continue;
@@ -718,7 +718,7 @@ _Place_GroupRect(Place_Drag* drag, U64 i) {
    F32     h = start.max.y - start.min.y;
    F32     x = start.min.x + (drag->now.min.x - drag->start.min.x);
    F32     y = start.min.y + (drag->now.min.y - drag->start.min.y);
-   if (!g_edit_view.is_board) {
+   if (!g_edit_screen_view.is_board) {
       x = Clamp(0.0f, x, Max(1.0f - w, 0.0f));
       y = Clamp(0.0f, y, Max(1.0f - h, 0.0f));
    }
@@ -731,9 +731,9 @@ _Place_GroupRect(Place_Drag* drag, U64 i) {
 PRIVATE View_Box*
 _Place_BoxOf(Deck_PlaceKind kind, U64 idx) {
    View_Box* result = 0;
-   for (U64 i = 0; i < g_edit_view.box_count; i += 1) {
-      if (g_edit_view.boxes[i].kind == kind && g_edit_view.boxes[i].idx == idx) {
-         result = &g_edit_view.boxes[i];
+   for (U64 i = 0; i < g_edit_screen_view.box_count; i += 1) {
+      if (g_edit_screen_view.boxes[i].kind == kind && g_edit_screen_view.boxes[i].idx == idx) {
+         result = &g_edit_screen_view.boxes[i];
       }
    }
    return result;
@@ -807,7 +807,7 @@ Place_WriteLine(App_State* app_state, StateOp_List* ops, Place_WriteLineOpParams
    if (editor != 0 && editor->edit_count == params->edit_count && app_state->parsed_edit_count == editor->edit_count &&
        params->slide_idx < deck->slide_count) {
       Deck_Slide* slide = &deck->slides[params->slide_idx];
-      B32         was_picked = Edit_PickedIsGood(app_state);
+      B32         was_picked = EditScreen_PickedIsGood(app_state);
       U64         undo_before = editor->undo_count;
       _Place_WriteLine(editor, slide, params->kind, params->idx, _Place_PlaceOf(slide, params->kind, params->idx), params->rect);
       // The others picked that went with it: each its line, with the deck
@@ -823,8 +823,8 @@ Place_WriteLine(App_State* app_state, StateOp_List* ops, Place_WriteLineOpParams
       Editor_JoinUndoSince(editor, undo_before);
       drag->group_count = 0;
       editor->last_input_us = NowTimeUS();
-      // Picked whole before they were moved, they still are (edit\edit.c).
-      Edit_KeepPicked(app_state, was_picked);
+      // Picked whole before they were moved, they still are (edit_screen\edit_screen.c).
+      EditScreen_KeepPicked(app_state, was_picked);
    }
 }
 STATE_OP(Place_WriteLine)
@@ -836,14 +836,14 @@ PRIVATE U64
 _Place_PickedRects(const App_State* app_state, Deck_PlaceKind* kinds, U64* idxs, Rng2F32* rects) {
    U64            count = 0;
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !Edit_PickedIsGood(app_state) || !Place_BoxesAreGood(app_state) ||
+   if (editor == 0 || !EditScreen_PickedIsGood(app_state) || !Place_BoxesAreGood(app_state) ||
        app_state->parsed_edit_count != editor->edit_count) {
       return 0;
    }
-   Rng2F32 page = g_edit_view.page;
+   Rng2F32 page = g_edit_screen_view.page;
    Vec2F32 page_dim = Dim2F32(page);
-   for (U64 i = 0; i < g_edit_view.picked_count && count < VIEW_MAX_BOXES; i += 1) {
-      View_Box* box = _Place_BoxOf(g_edit_view.picked_kinds[i], g_edit_view.picked_idxs[i]);
+   for (U64 i = 0; i < g_edit_screen_view.picked_count && count < VIEW_MAX_BOXES; i += 1) {
+      View_Box* box = _Place_BoxOf(g_edit_screen_view.picked_kinds[i], g_edit_screen_view.picked_idxs[i]);
       if (box == 0) {
          continue;
       }
@@ -885,7 +885,7 @@ _Place_WriteRects(App_State* app_state, Deck_PlaceKind* kinds, U64* idxs, Rng2F3
    Editor_JoinUndoSince(editor, undo_before);
    if (count != 0) {
       editor->last_input_us = NowTimeUS();
-      Edit_KeepPicked(app_state, 1);
+      EditScreen_KeepPicked(app_state, 1);
    }
 }
 
@@ -1021,14 +1021,14 @@ Place_Keys(const App_State* app_state) {
 // Ctrl and the wheel, from the window's events - the UI gives its boxes no
 // wheel that has Ctrl with it, so this is not one of their signals: over
 // the title or a block of the slide, its words are made larger - the wheel
-// turned up - or smaller, a step a notch (look\look.c). Of all those picked
+// turned up - or smaller, a step a notch (text_style\text_style.c). Of all those picked
 // whole, if it is one of them - or if the mouse is over none, anywhere on
 // the window. Pushes ops.
 void
 Place_CtrlWheel(const App_State* app_state) {
-   // On a board Ctrl and the wheel zoom (edit\edit.c): the words are sized
+   // On a board Ctrl and the wheel zoom (edit_screen\edit_screen.c): the words are sized
    // by Ctrl+] and Ctrl+[.
-   if (!Place_BoxesAreGood(app_state) || g_edit_view.is_board) {
+   if (!Place_BoxesAreGood(app_state) || g_edit_screen_view.is_board) {
       return;
    }
    for (WM_Event* event = app_state->events->first; event != 0; event = event->next) {
@@ -1040,14 +1040,14 @@ Place_CtrlWheel(const App_State* app_state) {
       B32            has_target = (box != 0 && box->kind != Deck_PlaceKind_Picture);
       Deck_PlaceKind kind = has_target ? box->kind : Deck_PlaceKind_Text;
       U64            idx = has_target ? box->idx : 0;
-      B32            with_picked = has_target && Edit_PieceIsPicked(app_state, kind, idx);
-      if (!has_target && box == 0 && Edit_PickedIsGood(app_state)) {
-         for (U64 i = 0; i < g_edit_view.picked_count && !has_target; i += 1) {
-            if (g_edit_view.picked_kinds[i] != Deck_PlaceKind_Picture) {
+      B32            with_picked = has_target && EditScreen_PieceIsPicked(app_state, kind, idx);
+      if (!has_target && box == 0 && EditScreen_PickedIsGood(app_state)) {
+         for (U64 i = 0; i < g_edit_screen_view.picked_count && !has_target; i += 1) {
+            if (g_edit_screen_view.picked_kinds[i] != Deck_PlaceKind_Picture) {
                has_target = 1;
                with_picked = 1;
-               kind = g_edit_view.picked_kinds[i];
-               idx = g_edit_view.picked_idxs[i];
+               kind = g_edit_screen_view.picked_kinds[i];
+               idx = g_edit_screen_view.picked_idxs[i];
             }
          }
       }
@@ -1062,7 +1062,7 @@ Place_CtrlWheel(const App_State* app_state) {
       }
       notches = Clamp(-4, notches, 4);
       for (S32 n = 0; n < ((notches < 0) ? -notches : notches); n += 1) {
-         Look_StepSizeOpParams* step = StateOp_Look_StepSize(app_state->op_list);
+         TextStyle_StepSizeOpParams* step = StateOp_TextStyle_StepSize(app_state->op_list);
          step->direction = (notches < 0) ? 1 : -1;
          step->has_piece = 1;
          step->kind = kind;
@@ -1121,16 +1121,16 @@ Place_BeforeLayout(const App_State* app_state, F32 ui) {
       } else {
          // A click, not a drag, on one of several picked: that one alone is
          // picked now, as in other editors. The press kept them all, for a
-         // drag (edit\edit.c).
+         // drag (edit_screen\edit_screen.c).
          if (drag->state == Place_DragState_Pressed && drag->is_shift_click) {
-            Edit_PreviewClickOpParams* click = StateOp_Edit_PreviewClick(app_state->op_list);
+            EditScreen_PreviewClickOpParams* click = StateOp_EditScreen_PreviewClick(app_state->op_list);
             click->pos = drag->press_mouse;
             click->picks = 1;
             click->picks_all = 1;
             click->kind = drag->kind;
             click->idx = drag->idx;
          } else if (drag->state == Place_DragState_Pressed && drag->group_count != 0) {
-            Edit_PreviewClickOpParams* click = StateOp_Edit_PreviewClick(app_state->op_list);
+            EditScreen_PreviewClickOpParams* click = StateOp_EditScreen_PreviewClick(app_state->op_list);
             click->pos = drag->press_mouse;
             click->picks = 1;
             click->picks_only = 1;
@@ -1151,7 +1151,7 @@ Place_BeforeLayout(const App_State* app_state, F32 ui) {
       }
    }
    if (drag->state == Place_DragState_Dragging) {
-      drag->now = _Place_RectFromMouse(drag, g_edit_view.page, mouse);
+      drag->now = _Place_RectFromMouse(drag, g_edit_screen_view.page, mouse);
       // Shift lines it up with what it is near - and keeps it on the line
       // it was on last frame until it is well past it.
       drag->has_stuck_x = drag->has_guide_x;
@@ -1184,8 +1184,8 @@ Place_IsAtWords(Deck_PlaceKind kind, U64 idx, Vec2F32 pos) {
    B32       result = 0;
    View_Box* box = _Place_BoxOf(kind, idx);
    if (box != 0 && kind != Deck_PlaceKind_Picture && Contains2F32(box->room, pos)) {
-      for (U64 i = 0; i < g_edit_view.run_count && !result; i += 1) {
-         View_Run* run = &g_edit_view.runs[i];
+      for (U64 i = 0; i < g_edit_screen_view.run_count && !result; i += 1) {
+         View_Run* run = &g_edit_screen_view.runs[i];
          if (run->kind != kind || run->idx != idx) {
             continue;
          }

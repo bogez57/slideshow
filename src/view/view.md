@@ -21,22 +21,22 @@ Draws one slide into a rect: lays out its title, body and pictures on a page of 
 
 ## Animations
 
-- `View_DrawSlide` and `View_DrawSlideOn` take a `View_Motions`, or 0 for a slide drawn as it is: of each piece, how its animations (deck's @animate) have it now - a `View_Motion`, from `View_MotionNone`, with each animation `View_MotionAdd`'ed at how far through it is, 0 to 1: fade multiplies its alpha, fly moves it from a page away on its side, zoom grows it from its middle, wipe shows it from a side. `hidden`: not drawn at all, before its first animation. `View_MotionOf` finds a piece's. Who works them out is the caller: frame.c presenting, edit for what its Animations pane plays.
+- `View_DrawSlide` and `View_DrawSlideOn` take a `View_Motions`, or 0 for a slide drawn as it is: of each piece, how its animations (deck's @animate) have it now - a `View_Motion`, from `View_MotionNone`, with each animation `View_MotionAdd`'ed at how far through it is, 0 to 1: fade multiplies its alpha, fly moves it from a page away on its side, zoom grows it from its middle, wipe shows it from a side. `hidden`: not drawn at all, before its first animation. `View_MotionOf` finds a piece's. Who works them out is the caller: frame.c presenting, edit_screen for what its Animations pane plays.
 - A moved piece is clipped to the page; its hits and boxes stay where it ends up. Words are zoomed in steps of 1/16, so the font cache holds few sizes.
 - `View_AnimRate`: the UI's rate for an animation's value at a speed - about 0.4 s to `VIEW_ANIM_DONE` of the way, 0.8 slow, 0.2 fast, slowing to its end.
 
 ## Used by
 
 - present: the presentation.
-- edit: the preview, and the small slides.
+- edit_screen: the preview, and the small slides.
 - presenter: the slide showing and the next one.
-- place, caret, look: the boxes and runs of the preview's slide; place lines pieces up with the margins.
+- place, caret, text_style: the boxes and runs of the preview's slide; place lines pieces up with the margins.
 
 ## Words with a look of their own
 
 - `_View_PiecesFromText` reads `{red 1.5:words}` (deck's `Deck_SpanOpenAt`) beside bold and code: the pieces inside have a colour and a scale, and `_View_RichLines` makes a line as tall as its largest words.
 - It reads links too, `[words](address)` (deck's `Deck_LinkOpenAt`): their words are drawn in the theme's accent colour (unless they have a colour of their own) and underlined, the spaces between them too. With a hit list, where they were drawn goes in its `links` (`View_Link`: one per line of a link's words, with a copy of the address), up to `VIEW_MAX_LINKS`; a block's are cut to what of it shows. `View_LinkAt` says which a point is on. A title or a heading with a `[` in it is drawn a piece at a time for them.
-- Who opens them: present (a click), presenter (a click on the slide showing), edit (Ctrl+click), each with app_state.c's `App_OpenLink`. The presenter window and the edit screen show a link's address with the mouse on it; presenting on the main window does not, as the audience sees that window.
+- Who opens them: present (a click), presenter (a click on the slide showing), edit_screen (Ctrl+click), each with app_state.c's `App_OpenLink`. The presenter window and the edit screen show a link's address with the mouse on it; presenting on the main window does not, as the audience sees that window.
 
 ## What is over what
 

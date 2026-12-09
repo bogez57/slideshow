@@ -59,7 +59,7 @@ Place_PressWords(const App_State* app_state, UI_Signal signal, Deck_PlaceKind ki
    // third the line, and the first is held to select by dragging - as in
    // any editor. Nothing is moved. Ops, run in this order.
    StateOp_List*              ops = app_state->op_list;
-   Edit_PreviewClickOpParams* click = StateOp_Edit_PreviewClick(ops);
+   EditScreen_PreviewClickOpParams* click = StateOp_EditScreen_PreviewClick(ops);
    click->pos = pos;
    click->keeps_mark = !!(signal.event_flags & WM_Modifier_Shift);
    if (g_place_view.click_count == 3) {
@@ -117,8 +117,8 @@ _Place_Signal(const App_State* app_state, UI_Box* box, B32 has_piece, Deck_Place
    B32 shift = !!(signal.event_flags & WM_Modifier_Shift);
    if ((signal.f & UI_SignalFlag_LeftPressed) && corner == 0 && piece != 0 && ctrl) {
       // Ctrl: the piece added to those picked whole, or taken out of them
-      // (edit\edit.c). Nothing moves, and the cursor stays.
-      Edit_PreviewClickOpParams* click = StateOp_Edit_PreviewClick(app_state->op_list);
+      // (edit_screen\edit_screen.c). Nothing moves, and the cursor stays.
+      EditScreen_PreviewClickOpParams* click = StateOp_EditScreen_PreviewClick(app_state->op_list);
       click->pos = UI_DragStartMouse();
       click->picks = 1;
       click->adds = 1;
@@ -126,7 +126,7 @@ _Place_Signal(const App_State* app_state, UI_Box* box, B32 has_piece, Deck_Place
       click->idx = idx;
       g_place_view.click_count = 0;
       result = 1;
-   } else if ((signal.f & UI_SignalFlag_LeftPressed) && corner == 0 && piece != 0 && shift && Edit_PickedIsGood(app_state)) {
+   } else if ((signal.f & UI_SignalFlag_LeftPressed) && corner == 0 && piece != 0 && shift && EditScreen_PickedIsGood(app_state)) {
       // Shift, with pieces picked: watched for a drag, which Shift lines up
       // - it was no drag at all, with Shift down before the press, and the
       // key had to be found after the button. Let go of with no drag, every
@@ -141,15 +141,15 @@ _Place_Signal(const App_State* app_state, UI_Box* box, B32 has_piece, Deck_Place
          _Place_Begin(app_state, piece, corner, pos, Place_DragState_Dragging);
       } else {
          // A press is a click until the mouse goes somewhere: to the words,
-         // or the picture (edit\edit.c) - and watched, for a drag. Right at
+         // or the picture (edit_screen\edit_screen.c) - and watched, for a drag. Right at
          // the words the drag selects them instead (Place_PressWords).
          if (piece == 0 || !Place_PressWords(app_state, signal, kind, idx, ui)) {
             g_place_view.click_count = 0;
-            Edit_PreviewClickOpParams* click = StateOp_Edit_PreviewClick(app_state->op_list);
+            EditScreen_PreviewClickOpParams* click = StateOp_EditScreen_PreviewClick(app_state->op_list);
             click->pos = pos;
             click->keeps_mark = !!(signal.event_flags & WM_Modifier_Shift);
             // Away from the words, the piece is picked whole: Delete takes
-            // it out (edit\edit.c).
+            // it out (edit_screen\edit_screen.c).
             click->picks = (piece != 0);
             click->kind = kind;
             click->idx = idx;
@@ -164,10 +164,10 @@ _Place_Signal(const App_State* app_state, UI_Box* box, B32 has_piece, Deck_Place
    }
    result |= Place_SelectHeld(app_state, signal);
 
-   // A right-click opens the edit screen's menu on the piece (edit\edit.c):
+   // A right-click opens the edit screen's menu on the piece (edit_screen\edit_screen.c):
    // putting it back where the layout has it is a line of that.
    if ((signal.f & UI_SignalFlag_RightPressed) && piece != 0) {
-      Edit_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, kind, idx);
+      EditScreen_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, kind, idx);
    }
 
    // The wheel over a block's words moves them (caret\caret.c). Over
@@ -193,8 +193,8 @@ Place_BuildCorners(const App_State* app_state, F32 ui, B32 interactive, Place_Ho
 
    // Their handles reach past their boxes, over whatever else is there -
    // a video's strip too. The last drawn, which is on top, first.
-   for (U64 i = g_edit_view.box_count; i > 0; i -= 1) {
-      View_Box* box = &g_edit_view.boxes[i - 1];
+   for (U64 i = g_edit_screen_view.box_count; i > 0; i -= 1) {
+      View_Box* box = &g_edit_screen_view.boxes[i - 1];
       for (U32 corner = 1; corner <= _PLACE_HANDLE_COUNT; corner += 1) {
          if (!_Place_HasHandle(box->rect, corner, ui)) {
             continue;
@@ -228,7 +228,7 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
    // anyway, the same box by the same key, with no room to be pressed in:
    // only held, until the button comes up.
    Place_Drag* drag = &g_place_view.drag;
-   if (drag->state == Place_DragState_Selecting && drag->select_hit >= (S64)g_edit_view.hit_count) {
+   if (drag->state == Place_DragState_Selecting && drag->select_hit >= (S64)g_edit_screen_view.hit_count) {
       UI_Box* held = UIBuild_RectBox(flags, R2F32P(0, 0, 0, 0), "###place hit %llu", (unsigned long long)drag->select_hit);
       held->hover_cursor = WM_Cursor_IBar;
       result |= Place_SelectHeld(app_state, UI_SignalFromBox(held));
@@ -241,13 +241,13 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
    // seen there: a text box lying on a picture is the text box all over,
    // and a picture lying on words is the picture.
    B32 hit_built[VIEW_MAX_HITS_BUILT] = {0};
-   for (U64 b = g_edit_view.box_count; b > 0; b -= 1) {
-      View_Box* box = &g_edit_view.boxes[b - 1];
+   for (U64 b = g_edit_screen_view.box_count; b > 0; b -= 1) {
+      View_Box* box = &g_edit_screen_view.boxes[b - 1];
       if (box->kind == Deck_PlaceKind_Picture && box->idx >= slide->picture_count) {
          continue;
       }
-      for (U64 i = g_edit_view.hit_count; i > 0; i -= 1) {
-         View_Hit*      hit = &g_edit_view.hits[i - 1];
+      for (U64 i = g_edit_screen_view.hit_count; i > 0; i -= 1) {
+         View_Hit*      hit = &g_edit_screen_view.hits[i - 1];
          Deck_PlaceKind kind = Deck_PlaceKind_Title;
          U64            idx = 0;
          if (i - 1 >= VIEW_MAX_HITS_BUILT || hit_built[i - 1] || !_Place_PieceOfHit(slide, hit, &kind, &idx) || kind != box->kind ||
@@ -266,11 +266,11 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
 
    //- bgz: the hits that are no box's, under those: the text can be ahead
    // of the slide drawn
-   for (U64 i = g_edit_view.hit_count; i > 0; i -= 1) {
+   for (U64 i = g_edit_screen_view.hit_count; i > 0; i -= 1) {
       if (i - 1 < VIEW_MAX_HITS_BUILT && hit_built[i - 1]) {
          continue;
       }
-      View_Hit*      hit = &g_edit_view.hits[i - 1];
+      View_Hit*      hit = &g_edit_screen_view.hits[i - 1];
       Deck_PlaceKind kind = Deck_PlaceKind_Title;
       U64            idx = 0;
       B32            has_piece = _Place_PieceOfHit(slide, hit, &kind, &idx);
@@ -301,21 +301,21 @@ Place_BuildLook(const App_State* app_state, F32 ui, Place_Hover* hover) {
    //- bgz: what a drag with Shift down is lined up with: a line the whole
    // way across the page, or down it, and the box each line came from
    if (is_dragging) {
-      Rng2F32 page = g_edit_view.page;
+      Rng2F32 page = g_edit_screen_view.page;
       Vec2F32 page_dim = Dim2F32(page);
       F32     guide_thick = Max(1.0f, (F32)(S32)ui);
       UI_ColorTag(Str8Lit("guide")) {
          if (drag->has_guide_x) {
             F32 x = (F32)(S32)(page.min.x + drag->guide_x * page_dim.x - guide_thick * 0.5f);
             // Across all of a board that shows, where its page is not all there is.
-            Rng2F32 span = g_edit_view.is_board ? g_edit_view.board : page;
-            x = g_edit_view.is_board ? x : Clamp(page.min.x, x, page.max.x - guide_thick);
+            Rng2F32 span = g_edit_screen_view.is_board ? g_edit_screen_view.board : page;
+            x = g_edit_screen_view.is_board ? x : Clamp(page.min.x, x, page.max.x - guide_thick);
             UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(x, span.min.y, x + guide_thick, span.max.y), "###place guide x");
          }
          if (drag->has_guide_y) {
             F32 y = (F32)(S32)(page.min.y + drag->guide_y * page_dim.y - guide_thick * 0.5f);
-            Rng2F32 span = g_edit_view.is_board ? g_edit_view.board : page;
-            y = g_edit_view.is_board ? y : Clamp(page.min.y, y, page.max.y - guide_thick);
+            Rng2F32 span = g_edit_screen_view.is_board ? g_edit_screen_view.board : page;
+            y = g_edit_screen_view.is_board ? y : Clamp(page.min.y, y, page.max.y - guide_thick);
             UIBuild_RectBox(UI_BoxFlag_DrawBackground, R2F32P(span.min.x, y, span.max.x, y + guide_thick), "###place guide y");
          }
          Vec4F32 box_color = UI_ColorFromSlot(UI_ColorSlot_Border);

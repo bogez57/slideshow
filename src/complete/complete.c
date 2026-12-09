@@ -154,7 +154,7 @@ _Complete_LineFromState(const App_State* app_state) {
    _Complete_Line result = {0};
    Editor_Editor* editor = app_state->editor;
 
-   B32 can_show = (editor != 0 && app_state->is_editing && !app_state->hide_text && !app_state->open.show &&
+   B32 can_show = (editor != 0 && app_state->is_editing && !app_state->edit_screen.hide_text && !app_state->open.show &&
                    app_state->vim.mode == Vim_Mode_Insert && editor->cursor == editor->mark);
    if (!can_show) {
       return result;
@@ -473,7 +473,7 @@ Complete_Input(const App_State* app_state, StateOp_List* ops) {
             accept->cursor = list.cursor;
             accept->edit_count = list.edit_count;
             accept->text = Str8Zero();
-            StateOp_Edit_DropPicture(ops)->path = picked;
+            StateOp_EditScreen_DropPicture(ops)->path = picked;
          } else if (picked.size != 0) {
             StateOp_App_Notice(ops)->notice = Str8Lit("That is not a picture or a video.");
          }

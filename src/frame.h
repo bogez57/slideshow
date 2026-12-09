@@ -4,7 +4,7 @@
 //~ bgz: frame
 //
 // One frame's work, for both screens: the presentation (present\present.c) and the edit
-// screen (edit\edit.c). What the two share is declared here.
+// screen (edit_screen\edit_screen.c). What the two share is declared here.
 
 #define FR_FADE_SECONDS 0.25f
 #define FR_PLAY_SECONDS 4.0f

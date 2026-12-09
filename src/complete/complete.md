@@ -19,4 +19,4 @@ In `App_State`, changed by ops only:
 
 ## Used by
 
-- edit: its keys before the screen's own, and its list built over the text.
+- edit_screen: its keys before the screen's own, and its list built over the text.

@@ -64,10 +64,10 @@ struct Place_Drag {
    F32             stuck_x;
    F32             stuck_y;
    // The press was with Shift down, with pieces picked: let go of with no
-   // drag, every piece of the kind of the first is picked (edit\edit.c).
+   // drag, every piece of the kind of the first is picked (edit_screen\edit_screen.c).
    // Dragged, it is a drag like any other, lined up from the start.
    B32             is_shift_click;
-   // A drag of one of several pieces picked whole (edit\edit.c): the others,
+   // A drag of one of several pieces picked whole (edit_screen\edit_screen.c): the others,
    // which go with it, by the same amount. Each with where it was then, in
    // parts of the page.
    U64             group_count;
@@ -129,7 +129,7 @@ struct Place_Hover {
 void Place_GiveUp(void);
 void Place_Keys(const App_State* app_state);
 // With the edit screen's keys: Ctrl and the wheel over the title or a block,
-// or with pieces picked, sizes their words. Pushes Look_StepSize.
+// or with pieces picked, sizes their words. Pushes TextStyle_StepSize.
 void Place_CtrlWheel(const App_State* app_state);
 void Place_BeforeLayout(const App_State* app_state, F32 ui);
 B32  Place_BuildCorners(const App_State* app_state, F32 ui, B32 interactive, Place_Hover* hover);
@@ -162,7 +162,7 @@ struct Place_WriteLineOpParams {
 };
 Place_WriteLineOpParams* StateOp_Place_WriteLine(StateOp_List* ops);
 
-// The arrow keys with pieces picked whole (edit\edit.c): all of them moved
+// The arrow keys with pieces picked whole (edit_screen\edit_screen.c): all of them moved
 // by dx across and dy down, in parts of the page, each kept on the page.
 typedef struct Place_NudgeOpParams Place_NudgeOpParams;
 struct Place_NudgeOpParams {

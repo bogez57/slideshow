@@ -19,9 +19,9 @@ App_RequestQuit(App_State* app_state, StateOp_List* ops) {
    if (has_unsaved && !app_state->quit_warned) {
       app_state->quit_warned = 1;
       StateOp_App_Notice(ops)->notice = Str8Lit("Unsaved changes. Ctrl+S saves. Close again to quit without saving.");
-   } else if (Copy_IsBusy(app_state) && !app_state->copy.quit_warned) {
+   } else if (FileCopy_IsBusy(app_state) && !app_state->file_copy.quit_warned) {
       // Its slide names the file as it will be in the deck's folder.
-      app_state->copy.quit_warned = 1;
+      app_state->file_copy.quit_warned = 1;
       StateOp_App_Notice(ops)->notice = Str8Lit("Still copying a video into the deck's folder. Close again to quit anyway.");
    } else {
       app_state->quit = 1;
@@ -32,21 +32,21 @@ STATE_OP_NO_PARAMS(App_RequestQuit)
 void
 App_ToggleInfo(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->show_info = !app_state->show_info;
+   app_state->present.show_info = !app_state->present.show_info;
 }
 STATE_OP_NO_PARAMS(App_ToggleInfo)
 
 void
 App_ToggleNotes(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->show_notes = !app_state->show_notes;
+   app_state->present.show_notes = !app_state->present.show_notes;
 }
 STATE_OP_NO_PARAMS(App_ToggleNotes)
 
 void
 App_ToggleHelp(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->show_help = !app_state->show_help;
+   app_state->present.show_help = !app_state->present.show_help;
 }
 STATE_OP_NO_PARAMS(App_ToggleHelp)
 
@@ -78,8 +78,8 @@ STATE_OP_NO_PARAMS(App_ClosePresenter)
 void
 App_TogglePlaying(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->playing = !app_state->playing;
-   app_state->play_from_us = NowTimeUS();
+   app_state->present.playing = !app_state->present.playing;
+   app_state->present.play_from_us = NowTimeUS();
 }
 STATE_OP_NO_PARAMS(App_TogglePlaying)
 
@@ -97,8 +97,8 @@ App_StartEditing(App_State* app_state, StateOp_List* ops) {
       Editor_SetCursor(app_state->editor, deck->slides[app_state->slide_idx].text_pos);
    }
    app_state->is_editing = 1;
-   app_state->playing = 0;
-   app_state->fade_active = 0;
+   app_state->present.playing = 0;
+   app_state->present.fade_active = 0;
    app_state->fullscreen = 0;
 }
 STATE_OP_NO_PARAMS(App_StartEditing)
@@ -177,19 +177,19 @@ App_GoToSlide(App_State* app_state, StateOp_List* ops, App_GoToSlideOpParams* pa
       B32 is_soon_after_last = (Present_IsFading(app_state) ||
                                 (app_state->slide_changed_us != 0 && now_us - app_state->slide_changed_us < fade_us));
 
-      app_state->fade_active = !is_soon_after_last;
-      app_state->fade_from_idx = app_state->slide_idx;
-      app_state->fade_from_step = app_state->step_idx;
+      app_state->present.fade_active = !is_soon_after_last;
+      app_state->present.fade_from_idx = app_state->slide_idx;
+      app_state->present.fade_from_step = app_state->step_idx;
 
       app_state->slide_idx = slide_idx;
       app_state->slide_changed_us = now_us;
-      app_state->play_from_us = now_us;
+      app_state->present.play_from_us = now_us;
    }
 
    U32 step = (slide_count != 0) ? Min(params->step, app_state->deck->slides[app_state->slide_idx].step_count) : 0;
    if (step != app_state->step_idx) {
       app_state->step_idx = step;
-      app_state->play_from_us = NowTimeUS();
+      app_state->present.play_from_us = NowTimeUS();
    }
 }
 STATE_OP(App_GoToSlide)

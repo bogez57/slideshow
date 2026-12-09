@@ -18,9 +18,9 @@ A plain text editor for one file: the text, the cursor and selection, undo, and 
 
 ## Used by
 
-- edit: the text pane - drawn in its box, given its keys and mouse - and every change the screen makes to the text.
+- edit_screen: the text pane - drawn in its box, given its keys and mouse - and every change the screen makes to the text.
 - frame.c: opens and closes it with a text deck, reads its text into the deck, and reads the file again when something else writes it.
-- caret, look, place: the text, the cursor, and lines written for a piece of a slide.
+- caret, text_style, place: the text, the cursor, and lines written for a piece of a slide.
 - vim: reads every key in the text and pushes an op for it; its ops move the cursor and change the text through the functions above - its own keys' in command and visual mode, and the editor's keys' for the rest.
 - complete: the line the cursor is in, where its word is drawn, and the name written over it.
 - open: unsaved changes, before another deck is opened.

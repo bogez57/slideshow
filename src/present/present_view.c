@@ -134,12 +134,12 @@ _Present_DrawSlide(UI_Box* box, void* user_data) {
    // loaded. It is after a step to a neighbour. After a jump across the deck
    // it has been released, and the slide goes without it. fade_from_idx past
    // the last slide is no slide: the new one fades in over the background.
-   if (Present_IsFading(app_state) && app_state->fade_from_idx < deck->slide_count) {
+   if (Present_IsFading(app_state) && app_state->present.fade_from_idx < deck->slide_count) {
       // As far down its blocks' words as it was: not back at their top.
-      Deck_Slide* drawn = Deck_CopySlide(app_state->frame_arena, &deck->slides[app_state->fade_from_idx]);
-      Caret_BeforeDrawOf(app_state, app_state->fade_from_idx, drawn);
+      Deck_Slide* drawn = Deck_CopySlide(app_state->frame_arena, &deck->slides[app_state->present.fade_from_idx]);
+      Caret_BeforeDrawOf(app_state, app_state->present.fade_from_idx, drawn);
       View_DrawSlide(app_state->frame_arena, &app_state->fonts, deck->theme, drawn, window_rect, 1.0f - fade_t,
-                     app_state->fade_from_step, 0, 0);
+                     app_state->present.fade_from_step, 0, 0);
    }
    if (app_state->slide_idx < deck->slide_count) {
       // With its blocks as far down their words as the wheel has them
@@ -195,7 +195,7 @@ Present_Build(const App_State* app_state, Vec2F32 window_dim) {
    }
 
    //- bgz: the list of keys
-   if (app_state->show_help) {
+   if (app_state->present.show_help) {
       // Pairs: the keys, then what they do.
       String8 rows[][2] = {
           {Str8Lit("Right, Down, Space, Enter, click"), Str8Lit("Next step or slide")},
@@ -274,7 +274,7 @@ Present_Build(const App_State* app_state, Vec2F32 window_dim) {
 
    //- bgz: the notes: the slide's @note lines and the next slide's title, on a
    // strip along the bottom - for whoever presents, on a screen only they see
-   if (app_state->show_notes && deck->slide_count != 0) {
+   if (app_state->present.show_notes && deck->slide_count != 0) {
       Deck_Slide* slide = &deck->slides[app_state->slide_idx];
       F32         px = 22.0f * scale;
       F32         small_px = 17.0f * scale;
@@ -330,7 +330,7 @@ Present_Build(const App_State* app_state, Vec2F32 window_dim) {
    }
 
    //- bgz: the slide's number, and the name of the file it is from
-   if (app_state->show_info && deck->slide_count != 0) {
+   if (app_state->present.show_info && deck->slide_count != 0) {
       Deck_Slide* slide = &deck->slides[app_state->slide_idx];
       String8     name = Str8SkipLastSlash(deck->file.size != 0 ? deck->file
                                                                     : (slide->picture_count != 0 ? slide->pictures[0].path : Str8Lit("")));
@@ -353,8 +353,8 @@ Present_Build(const App_State* app_state, Vec2F32 window_dim) {
 
    //- bgz: playing: a thin bar along the bottom that fills as the slide's
    // turn runs out - which is also what shows that it is playing at all
-   if (app_state->playing && deck->slide_count > 1) {
-      F32 play_seconds = (F32)(NowTimeUS() - app_state->play_from_us) / 1000000.0f;
+   if (app_state->present.playing && deck->slide_count > 1) {
+      F32 play_seconds = (F32)(NowTimeUS() - app_state->present.play_from_us) / 1000000.0f;
       F32 play_t = Clamp(0, play_seconds / FR_PLAY_SECONDS, 1);
       F32 bar_h = 3.0f;
       UI_SetNextBackgroundColor(UI_ThemeColor(Str8Lit("present play"), UI_ColorSlot_Background));

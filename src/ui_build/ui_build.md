@@ -17,4 +17,4 @@ What the screens build their UI boxes with, beyond the UI library (src\ui, kept 
 
 - frame.c: the main window's build, and its draw.
 - presenter: its window's build and draw.
-- edit, open, caret, place, complete, slide_video: their boxes.
+- edit_screen, open, caret, place, complete, slide_video: their boxes.

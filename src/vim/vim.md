@@ -29,6 +29,6 @@ On the editor, set whenever the mode is: `block_cursor` and `selects_lines` (edi
 
 ## Used by
 
-- edit: its keys in the text (`Vim_Input`), Esc, the mouse in the text, the status line (and the / being typed in it), and insert mode for what a click puts in the text.
+- edit_screen: its keys in the text (`Vim_Input`), Esc, the mouse in the text, the status line (and the / being typed in it), and insert mode for what a click puts in the text.
 - caret: insert mode for a click in the slide's words.
 - frame.c: command mode when a deck's text opens.

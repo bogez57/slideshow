@@ -31,12 +31,12 @@
 //
 // The Format panel, the list of pictures, the status line and the whole
 // preview - the slide, everything over it, the caption, the small slides and
-// the + - are built with the UI layer (Edit_Build, called from FrameWork's UI
+// the + - are built with the UI layer (EditScreen_Build, called from FrameWork's UI
 // build), and take their own clicks and wheel there: see "the preview, in
 // the UI layer" below. The slides are drawn by the boxes they are in (the
 // view, as a box's custom draw), and so is the text (the editor, editor.h,
 // which is also given the text box's press, drag and wheel). The keys are
-// Edit_Input's, before the build: the screen's own, then the editor's.
+// EditScreen_Input's, before the build: the screen's own, then the editor's.
 //
 // The slide in the preview is typed into: a click on its title or on a
 // block of its words puts the cursor at the letter clicked, with a caret
@@ -86,7 +86,7 @@
 //    notes            the strip under the slide: click a note to go on
 //                     typing it, "+ Add" for a new one. Esc when done
 //    which side       Ctrl+Shift+L, E, R: the words against the left, in
-//                     the middle, against the right (look\look.c)
+//                     the middle, against the right (text_style\text_style.c)
 //    add a text box   double-click the slide where nothing is: a box there.
 //                     Or Ctrl and a drag, for one as large as the mouse
 //                     makes it. Its words are selected, to be typed over. Left as it is, it goes again when something
@@ -114,7 +114,7 @@
 //                     step, Shift+arrow a larger one
 //    size by wheel    Ctrl and the wheel over the title or a block: its
 //                     words larger or smaller - those of all picked, over
-//                     one of them (look\look.c)
+//                     one of them (text_style\text_style.c)
 //    a board          an @canvas slide: no edge, pieces anywhere, a block as
 //                     tall as its words, not presented. The wheel moves the
 //                     preview over it, sideways with Shift; Ctrl and the
@@ -143,7 +143,7 @@
 //                     slide opens it
 //    size, colour    Ctrl+] and Ctrl+[ make the words the cursor is in
 //                     larger and smaller, and the Format panel's @size and
-//                     @color lines have the rest to click (look\look.c)
+//                     @color lines have the rest to click (text_style\text_style.c)
 //    open             Ctrl+O: the open screen (open\open.c). Or drop a folder
 //                     or a text deck on the window
 //
@@ -152,50 +152,50 @@
 ////////////////////////////////
 //~ bgz: the format panel's lines
 
-typedef struct _Edit_FormatRow _Edit_FormatRow;
-struct _Edit_FormatRow {
+typedef struct _EditScreen_FormatRow _EditScreen_FormatRow;
+struct _EditScreen_FormatRow {
    String8 syntax;       // as shown
    String8 what;         // what it does
    String8 insert;       // what a click writes
    U64     select_start; // the part of insert left selected, to type over
    U64     select_end;
-   U32     action;       // an _Edit_FormatAction: what a click does, if not write insert
+   U32     action;       // an _EditScreen_FormatAction: what a click does, if not write insert
 };
 
 enum {
-   _Edit_FormatAction_Insert,
-   _Edit_FormatAction_Pictures, // opens the list of pictures
-   _Edit_FormatAction_Theme,    // gives the deck the next theme
-   _Edit_FormatAction_Layout,   // gives the slide the next layout
-   _Edit_FormatAction_Wrap,     // puts insert before and after the selection (Editor_WrapSelection)
-   _Edit_FormatAction_Size,     // nothing by itself: the row has smaller, larger and usual to click (look\look.c)
-   _Edit_FormatAction_Color,    // nothing by itself: the row has the colours to click
-   _Edit_FormatAction_Align,    // nothing by itself: the row has the sides to click
-   _Edit_FormatAction_Link,     // the selection made a link (_Edit_MakeLink)
+   _EditScreen_FormatAction_Insert,
+   _EditScreen_FormatAction_Pictures, // opens the list of pictures
+   _EditScreen_FormatAction_Theme,    // gives the deck the next theme
+   _EditScreen_FormatAction_Layout,   // gives the slide the next layout
+   _EditScreen_FormatAction_Wrap,     // puts insert before and after the selection (Editor_WrapSelection)
+   _EditScreen_FormatAction_Size,     // nothing by itself: the row has smaller, larger and usual to click (text_style\text_style.c)
+   _EditScreen_FormatAction_Color,    // nothing by itself: the row has the colours to click
+   _EditScreen_FormatAction_Align,    // nothing by itself: the row has the sides to click
+   _EditScreen_FormatAction_Link,     // the selection made a link (_EditScreen_MakeLink)
 };
 
-PRIVATE _Edit_FormatRow _edit_format_rows[] = {
+PRIVATE _EditScreen_FormatRow _edit_screen_format_rows[] = {
     {Str8LitComp("# Title"), Str8LitComp("starts a new slide, with a title"), Str8LitComp("# Title"), 2, 7},
     {Str8LitComp("---"), Str8LitComp("starts a new slide with no title. @slide is the same"), Str8LitComp("---\n"), 4, 4},
     {Str8LitComp("@canvas"), Str8LitComp("starts a board: no edge, anything anywhere, not presented"), Str8LitComp("@canvas\n"), 8, 8},
     {Str8LitComp("## Heading"), Str8LitComp("a heading inside the slide"), Str8LitComp("## Heading"), 3, 10},
     {Str8LitComp("- point"), Str8LitComp("a bullet. Tab moves it in"), Str8LitComp("- point"), 2, 7},
     {Str8LitComp("  - point"), Str8LitComp("an inner bullet. Shift+Tab moves it out"), Str8LitComp("  - point"), 4, 9},
-    {Str8LitComp("![](picture.png)"), Str8LitComp("a picture or video on the slide. Click to pick one"), Str8LitComp("![](picture.png)"), 4, 15, _Edit_FormatAction_Pictures},
+    {Str8LitComp("![](picture.png)"), Str8LitComp("a picture or video on the slide. Click to pick one"), Str8LitComp("![](picture.png)"), 4, 15, _EditScreen_FormatAction_Pictures},
     {Str8LitComp("Any other line"), Str8LitComp("a paragraph. An empty line adds room"), Str8LitComp("Text"), 0, 4},
-    {Str8LitComp("**bold**"), Str8LitComp("bold words. Select some first, or Ctrl+B"), Str8LitComp("**"), 0, 0, _Edit_FormatAction_Wrap},
-    {Str8LitComp("`code`"), Str8LitComp("words as code. Select some first, or Ctrl+E"), Str8LitComp("`"), 0, 0, _Edit_FormatAction_Wrap},
-    {Str8LitComp("[words](address)"), Str8LitComp("a link: a web address or a file. Select words first, or Ctrl+K"), Str8LitComp(""), 0, 0, _Edit_FormatAction_Link},
+    {Str8LitComp("**bold**"), Str8LitComp("bold words. Select some first, or Ctrl+B"), Str8LitComp("**"), 0, 0, _EditScreen_FormatAction_Wrap},
+    {Str8LitComp("`code`"), Str8LitComp("words as code. Select some first, or Ctrl+E"), Str8LitComp("`"), 0, 0, _EditScreen_FormatAction_Wrap},
+    {Str8LitComp("[words](address)"), Str8LitComp("a link: a web address or a file. Select words first, or Ctrl+K"), Str8LitComp(""), 0, 0, _EditScreen_FormatAction_Link},
     {Str8LitComp("@note Say this"), Str8LitComp("a note to yourself. N shows notes while presenting"), Str8LitComp("@note Say this"), 6, 14},
     {Str8LitComp("@box"), Str8LitComp("another block of words on the slide, to drag on its own"), Str8LitComp("@box\nText"), 5, 9},
     {Str8LitComp("@video loop"), Str8LitComp("how the slide's video plays: loop, mute, manual"), Str8LitComp("@video loop"), 7, 11},
     {Str8LitComp("@step bullets"), Str8LitComp("presenting, the slide's bullets come in one press at a time"), Str8LitComp("@step bullets"), 6, 13},
-    // What these five do is said in Edit_Build, with what the deck, the slide and the words have now.
-    {Str8LitComp("@size"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Size},
-    {Str8LitComp("@color"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Color},
-    {Str8LitComp("@align"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Align},
-    {Str8LitComp("@theme"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Theme},
-    {Str8LitComp("@layout"), Str8LitComp(""), Str8LitComp(""), 0, 0, _Edit_FormatAction_Layout},
+    // What these five do is said in EditScreen_Build, with what the deck, the slide and the words have now.
+    {Str8LitComp("@size"), Str8LitComp(""), Str8LitComp(""), 0, 0, _EditScreen_FormatAction_Size},
+    {Str8LitComp("@color"), Str8LitComp(""), Str8LitComp(""), 0, 0, _EditScreen_FormatAction_Color},
+    {Str8LitComp("@align"), Str8LitComp(""), Str8LitComp(""), 0, 0, _EditScreen_FormatAction_Align},
+    {Str8LitComp("@theme"), Str8LitComp(""), Str8LitComp(""), 0, 0, _EditScreen_FormatAction_Theme},
+    {Str8LitComp("@layout"), Str8LitComp(""), Str8LitComp(""), 0, 0, _EditScreen_FormatAction_Layout},
 };
 
 ////////////////////////////////
@@ -203,13 +203,13 @@ PRIVATE _Edit_FormatRow _edit_format_rows[] = {
 
 // The least width, in units, a divider leaves the side it is dragged
 // toward, and how wide the strip is that takes hold of one.
-#define _EDIT_SPLIT_LEAST 240.0f
-#define _EDIT_SPLIT_GRIP  7.0f
+#define _EDIT_SCREEN_SPLIT_LEAST 240.0f
+#define _EDIT_SCREEN_SPLIT_GRIP  7.0f
 
 // Where everything on the screen is, for a window of a size. Input and
 // drawing both ask, and get the same answer.
-typedef struct _Edit_Layout _Edit_Layout;
-struct _Edit_Layout {
+typedef struct _EditScreen_Layout _EditScreen_Layout;
+struct _EditScreen_Layout {
    F32 ui; // how many pixels a unit of the sizes below is
 
    Editor_Box  editor_box;
@@ -237,10 +237,10 @@ struct _Edit_Layout {
 // A board's page, where the window was moved to over it: base is the page
 // with nothing moved, where a slide's is.
 PRIVATE Rng2F32
-_Edit_BoardPage(Rng2F32 base) {
-   B32     is_moved = (g_edit_view.board_zoom > 0);
-   F32     zoom = is_moved ? g_edit_view.board_zoom : 1.0f;
-   Vec2F32 at = is_moved ? g_edit_view.board_at : V2F32(0.5f, 0.5f);
+_EditScreen_BoardPage(Rng2F32 base) {
+   B32     is_moved = (g_edit_screen_view.board_zoom > 0);
+   F32     zoom = is_moved ? g_edit_screen_view.board_zoom : 1.0f;
+   Vec2F32 at = is_moved ? g_edit_screen_view.board_at : V2F32(0.5f, 0.5f);
    Vec2F32 dim = Dim2F32(base);
    Vec2F32 middle = V2F32(base.min.x + dim.x * 0.5f, base.min.y + dim.y * 0.5f);
    F32     x = (F32)(S32)(middle.x - at.x * dim.x * zoom);
@@ -249,15 +249,15 @@ _Edit_BoardPage(Rng2F32 base) {
 }
 
 // How tall the strip of the slide's notes is, under the slide. In UI units.
-#define _EDIT_NOTES_H 74.0f
+#define _EDIT_SCREEN_NOTES_H 74.0f
 
 // How wide the Animations pane is, as it opens and at the least. In UI units.
-#define _EDIT_ANIMS_W       400.0f
-#define _EDIT_ANIMS_LEAST_W 300.0f
+#define _EDIT_SCREEN_ANIMS_W       400.0f
+#define _EDIT_SCREEN_ANIMS_LEAST_W 300.0f
 
-PRIVATE _Edit_Layout
-_Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
-   _Edit_Layout result = {0};
+PRIVATE _EditScreen_Layout
+_EditScreen_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
+   _EditScreen_Layout result = {0};
 
    F32 ui = UIBuild_Scale(window_dim);
    result.ui = ui;
@@ -268,13 +268,13 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
    // - or what the divider was dragged to, with room left on both sides.
    F32 left_w = window_dim.x * 0.44f;
    left_w = Clamp(Min(380.0f * ui, window_dim.x), left_w, 900.0f * ui);
-   if (g_edit_view.split_x > 0) {
-      F32 least = Min(_EDIT_SPLIT_LEAST * ui, window_dim.x * 0.5f);
-      left_w = Clamp(least, window_dim.x * g_edit_view.split_x, window_dim.x - least);
+   if (g_edit_screen_view.split_x > 0) {
+      F32 least = Min(_EDIT_SCREEN_SPLIT_LEAST * ui, window_dim.x * 0.5f);
+      left_w = Clamp(least, window_dim.x * g_edit_screen_view.split_x, window_dim.x - least);
    }
    left_w = (F32)(S32)left_w;
    // Alt+[ puts the whole left side away, and the preview has the window.
-   if (app_state->hide_text) {
+   if (app_state->edit_screen.hide_text) {
       left_w = 0;
    }
 
@@ -283,17 +283,17 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
    F32 row_h = (F32)(S32)(26.0f * ui);
    // All the format's lines if they fit, but the text keeps at least half
    // the window: in a short one the lines give way, two at the least, and
-   // scroll (Edit_Build).
+   // scroll (EditScreen_Build).
    F32 rows_h = 0;
-   if (app_state->show_format) {
-      F32 all_rows_h = row_h * (F32)ArrayCount(_edit_format_rows) + 8.0f * ui;
+   if (app_state->edit_screen.show_format) {
+      F32 all_rows_h = row_h * (F32)ArrayCount(_edit_screen_format_rows) + 8.0f * ui;
       F32 room_h = window_dim.y * 0.5f - header_h - status_h;
       rows_h = Min(all_rows_h, Max(room_h, row_h * 2.0f + 8.0f * ui));
       // Or what the divider over the panel was dragged to: a line at the
       // least, all of them at the most, and a few rows left for the text.
-      if (g_edit_view.split_format > 0) {
+      if (g_edit_screen_view.split_format > 0) {
          F32 most = Max(window_dim.y - header_h - status_h - result.mono_px * 4.0f, row_h + 8.0f * ui);
-         rows_h = Clamp(row_h + 8.0f * ui, window_dim.y * g_edit_view.split_format, Min(all_rows_h, most));
+         rows_h = Clamp(row_h + 8.0f * ui, window_dim.y * g_edit_screen_view.split_format, Min(all_rows_h, most));
          rows_h = (F32)(S32)rows_h;
       }
    }
@@ -306,7 +306,7 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
    result.editor_box.font = app_state->fonts.mono;
    result.editor_box.px = result.mono_px;
    result.format_header = R2F32P(0, header_y, left_w, rows_y);
-   if (app_state->show_format) {
+   if (app_state->edit_screen.show_format) {
       result.format_rows = R2F32P(0, rows_y, left_w, status_y);
    }
    result.format_row_h = row_h;
@@ -337,13 +337,13 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
    {
       Deck_Deck* deck = app_state->deck;
       B32        on_board = (deck != 0 && app_state->slide_idx < deck->slide_count && deck->slides[app_state->slide_idx].is_canvas);
-      F32        anims_w = (F32)(S32)Clamp(_EDIT_ANIMS_LEAST_W * ui, ((g_edit_view.anims_w > 0) ? g_edit_view.anims_w : _EDIT_ANIMS_W) * ui,
-                                           Max((window_dim.x - left_w) * 0.5f, _EDIT_ANIMS_LEAST_W * ui));
-      if (g_edit_view.anims_open && !on_board && thumbs_y > 0 && window_dim.x - left_w - anims_w > 200.0f * ui) {
+      F32        anims_w = (F32)(S32)Clamp(_EDIT_SCREEN_ANIMS_LEAST_W * ui, ((g_edit_screen_view.anims_w > 0) ? g_edit_screen_view.anims_w : _EDIT_SCREEN_ANIMS_W) * ui,
+                                           Max((window_dim.x - left_w) * 0.5f, _EDIT_SCREEN_ANIMS_LEAST_W * ui));
+      if (g_edit_screen_view.anims_open && !on_board && thumbs_y > 0 && window_dim.x - left_w - anims_w > 200.0f * ui) {
          result.anims = R2F32P(window_dim.x - anims_w, 0, window_dim.x, thumbs_y - pad * 0.4f);
          page_room.max.x = result.anims.min.x - pad;
       }
-      F32        notes_h = (F32)(S32)(_EDIT_NOTES_H * ui);
+      F32        notes_h = (F32)(S32)(_EDIT_SCREEN_NOTES_H * ui);
       F32        notes_gap = (F32)(S32)(8.0f * ui);
       if (!on_board && page_room.max.x > page_room.min.x && Dim2F32(page_room).y - notes_h - notes_gap > 240.0f * ui) {
          result.notes = R2F32P(page_room.min.x, thumbs_y - notes_gap - notes_h, page_room.max.x, thumbs_y - notes_gap);
@@ -357,11 +357,11 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
       result.caption = R2F32P(result.page.min.x, result.page.max.y, result.page.max.x, result.page.max.y + caption_h);
 
       // A board has all of the preview over the caption, and its page is
-      // where the window was moved to over it (_Edit_BoardInput).
+      // where the window was moved to over it (_EditScreen_BoardInput).
       Deck_Deck* deck = app_state->deck;
       if (deck != 0 && app_state->slide_idx < deck->slide_count && deck->slides[app_state->slide_idx].is_canvas) {
          result.is_board = 1;
-         result.page = _Edit_BoardPage(result.board_base);
+         result.page = _EditScreen_BoardPage(result.board_base);
          result.board = R2F32P(left_w + 1.0f, 0, window_dim.x, thumbs_y - caption_h);
          result.caption = R2F32P(result.board.min.x, result.board.max.y, result.board.max.x, result.board.max.y + caption_h);
       }
@@ -375,7 +375,7 @@ _Edit_LayoutFromWindowDim(const App_State* app_state, Vec2F32 window_dim) {
 // deck allow - and always whole ones. A slide that is not in the row gets a
 // zero rect.
 PRIVATE Rng2F32
-_Edit_ThumbRect(_Edit_Layout* layout, U64 slide_count, U64 slide_showing, U64 slide_idx) {
+_EditScreen_ThumbRect(_EditScreen_Layout* layout, U64 slide_count, U64 slide_showing, U64 slide_idx) {
    Rng2F32 result = {0};
 
    F32 step = layout->thumb_dim.x + layout->thumb_gap;
@@ -408,7 +408,7 @@ _Edit_ThumbRect(_Edit_Layout* layout, U64 slide_count, U64 slide_showing, U64 sl
 // the text as it is: FR_SyncDeck first.
 
 PRIVATE Rng1U64
-_Edit_TextRangeFromSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
+_EditScreen_TextRangeFromSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
    Rng1U64 result = R1U64(0, editor->size);
    if (slide_idx < deck->slide_count) {
       result.min = Min(deck->slides[slide_idx].text_pos, editor->size);
@@ -422,8 +422,8 @@ _Edit_TextRangeFromSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) 
 // Starts a slide after slide_idx - or the deck's first, if it has none -
 // with its title selected, to be typed over.
 PRIVATE void
-_Edit_AddSlideAfter(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
-   U64     at = _Edit_TextRangeFromSlide(editor, deck, slide_idx).max;
+_EditScreen_AddSlideAfter(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
+   U64     at = _EditScreen_TextRangeFromSlide(editor, deck, slide_idx).max;
    String8 text = Editor_Text(editor);
    Temp    scratch = ScratchBegin(0, 0);
 
@@ -452,7 +452,7 @@ _Edit_AddSlideAfter(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
 // text and its neighbour's change places, as one step to undo. The cursor
 // stays where it was in the slide. 0 if there is no place to move it to.
 PRIVATE B32
-_Edit_MoveSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, B32 to_later) {
+_EditScreen_MoveSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, B32 to_later) {
    B32 result = 0;
 
    // Either way two slides next to each other change places: first, second.
@@ -460,8 +460,8 @@ _Edit_MoveSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, B32 to_la
    if (slide_idx < deck->slide_count && (to_later ? slide_idx + 1 < deck->slide_count : slide_idx > 0)) {
       Temp    scratch = ScratchBegin(0, 0);
       String8 text = Editor_Text(editor);
-      Rng1U64 first_range = _Edit_TextRangeFromSlide(editor, deck, first_idx);
-      Rng1U64 second_range = _Edit_TextRangeFromSlide(editor, deck, first_idx + 1);
+      Rng1U64 first_range = _EditScreen_TextRangeFromSlide(editor, deck, first_idx);
+      Rng1U64 second_range = _EditScreen_TextRangeFromSlide(editor, deck, first_idx + 1);
       String8 first = Str8Substr(text, first_range);
       String8 second = Str8Substr(text, second_range);
 
@@ -548,7 +548,7 @@ _Edit_MoveSlide(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, B32 to_la
 // Puts string where [start, end) of the text was, and leaves the cursor in
 // the words it was in - not at the change, which may be on another slide.
 PRIVATE void
-_Edit_ReplaceKeepingCursor(Editor_Editor* editor, U64 start, U64 end, String8 string) {
+_EditScreen_ReplaceKeepingCursor(Editor_Editor* editor, U64 start, U64 end, String8 string) {
    U64 cursor = editor->cursor;
    if (cursor >= end) {
       cursor = cursor - (end - start) + string.size;
@@ -566,7 +566,7 @@ _Edit_ReplaceKeepingCursor(Editor_Editor* editor, U64 start, U64 end, String8 st
 // One there is that is under its picture's or its title's line, as they
 // were written before, is taken out and written above.
 void
-Edit_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32 has_line, Rng1U64 old_line,
+EditScreen_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32 has_line, Rng1U64 old_line,
                 String8 line) {
    Temp    scratch = ScratchBegin(0, 0);
    String8 text = Editor_Text(editor);
@@ -590,13 +590,13 @@ Edit_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U
    B32 is_under = (has_line && old_line.max <= text.size && goes_above && old_line.min > on);
    if (is_under) {
       // Out from under, which is after where it goes: that stays where it is.
-      Edit_TakeOutLine(editor, old_line);
+      EditScreen_TakeOutLine(editor, old_line);
       text = Editor_Text(editor);
       has_line = 0;
    }
 
    if (has_line && old_line.max <= text.size) {
-      _Edit_ReplaceKeepingCursor(editor, old_line.min, old_line.max, line);
+      _EditScreen_ReplaceKeepingCursor(editor, old_line.min, old_line.max, line);
    } else {
       U64 line_start = on;
       while (line_start > 0 && text.str[line_start - 1] != '\n') line_start -= 1;
@@ -609,9 +609,9 @@ Edit_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U
       // first line: under that it would be the next line's own, and not
       // the block's.
       if (goes_above || kind == Deck_PlaceKind_Text) {
-         _Edit_ReplaceKeepingCursor(editor, line_start, line_start, PushStr8F(scratch.arena, "%S\n", line));
+         _EditScreen_ReplaceKeepingCursor(editor, line_start, line_start, PushStr8F(scratch.arena, "%S\n", line));
       } else {
-         _Edit_ReplaceKeepingCursor(editor, line_end, line_end, PushStr8F(scratch.arena, "\n%S", line));
+         _EditScreen_ReplaceKeepingCursor(editor, line_end, line_end, PushStr8F(scratch.arena, "\n%S", line));
       }
    }
 
@@ -620,7 +620,7 @@ Edit_PutLineFor(Editor_Editor* editor, Deck_Slide* slide, Deck_PlaceKind kind, U
 
 // Takes such a line out of the text, with its line ending.
 void
-Edit_TakeOutLine(Editor_Editor* editor, Rng1U64 line) {
+EditScreen_TakeOutLine(Editor_Editor* editor, Rng1U64 line) {
    String8 text = Editor_Text(editor);
    if (line.max <= text.size) {
       U64 start = line.min;
@@ -633,7 +633,7 @@ Edit_TakeOutLine(Editor_Editor* editor, Rng1U64 line) {
       } else if (start > 0) {
          start -= 1;
       }
-      _Edit_ReplaceKeepingCursor(editor, start, end, Str8Lit(""));
+      _EditScreen_ReplaceKeepingCursor(editor, start, end, Str8Lit(""));
    }
 }
 
@@ -651,10 +651,10 @@ Edit_TakeOutLine(Editor_Editor* editor, Rng1U64 line) {
 // written at the end of the slide's lines, with "Text" selected to be typed
 // over. A click there with no drag makes nothing: it lets go of what is
 // selected, as Esc does. Left as it is - clicked away from, Esc, another slide - it is taken
-// out again (_Edit_TakeOutNewBox). Anything done to it keeps it: a key, a
+// out again (_EditScreen_TakeOutNewBox). Anything done to it keeps it: a key, a
 // drag.
 //
-// A piece picked whole (g_edit_view.picked_count) - a picture clicked, or the
+// A piece picked whole (g_edit_screen_view.picked_count) - a picture clicked, or the
 // title or a block clicked in its box away from the words - is taken out by
 // Delete or Backspace, all of its lines in one step to undo: a picture's
 // line and its @place line; a block's lines, its @box line and its @place,
@@ -663,38 +663,38 @@ Edit_TakeOutLine(Editor_Editor* editor, Rng1U64 line) {
 
 // The least a text box drawn is made, in parts of the page: a drag that
 // barely moved still gives a box a word fits in.
-#define _EDIT_NEW_BOX_MIN_W 0.08f
-#define _EDIT_NEW_BOX_MIN_H 0.06f
+#define _EDIT_SCREEN_NEW_BOX_MIN_W 0.08f
+#define _EDIT_SCREEN_NEW_BOX_MIN_H 0.06f
 
 // How large the text box a double click makes is, in parts of the page:
 // from the click across and down, its first line where the click was.
-#define _EDIT_CLICK_BOX_W 0.30f
-#define _EDIT_CLICK_BOX_H 0.20f
+#define _EDIT_SCREEN_CLICK_BOX_W 0.30f
+#define _EDIT_SCREEN_CLICK_BOX_H 0.20f
 
 // How far the mouse goes with the button down on open space before it is
 // drawing a box and not a click. In UI units.
-#define _EDIT_DRAW_START 4.0f
+#define _EDIT_SCREEN_DRAW_START 4.0f
 
 // What a click makes the new box's words: selected, to be typed over.
-#define _EDIT_NEW_BOX_WORDS "Text"
+#define _EDIT_SCREEN_NEW_BOX_WORDS "Text"
 
 // Takes out the text box a click made, if nothing has been done to it
 // since - unless the cursor is in it: clicked again, it is being typed in.
 // 1 if it was taken out.
 PRIVATE B32
-_Edit_TakeOutNewBox(App_State* app_state) {
+_EditScreen_TakeOutNewBox(App_State* app_state) {
    B32            result = 0;
    Editor_Editor* editor = app_state->editor;
-   if (g_edit_view.has_new_box && editor != 0) {
-      Rng1U64 range = g_edit_view.new_box_range;
-      B32     is_untouched = (editor->edit_count == g_edit_view.new_box_edit_count && range.max <= editor->size);
+   if (g_edit_screen_view.has_new_box && editor != 0) {
+      Rng1U64 range = g_edit_screen_view.new_box_range;
+      B32     is_untouched = (editor->edit_count == g_edit_screen_view.new_box_edit_count && range.max <= editor->size);
       B32     is_in_it = (editor->cursor > range.min && editor->cursor <= range.max);
       if (!is_untouched) {
-         g_edit_view.has_new_box = 0;
+         g_edit_screen_view.has_new_box = 0;
       } else if (!is_in_it) {
-         _Edit_ReplaceKeepingCursor(editor, range.min, range.max, Str8Lit(""));
+         _EditScreen_ReplaceKeepingCursor(editor, range.min, range.max, Str8Lit(""));
          editor->mark = editor->cursor;
-         g_edit_view.has_new_box = 0;
+         g_edit_screen_view.has_new_box = 0;
          result = 1;
       }
    }
@@ -704,7 +704,7 @@ _Edit_TakeOutNewBox(App_State* app_state) {
 // A text box on slide_idx where rect is, in parts of the page: see above.
 // The deck has to be of the text as it is.
 PRIVATE void
-_Edit_AddTextBox(App_State* app_state, StateOp_List* ops, U64 slide_idx, Rng2F32 rect) {
+_EditScreen_AddTextBox(App_State* app_state, StateOp_List* ops, U64 slide_idx, Rng2F32 rect) {
    Editor_Editor* editor = app_state->editor;
    Deck_Deck*     deck = app_state->deck;
    if (slide_idx >= deck->slide_count) {
@@ -719,15 +719,15 @@ _Edit_AddTextBox(App_State* app_state, StateOp_List* ops, U64 slide_idx, Rng2F32
    // Under the slide's last line that has anything on it: the empty lines
    // between it and the next slide stay where they are.
    String8 text = Editor_Text(editor);
-   Rng1U64 range = _Edit_TextRangeFromSlide(editor, deck, slide_idx);
+   Rng1U64 range = _EditScreen_TextRangeFromSlide(editor, deck, slide_idx);
    U64     end = range.max;
    while (end > range.min && (text.str[end - 1] == '\n' || text.str[end - 1] == ' ' || text.str[end - 1] == '\t')) {
       end -= 1;
    }
 
    // All of it on the page, and no smaller than a word needs.
-   F32 w = Clamp(_EDIT_NEW_BOX_MIN_W, rect.max.x - rect.min.x, 1.0f);
-   F32 h = Clamp(_EDIT_NEW_BOX_MIN_H, rect.max.y - rect.min.y, 1.0f);
+   F32 w = Clamp(_EDIT_SCREEN_NEW_BOX_MIN_W, rect.max.x - rect.min.x, 1.0f);
+   F32 h = Clamp(_EDIT_SCREEN_NEW_BOX_MIN_H, rect.max.y - rect.min.y, 1.0f);
    F32 x = Clamp(0.0f, rect.min.x, 1.0f - w);
    F32 y = Clamp(0.0f, rect.min.y, 1.0f - h);
    if (slide->is_canvas) {
@@ -738,10 +738,10 @@ _Edit_AddTextBox(App_State* app_state, StateOp_List* ops, U64 slide_idx, Rng2F32
 
    Temp    scratch = ScratchBegin(0, 0);
    String8 added = PushStr8F(scratch.arena, "\n\n@box\n@place text %.3f %.3f %.3f %.3f\n%s", x, y, w, h,
-                             _EDIT_NEW_BOX_WORDS);
+                             _EDIT_SCREEN_NEW_BOX_WORDS);
    Editor_ReplaceRange(editor, end, end, added);
    U64 words_end = end + added.size;
-   editor->mark = words_end - (sizeof(_EDIT_NEW_BOX_WORDS) - 1);
+   editor->mark = words_end - (sizeof(_EDIT_SCREEN_NEW_BOX_WORDS) - 1);
    editor->cursor = words_end;
    editor->last_input_us = NowTimeUS();
    g_caret_view.focus_hidden = 0;
@@ -749,15 +749,15 @@ _Edit_AddTextBox(App_State* app_state, StateOp_List* ops, U64 slide_idx, Rng2F32
    Vim_StartTyping(app_state);
    ScratchEnd(scratch);
 
-   g_edit_view.has_new_box = 1;
-   g_edit_view.new_box_edit_count = editor->edit_count;
-   g_edit_view.new_box_range = R1U64(end, words_end);
+   g_edit_screen_view.has_new_box = 1;
+   g_edit_screen_view.new_box_edit_count = editor->edit_count;
+   g_edit_screen_view.new_box_range = R1U64(end, words_end);
 }
 
 // The line of the text pos is on, from its start to past its ending - or,
 // for the text's last line with none, from the ending before it.
 PRIVATE Rng1U64
-_Edit_WholeLineAt(String8 text, U64 pos) {
+_EditScreen_WholeLineAt(String8 text, U64 pos) {
    U64 start = Min(pos, text.size);
    U64 end = start;
    while (start > 0 && text.str[start - 1] != '\n') start -= 1;
@@ -772,18 +772,18 @@ _Edit_WholeLineAt(String8 text, U64 pos) {
 
 // Lines of the text to take out of it, or to write over: what a piece taken
 // out is written in.
-#define _EDIT_MAX_PIECE_LINES 256
-typedef struct _Edit_PieceLines _Edit_PieceLines;
-struct _Edit_PieceLines {
-   Rng1U64 lines[_EDIT_MAX_PIECE_LINES]; // whole lines, as _Edit_WholeLineAt
-   String8 put[_EDIT_MAX_PIECE_LINES];   // what goes in the line's place: empty to take it out
+#define _EDIT_SCREEN_MAX_PIECE_LINES 256
+typedef struct _EditScreen_PieceLines _EditScreen_PieceLines;
+struct _EditScreen_PieceLines {
+   Rng1U64 lines[_EDIT_SCREEN_MAX_PIECE_LINES]; // whole lines, as _EditScreen_WholeLineAt
+   String8 put[_EDIT_SCREEN_MAX_PIECE_LINES];   // what goes in the line's place: empty to take it out
    U64     count;
 };
 
 PRIVATE void
-_Edit_PieceLinesAdd(_Edit_PieceLines* lines, String8 text, U64 pos, String8 put) {
-   if (lines->count < _EDIT_MAX_PIECE_LINES && pos <= text.size) {
-      Rng1U64 line = _Edit_WholeLineAt(text, pos);
+_EditScreen_PieceLinesAdd(_EditScreen_PieceLines* lines, String8 text, U64 pos, String8 put) {
+   if (lines->count < _EDIT_SCREEN_MAX_PIECE_LINES && pos <= text.size) {
+      Rng1U64 line = _EditScreen_WholeLineAt(text, pos);
       for (U64 i = 0; i < lines->count; i += 1) {
          if (lines->lines[i].min == line.min) {
             return;
@@ -798,7 +798,7 @@ _Edit_PieceLinesAdd(_Edit_PieceLines* lines, String8 text, U64 pos, String8 put)
 // What the piece of kind and idx on slide_idx is a name for, in the notice
 // that says it was taken out.
 PRIVATE String8
-_Edit_PieceName(Deck_PlaceKind kind) {
+_EditScreen_PieceName(Deck_PlaceKind kind) {
    String8 result = Str8Lit("The text box");
    if (kind == Deck_PlaceKind_Picture) {
       result = Str8Lit("The picture");
@@ -811,7 +811,7 @@ _Edit_PieceName(Deck_PlaceKind kind) {
 // Takes count pieces out of slide_idx, by kind and idx: see above. All in
 // one change. The deck has to be of the text as it is. 1 if anything was.
 PRIVATE B32
-_Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U64* idxs, U64 count) {
+_EditScreen_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U64* idxs, U64 count) {
    Editor_Editor* editor = app_state->editor;
    Deck_Deck*     deck = app_state->deck;
    if (slide_idx >= deck->slide_count) {
@@ -820,7 +820,7 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
    Deck_Slide* slide = &deck->slides[slide_idx];
    String8     text = Editor_Text(editor);
    Temp        scratch = ScratchBegin(0, 0);
-   _Edit_PieceLines* lines = PushArray(scratch.arena, _Edit_PieceLines, 1);
+   _EditScreen_PieceLines* lines = PushArray(scratch.arena, _EditScreen_PieceLines, 1);
    String8           none = Str8Lit("");
 
    for (U64 piece = 0; piece < count; piece += 1) {
@@ -828,92 +828,92 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
       U64            idx = idxs[piece];
       if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
          Deck_Picture* picture = &slide->pictures[idx];
-         _Edit_PieceLinesAdd(lines, text, picture->range.min, none);
+         _EditScreen_PieceLinesAdd(lines, text, picture->range.min, none);
          if (picture->place.has_line) {
-            _Edit_PieceLinesAdd(lines, text, picture->place.line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, picture->place.line.min, none);
          }
          if (picture->has_opacity) {
-            _Edit_PieceLinesAdd(lines, text, picture->opacity_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, picture->opacity_line.min, none);
          }
          if (picture->has_crop) {
-            _Edit_PieceLinesAdd(lines, text, picture->crop_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, picture->crop_line.min, none);
          }
          if (picture->has_turns) {
-            _Edit_PieceLinesAdd(lines, text, picture->turns_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, picture->turns_line.min, none);
          }
          if (picture->has_flip) {
-            _Edit_PieceLinesAdd(lines, text, picture->flip_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, picture->flip_line.min, none);
          }
          if (picture->has_step) {
-            _Edit_PieceLinesAdd(lines, text, picture->step_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, picture->step_line.min, none);
          }
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box* block = &slide->boxes[idx];
          Deck_Item* item = block->first_item;
          for (U64 i = 0; i < block->item_count && item != 0; i += 1, item = item->next) {
-            _Edit_PieceLinesAdd(lines, text, item->text_range.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, item->text_range.min, none);
             // And the lines above it that are its own.
             if (item->look.has_size) {
-               _Edit_PieceLinesAdd(lines, text, item->look.size_line.min, none);
+               _EditScreen_PieceLinesAdd(lines, text, item->look.size_line.min, none);
             }
             if (item->look.has_color) {
-               _Edit_PieceLinesAdd(lines, text, item->look.color_line.min, none);
+               _EditScreen_PieceLinesAdd(lines, text, item->look.color_line.min, none);
             }
             if (item->look.has_align) {
-               _Edit_PieceLinesAdd(lines, text, item->look.align_line.min, none);
+               _EditScreen_PieceLinesAdd(lines, text, item->look.align_line.min, none);
             }
          }
          // Its @box line, which starts it: the slide's first block has none.
          if (block->text_pos != slide->text_pos) {
-            _Edit_PieceLinesAdd(lines, text, block->text_pos, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->text_pos, none);
          }
          if (block->place.has_line) {
-            _Edit_PieceLinesAdd(lines, text, block->place.line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->place.line.min, none);
          }
          if (block->look.has_size) {
-            _Edit_PieceLinesAdd(lines, text, block->look.size_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->look.size_line.min, none);
          }
          if (block->look.has_color) {
-            _Edit_PieceLinesAdd(lines, text, block->look.color_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->look.color_line.min, none);
          }
          if (block->look.has_align) {
-            _Edit_PieceLinesAdd(lines, text, block->look.align_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->look.align_line.min, none);
          }
          if (block->look.has_opacity) {
-            _Edit_PieceLinesAdd(lines, text, block->look.opacity_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->look.opacity_line.min, none);
          }
          if (block->look.has_step) {
-            _Edit_PieceLinesAdd(lines, text, block->look.step_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, block->look.step_line.min, none);
          }
       } else if (kind == Deck_PlaceKind_Title && slide->title.size != 0) {
          // The title's line starts the slide: a --- in its place goes on doing
          // that, with no title.
-         _Edit_PieceLinesAdd(lines, text, slide->title_range.min, Str8Lit("---\n"));
+         _EditScreen_PieceLinesAdd(lines, text, slide->title_range.min, Str8Lit("---\n"));
          Deck_Place* place = &slide->places[Deck_PlaceKind_Title];
          if (place->has_line) {
-            _Edit_PieceLinesAdd(lines, text, place->line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, place->line.min, none);
          }
          if (slide->title_look.has_size) {
-            _Edit_PieceLinesAdd(lines, text, slide->title_look.size_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, slide->title_look.size_line.min, none);
          }
          if (slide->title_look.has_color) {
-            _Edit_PieceLinesAdd(lines, text, slide->title_look.color_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, slide->title_look.color_line.min, none);
          }
          if (slide->title_look.has_align) {
-            _Edit_PieceLinesAdd(lines, text, slide->title_look.align_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, slide->title_look.align_line.min, none);
          }
          if (slide->title_look.has_opacity) {
-            _Edit_PieceLinesAdd(lines, text, slide->title_look.opacity_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, slide->title_look.opacity_line.min, none);
          }
          if (slide->title_look.has_step) {
-            _Edit_PieceLinesAdd(lines, text, slide->title_look.step_line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, slide->title_look.step_line.min, none);
          }
       } else {
          continue;
       }
       for (U64 i = 0; i < slide->anim_count; i += 1) {
          if (slide->anims[i].kind == kind && slide->anims[i].idx == idx) {
-            _Edit_PieceLinesAdd(lines, text, slide->anims[i].line.min, none);
+            _EditScreen_PieceLinesAdd(lines, text, slide->anims[i].line.min, none);
          }
       }
    }
@@ -985,19 +985,19 @@ _Edit_DeletePieces(App_State* app_state, U64 slide_idx, Deck_PlaceKind* kinds, U
 }
 
 B32
-Edit_PickedIsGood(const App_State* app_state) {
+EditScreen_PickedIsGood(const App_State* app_state) {
    Editor_Editor* editor = app_state->editor;
-   return (g_edit_view.picked_count != 0 && editor != 0 && editor->edit_count == g_edit_view.picked_edit_count &&
-           editor->cursor == g_edit_view.picked_cursor && editor->mark == g_edit_view.picked_mark &&
-           app_state->slide_idx == g_edit_view.picked_slide_idx && !g_caret_view.focus_hidden);
+   return (g_edit_screen_view.picked_count != 0 && editor != 0 && editor->edit_count == g_edit_screen_view.picked_edit_count &&
+           editor->cursor == g_edit_screen_view.picked_cursor && editor->mark == g_edit_screen_view.picked_mark &&
+           app_state->slide_idx == g_edit_screen_view.picked_slide_idx && !g_caret_view.focus_hidden);
 }
 
 // Where the piece of kind and idx is in those picked, or -1.
 PRIVATE S64
-_Edit_PickedIndexOf(Deck_PlaceKind kind, U64 idx) {
+_EditScreen_PickedIndexOf(Deck_PlaceKind kind, U64 idx) {
    S64 result = -1;
-   for (U64 i = 0; i < g_edit_view.picked_count && result < 0; i += 1) {
-      if (g_edit_view.picked_kinds[i] == kind && g_edit_view.picked_idxs[i] == idx) {
+   for (U64 i = 0; i < g_edit_screen_view.picked_count && result < 0; i += 1) {
+      if (g_edit_screen_view.picked_kinds[i] == kind && g_edit_screen_view.picked_idxs[i] == idx) {
          result = (S64)i;
       }
    }
@@ -1005,25 +1005,25 @@ _Edit_PickedIndexOf(Deck_PlaceKind kind, U64 idx) {
 }
 
 B32
-Edit_PieceIsPicked(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
-   return (Edit_PickedIsGood(app_state) && _Edit_PickedIndexOf(kind, idx) >= 0);
+EditScreen_PieceIsPicked(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
+   return (EditScreen_PickedIsGood(app_state) && _EditScreen_PickedIndexOf(kind, idx) >= 0);
 }
 
 // What is picked is good for the text, the cursor and the slide as they are
 // now.
 PRIVATE void
-_Edit_PickedSnapshot(App_State* app_state) {
+_EditScreen_PickedSnapshot(App_State* app_state) {
    Editor_Editor* editor = app_state->editor;
-   g_edit_view.picked_slide_idx = app_state->slide_idx;
-   g_edit_view.picked_edit_count = editor->edit_count;
-   g_edit_view.picked_cursor = editor->cursor;
-   g_edit_view.picked_mark = editor->mark;
+   g_edit_screen_view.picked_slide_idx = app_state->slide_idx;
+   g_edit_screen_view.picked_edit_count = editor->edit_count;
+   g_edit_screen_view.picked_cursor = editor->cursor;
+   g_edit_screen_view.picked_mark = editor->mark;
 }
 
 void
-Edit_KeepPicked(App_State* app_state, B32 was_good) {
+EditScreen_KeepPicked(App_State* app_state, B32 was_good) {
    if (was_good && app_state->editor != 0) {
-      _Edit_PickedSnapshot(app_state);
+      _EditScreen_PickedSnapshot(app_state);
    }
 }
 
@@ -1039,23 +1039,23 @@ Edit_KeepPicked(App_State* app_state, B32 was_good) {
 // picked after, to be moved or sized together.
 //
 // Each piece goes on the slide as one of its own, at the end of the slide's
-// lines, as a text box drawn does (_Edit_AddTextBox), with an @place line
+// lines, as a text box drawn does (_EditScreen_AddTextBox), with an @place line
 // where it was copied from: a block - or the title, as a block of a
 // heading - is an @box block with its words' lines and its @size and
 // @color lines, a picture is its line. All of a paste is one step to undo.
 
 // How far an arrow key moves the pieces picked, and with Shift. In page
 // units (VIEW_PAGE_W by VIEW_PAGE_H).
-#define _EDIT_NUDGE_SMALL 4.0f
-#define _EDIT_NUDGE_LARGE 20.0f
+#define _EDIT_SCREEN_NUDGE_SMALL 4.0f
+#define _EDIT_SCREEN_NUDGE_LARGE 20.0f
 
 // How far down and right a paste on the slide copied from, or a duplicate,
 // is from what it is of. In parts of the page.
-#define _EDIT_PASTE_STEP 0.03f
+#define _EDIT_SCREEN_PASTE_STEP 0.03f
 
 // The whole line at pos, without its ending, then \n.
 PRIVATE String8
-_Edit_LineAt(Arena* arena, String8 text, U64 pos) {
+_EditScreen_LineAt(Arena* arena, String8 text, U64 pos) {
    U64 start = Min(pos, text.size);
    U64 end = start;
    while (start > 0 && text.str[start - 1] != '\n') start -= 1;
@@ -1067,7 +1067,7 @@ _Edit_LineAt(Arena* arena, String8 text, U64 pos) {
 // which is what follows "@color" - and the "title" or "text" after that, if
 // the line says whose.
 PRIVATE String8
-_Edit_ColorLineAsText(Arena* arena, String8 text, Rng1U64 line, B32 for_line) {
+_EditScreen_ColorLineAsText(Arena* arena, String8 text, Rng1U64 line, B32 for_line) {
    String8 whole = Str8Substr(text, R1U64(Min(line.min, text.size), Min(line.max, text.size)));
    U64     at = 0;
    for (U32 word = 0; word < 2; word += 1) {
@@ -1090,7 +1090,7 @@ _Edit_ColorLineAsText(Arena* arena, String8 text, Rng1U64 line, B32 for_line) {
 // The press an @step line says, its last number: the deck's step of a piece
 // is the sooner of that and its animations' (deck.h).
 PRIVATE U32
-_Edit_StepWritten(String8 text, Rng1U64 line) {
+_EditScreen_StepWritten(String8 text, Rng1U64 line) {
    U32 result = 0;
    U64 end = Min(line.max, text.size);
    while (end > line.min && !CharIsDigit(text.str[end - 1], 10)) end -= 1;
@@ -1102,32 +1102,32 @@ _Edit_StepWritten(String8 text, Rng1U64 line) {
    return Min(result, DECK_STEP_MAX);
 }
 
-// The pieces picked, as they are written (Edit_ClipPiece), into pieces, on
+// The pieces picked, as they are written (EditScreen_ClipPiece), into pieces, on
 // arena: how many. The deck, the text and the preview's boxes have to be of
 // the text as it is.
 PRIVATE U64
-_Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* pieces) {
+_EditScreen_ClipFromPicked(Arena* arena, const App_State* app_state, EditScreen_ClipPiece* pieces) {
    U64 count = 0;
    if (!Place_BoxesAreGood(app_state)) {
       return 0;
    }
    Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
    String8     text = Editor_Text(app_state->editor);
-   Rng2F32     page = g_edit_view.page;
+   Rng2F32     page = g_edit_screen_view.page;
    Vec2F32     page_dim = Dim2F32(page);
-   for (U64 i = 0; i < g_edit_view.picked_count; i += 1) {
-      Deck_PlaceKind kind = g_edit_view.picked_kinds[i];
-      U64            idx = g_edit_view.picked_idxs[i];
+   for (U64 i = 0; i < g_edit_screen_view.picked_count; i += 1) {
+      Deck_PlaceKind kind = g_edit_screen_view.picked_kinds[i];
+      U64            idx = g_edit_screen_view.picked_idxs[i];
       View_Box*      box = 0;
-      for (U64 k = 0; k < g_edit_view.box_count; k += 1) {
-         if (g_edit_view.boxes[k].kind == kind && g_edit_view.boxes[k].idx == idx) {
-            box = &g_edit_view.boxes[k];
+      for (U64 k = 0; k < g_edit_screen_view.box_count; k += 1) {
+         if (g_edit_screen_view.boxes[k].kind == kind && g_edit_screen_view.boxes[k].idx == idx) {
+            box = &g_edit_screen_view.boxes[k];
          }
       }
       if (box == 0) {
          continue;
       }
-      Edit_ClipPiece piece = {0};
+      EditScreen_ClipPiece piece = {0};
       piece.rect = R2F32P((box->rect.min.x - page.min.x) / page_dim.x, (box->rect.min.y - page.min.y) / page_dim.y,
                           (box->rect.max.x - page.min.x) / page_dim.x, (box->rect.max.y - page.min.y) / page_dim.y);
       String8List lines = {0};
@@ -1152,14 +1152,14 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
                                                   slide->pictures[idx].flip_y ? " down" : ""));
          }
          if (slide->pictures[idx].has_step) {
-            Str8ListPush(arena, &lines, PushStr8F(arena, "@step picture %u\n", _Edit_StepWritten(text, slide->pictures[idx].step_line)));
+            Str8ListPush(arena, &lines, PushStr8F(arena, "@step picture %u\n", _EditScreen_StepWritten(text, slide->pictures[idx].step_line)));
          }
          for (U64 n = 0; n < slide->anim_count; n += 1) {
             if (slide->anims[n].kind == kind && slide->anims[n].idx == idx) {
                Str8ListPush(arena, &lines, PushStr8F(arena, "@animate picture %S\n", Deck_AnimWords(arena, &slide->anims[n])));
             }
          }
-         Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, slide->pictures[idx].range.min));
+         Str8ListPush(arena, &lines, _EditScreen_LineAt(arena, text, slide->pictures[idx].range.min));
       } else if (kind == Deck_PlaceKind_Text && idx < slide->box_count) {
          Deck_Box*  block = &slide->boxes[idx];
          Deck_Item* item = block->first_item;
@@ -1169,12 +1169,12 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
                Str8ListPush(arena, &lines, PushStr8F(arena, "@size line %.2f\n", item->look.size));
             }
             if (item->look.has_color) {
-               Str8ListPush(arena, &lines, _Edit_ColorLineAsText(arena, text, item->look.color_line, 1));
+               Str8ListPush(arena, &lines, _EditScreen_ColorLineAsText(arena, text, item->look.color_line, 1));
             }
             if (item->look.has_align) {
                Str8ListPush(arena, &lines, PushStr8F(arena, "@align line %S\n", Deck_AlignName(item->look.align)));
             }
-            Str8ListPush(arena, &lines, _Edit_LineAt(arena, text, item->text_range.min));
+            Str8ListPush(arena, &lines, _EditScreen_LineAt(arena, text, item->text_range.min));
          }
          look = &block->look;
       } else if (kind == Deck_PlaceKind_Title && slide->title.size != 0) {
@@ -1190,7 +1190,7 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
          Str8ListPush(arena, &looks, PushStr8F(arena, "@size %.2f\n", look->size));
       }
       if (look != 0 && look->has_color) {
-         Str8ListPush(arena, &looks, _Edit_ColorLineAsText(arena, text, look->color_line, 0));
+         Str8ListPush(arena, &looks, _EditScreen_ColorLineAsText(arena, text, look->color_line, 0));
       }
       if (look != 0 && look->has_align) {
          Str8ListPush(arena, &looks, PushStr8F(arena, "@align %S\n", Deck_AlignName(look->align)));
@@ -1199,7 +1199,7 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
          Str8ListPush(arena, &looks, PushStr8F(arena, "@opacity %.0f\n", look->opacity * 100.0f));
       }
       if (look != 0 && look->has_step) {
-         Str8ListPush(arena, &looks, PushStr8F(arena, "@step %u\n", _Edit_StepWritten(text, look->step_line)));
+         Str8ListPush(arena, &looks, PushStr8F(arena, "@step %u\n", _EditScreen_StepWritten(text, look->step_line)));
       }
       for (U64 n = 0; n < slide->anim_count && look != 0; n += 1) {
          if (slide->anims[n].kind == kind && slide->anims[n].idx == idx) {
@@ -1221,7 +1221,7 @@ _Edit_ClipFromPicked(Arena* arena, const App_State* app_state, Edit_ClipPiece* p
 // there an @box line after them starts the block that was the slide's first.
 // The deck has to be of the text as it is. 1 if any were.
 PRIVATE B32
-_Edit_PastePieces(App_State* app_state, StateOp_List* ops, U64 slide_idx, Edit_ClipPiece* pieces, U64 count, F32 offset, B32 at_back) {
+_EditScreen_PastePieces(App_State* app_state, StateOp_List* ops, U64 slide_idx, EditScreen_ClipPiece* pieces, U64 count, F32 offset, B32 at_back) {
    Editor_Editor* editor = app_state->editor;
    Deck_Deck*     deck = app_state->deck;
    if (slide_idx >= deck->slide_count || count == 0) {
@@ -1235,7 +1235,7 @@ _Edit_PastePieces(App_State* app_state, StateOp_List* ops, U64 slide_idx, Edit_C
    String8List added = {0};
    B32         has_block = 0;
    for (U64 i = 0; i < count; i += 1) {
-      Edit_ClipPiece* piece = &pieces[i];
+      EditScreen_ClipPiece* piece = &pieces[i];
       F32 w = piece->rect.max.x - piece->rect.min.x;
       F32 h = piece->rect.max.y - piece->rect.min.y;
       F32 x = Clamp(0.0f, piece->rect.min.x + offset, Max(1.0f - w, 0.0f));
@@ -1261,7 +1261,7 @@ _Edit_PastePieces(App_State* app_state, StateOp_List* ops, U64 slide_idx, Edit_C
    String8 joined = {0};
    if (!at_back) {
       // Under the slide's last line with anything on it, as a box drawn.
-      Rng1U64 range = _Edit_TextRangeFromSlide(editor, deck, slide_idx);
+      Rng1U64 range = _EditScreen_TextRangeFromSlide(editor, deck, slide_idx);
       at = range.max;
       while (at > range.min && (text.str[at - 1] == '\n' || text.str[at - 1] == ' ' || text.str[at - 1] == '\t')) {
          at -= 1;
@@ -1305,29 +1305,29 @@ _Edit_PastePieces(App_State* app_state, StateOp_List* ops, U64 slide_idx, Edit_C
    // The deck made again is a new one: deck is gone.
    FR_SyncDeck(app_state);
    deck = app_state->deck;
-   g_edit_view.picked_count = 0;
+   g_edit_screen_view.picked_count = 0;
    if (slide_idx < deck->slide_count) {
       slide = &deck->slides[slide_idx];
-      for (U64 i = 0; i < slide->picture_count && g_edit_view.picked_count < VIEW_MAX_BOXES; i += 1) {
+      for (U64 i = 0; i < slide->picture_count && g_edit_screen_view.picked_count < VIEW_MAX_BOXES; i += 1) {
          if (slide->pictures[i].range.min >= at && slide->pictures[i].range.min < added_end) {
-            g_edit_view.picked_kinds[g_edit_view.picked_count] = Deck_PlaceKind_Picture;
-            g_edit_view.picked_idxs[g_edit_view.picked_count] = i;
-            g_edit_view.picked_count += 1;
+            g_edit_screen_view.picked_kinds[g_edit_screen_view.picked_count] = Deck_PlaceKind_Picture;
+            g_edit_screen_view.picked_idxs[g_edit_screen_view.picked_count] = i;
+            g_edit_screen_view.picked_count += 1;
          }
       }
-      for (U64 i = 0; i < slide->box_count && g_edit_view.picked_count < VIEW_MAX_BOXES; i += 1) {
+      for (U64 i = 0; i < slide->box_count && g_edit_screen_view.picked_count < VIEW_MAX_BOXES; i += 1) {
          Deck_Box* block = &slide->boxes[i];
          if (block->item_count != 0 && block->first_item != 0 && block->first_item->text_range.min >= at &&
              block->first_item->text_range.min <= added_end) {
-            g_edit_view.picked_kinds[g_edit_view.picked_count] = Deck_PlaceKind_Text;
-            g_edit_view.picked_idxs[g_edit_view.picked_count] = i;
-            g_edit_view.picked_count += 1;
+            g_edit_screen_view.picked_kinds[g_edit_screen_view.picked_count] = Deck_PlaceKind_Text;
+            g_edit_screen_view.picked_idxs[g_edit_screen_view.picked_count] = i;
+            g_edit_screen_view.picked_count += 1;
          }
       }
    }
-   _Edit_PickedSnapshot(app_state);
-   g_edit_view.picked_slide_idx = slide_idx;
-   if (g_edit_view.picked_count < count) {
+   _EditScreen_PickedSnapshot(app_state);
+   g_edit_screen_view.picked_slide_idx = slide_idx;
+   if (g_edit_screen_view.picked_count < count) {
       StateOp_App_Notice(ops)->notice = PushStr8F(ops->arena, "Not all of it fits: a slide has at most %d pictures and %d text boxes", DECK_MAX_PICTURES, DECK_MAX_BOXES);
    }
    return 1;
@@ -1336,15 +1336,15 @@ _Edit_PastePieces(App_State* app_state, StateOp_List* ops, U64 slide_idx, Edit_C
 // Gives the deck the theme after the one it has: its @theme line is
 // written again, or a new one is put at the top of the text.
 PRIVATE void
-_Edit_NextTheme(Editor_Editor* editor, Deck_Deck* deck) {
+_EditScreen_NextTheme(Editor_Editor* editor, Deck_Deck* deck) {
    Temp       scratch = ScratchBegin(0, 0);
    Deck_Theme theme = (Deck_Theme)((deck->theme + 1) % Deck_Theme_COUNT);
    String8    line = PushStr8F(scratch.arena, "@theme %S", Deck_ThemeName(theme));
 
    if (deck->has_theme_line && deck->theme_line.max <= editor->size) {
-      _Edit_ReplaceKeepingCursor(editor, deck->theme_line.min, deck->theme_line.max, line);
+      _EditScreen_ReplaceKeepingCursor(editor, deck->theme_line.min, deck->theme_line.max, line);
    } else {
-      _Edit_ReplaceKeepingCursor(editor, 0, 0, PushStr8F(scratch.arena, "%S\n", line));
+      _EditScreen_ReplaceKeepingCursor(editor, 0, 0, PushStr8F(scratch.arena, "%S\n", line));
    }
 
    ScratchEnd(scratch);
@@ -1353,19 +1353,19 @@ _Edit_NextTheme(Editor_Editor* editor, Deck_Deck* deck) {
 // Gives slide_idx the layout after the one it has: its @layout line is
 // written again, or a new one is put above the slide's # Title - or under
 // the --- or @slide line it starts with.
-PRIVATE void _Edit_WriteLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, Deck_Layout layout);
-PRIVATE void _Edit_PutSlideLine(Editor_Editor* editor, Deck_Slide* slide, String8 line);
+PRIVATE void _EditScreen_WriteLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, Deck_Layout layout);
+PRIVATE void _EditScreen_PutSlideLine(Editor_Editor* editor, Deck_Slide* slide, String8 line);
 
 PRIVATE void
-_Edit_NextLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
+_EditScreen_NextLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx) {
    if (slide_idx < deck->slide_count) {
-      _Edit_WriteLayout(editor, deck, slide_idx, (Deck_Layout)((deck->slides[slide_idx].layout + 1) % Deck_Layout_COUNT));
+      _EditScreen_WriteLayout(editor, deck, slide_idx, (Deck_Layout)((deck->slides[slide_idx].layout + 1) % Deck_Layout_COUNT));
    }
 }
 
 // The slide's @layout line, written: over the one it has, or as a new one.
 PRIVATE void
-_Edit_WriteLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, Deck_Layout layout) {
+_EditScreen_WriteLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, Deck_Layout layout) {
    if (slide_idx >= deck->slide_count) {
       return;
    }
@@ -1375,9 +1375,9 @@ _Edit_WriteLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, Deck_La
    String8     text = Editor_Text(editor);
 
    if (slide->has_layout_line && slide->layout_line.max <= text.size) {
-      _Edit_ReplaceKeepingCursor(editor, slide->layout_line.min, slide->layout_line.max, line);
+      _EditScreen_ReplaceKeepingCursor(editor, slide->layout_line.min, slide->layout_line.max, line);
    } else {
-      _Edit_PutSlideLine(editor, slide, line);
+      _EditScreen_PutSlideLine(editor, slide, line);
    }
 
    ScratchEnd(scratch);
@@ -1385,7 +1385,7 @@ _Edit_WriteLayout(Editor_Editor* editor, Deck_Deck* deck, U64 slide_idx, Deck_La
 
 // A new line that is about the slide as a whole (@layout, @video).
 PRIVATE void
-_Edit_PutSlideLine(Editor_Editor* editor, Deck_Slide* slide, String8 line) {
+_EditScreen_PutSlideLine(Editor_Editor* editor, Deck_Slide* slide, String8 line) {
    Temp    scratch = ScratchBegin(0, 0);
    String8 text = Editor_Text(editor);
    // Under the slide's first line when that is its --- or @slide: the
@@ -1404,9 +1404,9 @@ _Edit_PutSlideLine(Editor_Editor* editor, Deck_Slide* slide, String8 line) {
                                                       StringMatchFlag_CaseInsensitive) ||
                                             slide->is_canvas));
    if (starts_slide) {
-      _Edit_ReplaceKeepingCursor(editor, line_end, line_end, PushStr8F(scratch.arena, "\n%S", line));
+      _EditScreen_ReplaceKeepingCursor(editor, line_end, line_end, PushStr8F(scratch.arena, "\n%S", line));
    } else {
-      _Edit_ReplaceKeepingCursor(editor, line_start, line_start, PushStr8F(scratch.arena, "%S\n", line));
+      _EditScreen_ReplaceKeepingCursor(editor, line_start, line_start, PushStr8F(scratch.arena, "%S\n", line));
    }
    ScratchEnd(scratch);
 }
@@ -1415,16 +1415,16 @@ _Edit_PutSlideLine(Editor_Editor* editor, Deck_Slide* slide, String8 line) {
 //~ bgz: pictures
 
 // How often the folder is looked in again while the list is open.
-#define _EDIT_PICTURES_SCAN_SECONDS 1.0f
+#define _EDIT_SCREEN_PICTURES_SCAN_SECONDS 1.0f
 
 PRIVATE void
-_Edit_ScanPictures(const App_State* app_state) {
-   if (g_edit_view.pictures_arena == 0) {
-      g_edit_view.pictures_arena = ArenaAlloc();
+_EditScreen_ScanPictures(const App_State* app_state) {
+   if (g_edit_screen_view.pictures_arena == 0) {
+      g_edit_screen_view.pictures_arena = ArenaAlloc();
    }
-   ArenaClear(g_edit_view.pictures_arena);
-   g_edit_view.pictures = Deck_PictureNamesFromFolder(g_edit_view.pictures_arena, app_state->deck->folder);
-   g_edit_view.pictures_scanned_us = NowTimeUS();
+   ArenaClear(g_edit_screen_view.pictures_arena);
+   g_edit_screen_view.pictures = Deck_PictureNamesFromFolder(g_edit_screen_view.pictures_arena, app_state->deck->folder);
+   g_edit_screen_view.pictures_scanned_us = NowTimeUS();
 }
 
 // Puts name on the slide the cursor is on, as a picture: one more, under
@@ -1438,7 +1438,7 @@ _Edit_ScanPictures(const App_State* app_state) {
 // file not to be copied into the deck's folder for a slide that cannot
 // have it.
 PRIVATE B32
-_Edit_PutPicture(App_State* app_state, String8 name, B32 only_ask) {
+_EditScreen_PutPicture(App_State* app_state, String8 name, B32 only_ask) {
    Editor_Editor* editor = app_state->editor;
    Deck_Deck* deck = app_state->deck;
    String8    text = Editor_Text(editor);
@@ -1523,13 +1523,13 @@ _Edit_PutPicture(App_State* app_state, String8 name, B32 only_ask) {
 // there already, and then that one is used. An image is copied first. A
 // video, which can be very large, is copied while it already shows.
 PRIVATE void
-_Edit_DropPicture(App_State* app_state, String8 path) {
+_EditScreen_DropPicture(App_State* app_state, String8 path) {
    Temp    scratch = ScratchBegin(0, 0);
    String8 name = Str8SkipLastSlash(path);
    String8 in_folder = PushStr8F(scratch.arena, "%S\\%S", app_state->deck->folder, name);
 
    // Not copied at all for a slide with no room for it: the notice says so.
-   if (!_Edit_PutPicture(app_state, name, 1)) {
+   if (!_EditScreen_PutPicture(app_state, name, 1)) {
       ScratchEnd(scratch);
       return;
    }
@@ -1537,14 +1537,14 @@ _Edit_DropPicture(App_State* app_state, String8 path) {
    B32 is_there = FilePathExists(in_folder);
    if (!is_there && Video_NameIsVideo(name)) {
       // A video is not waited for: it is copied in the background and
-      // plays from where it is meanwhile (copy\copy.c).
-      if (!Copy_IsCopyingTo(app_state, in_folder)) {
-         Copy_Start(app_state, path, in_folder);
-         app_state->copy.quit_warned = 0;
+      // plays from where it is meanwhile (file_copy\file_copy.c).
+      if (!FileCopy_IsCopyingTo(app_state, in_folder)) {
+         FileCopy_Start(app_state, path, in_folder);
+         app_state->file_copy.quit_warned = 0;
          StateOp_App_Notice(app_state->op_list)->notice = Video_NameIsSound(name) ? Str8Lit("Copying the sound into the deck's folder. It plays from where it is meanwhile.")
                                                                                   : Str8Lit("Copying the video into the deck's folder. It plays from where it is meanwhile.");
       }
-      _Edit_PutPicture(app_state, name, 0);
+      _EditScreen_PutPicture(app_state, name, 0);
       ScratchEnd(scratch);
       return;
    }
@@ -1557,8 +1557,8 @@ _Edit_DropPicture(App_State* app_state, String8 path) {
       }
    }
    if (is_there) {
-      _Edit_PutPicture(app_state, name, 0);
-      g_edit_view.pictures_scanned_us = 0; // the list, if open, is out of date
+      _EditScreen_PutPicture(app_state, name, 0);
+      g_edit_screen_view.pictures_scanned_us = 0; // the list, if open, is out of date
    }
 
    ScratchEnd(scratch);
@@ -1568,17 +1568,17 @@ _Edit_DropPicture(App_State* app_state, String8 path) {
 ////////////////////////////////
 //~ bgz: input
 
-// Which of the preview's pieces (g_edit_view.hits) a point is on, or -1.
+// Which of the preview's pieces (g_edit_screen_view.hits) a point is on, or -1.
 // Asked by a click, which is already known to be on the slide's boxes: of
 // several hits there, the one it goes to.
 // Where pieces are over each other, the one drawn last: the slide's
 // pictures and blocks are drawn in the order of their lines, then the
 // title - so the one on top is the one seen.
 S64
-Edit_PreviewHitAt(Vec2F32 pos) {
+EditScreen_PreviewHitAt(Vec2F32 pos) {
    S64 result = -1;
-   for (U64 i = g_edit_view.hit_count; i > 0; i -= 1) {
-      if (Contains2F32(g_edit_view.hits[i - 1].rect, pos)) {
+   for (U64 i = g_edit_screen_view.hit_count; i > 0; i -= 1) {
+      if (Contains2F32(g_edit_screen_view.hits[i - 1].rect, pos)) {
          result = (S64)(i - 1);
          break;
       }
@@ -1590,7 +1590,7 @@ Edit_PreviewHitAt(Vec2F32 pos) {
 // picture's line or an @ line, where the marks would be part of a file's
 // name or of a setting - a picture that can no longer be found.
 PRIVATE B32
-_Edit_CanWrap(const App_State* app_state) {
+_EditScreen_CanWrap(const App_State* app_state) {
    Editor_Editor* editor = app_state->editor;
    String8    text = Editor_Text(editor);
    U64        line_start = Min(editor->cursor, text.size);
@@ -1612,12 +1612,12 @@ _Edit_CanWrap(const App_State* app_state) {
 // preview was drawn. A picture behind the words has no place of its own to
 // click (view.c): it is all of page, as the presentation has it.
 PRIVATE Video_Video*
-_Edit_PreviewVideo(const App_State* app_state, Rng2F32 page, U64 picture_idx, Rng2F32* rect_out) {
+_EditScreen_PreviewVideo(const App_State* app_state, Rng2F32 page, U64 picture_idx, Rng2F32* rect_out) {
    Video_Video* result = 0;
    Deck_Deck* deck = app_state->deck;
 
    if (app_state->slide_idx < deck->slide_count && app_state->editor != 0 &&
-       app_state->editor->edit_count == g_edit_view.hits_edit_count &&
+       app_state->editor->edit_count == g_edit_screen_view.hits_edit_count &&
        picture_idx < deck->slides[app_state->slide_idx].picture_count) {
       Deck_Slide*   slide = &deck->slides[app_state->slide_idx];
       Deck_Picture* picture = &slide->pictures[picture_idx];
@@ -1629,8 +1629,8 @@ _Edit_PreviewVideo(const App_State* app_state, Rng2F32 page, U64 picture_idx, Rn
          *rect_out = page;
          return picture->video;
       }
-      for (U64 i = 0; i < g_edit_view.hit_count; i += 1) {
-         View_Hit* hit = &g_edit_view.hits[i];
+      for (U64 i = 0; i < g_edit_screen_view.hit_count; i += 1) {
+         View_Hit* hit = &g_edit_screen_view.hits[i];
          if (hit->text_range.min == picture->range.min && hit->text_range.max == picture->range.max) {
             *rect_out = hit->rect;
             result = picture->video;
@@ -1645,14 +1645,14 @@ _Edit_PreviewVideo(const App_State* app_state, Rng2F32 page, U64 picture_idx, Rn
 // A slide added after the one the cursor is on (add), or that one moved a
 // place later or earlier, and the deck made again from the text.
 PRIVATE void
-_Edit_ChangeSlides(App_State* app_state, B32 add, B32 to_later) {
+_EditScreen_ChangeSlides(App_State* app_state, B32 add, B32 to_later) {
    Editor_Editor* editor = app_state->editor;
    // The deck as the text is now: something this frame may have changed it.
    FR_SyncDeck(app_state);
    U64 slide_idx = Deck_SlideFromTextPos(app_state->deck, editor->cursor);
    if (add) {
-      _Edit_AddSlideAfter(editor, app_state->deck, slide_idx);
-   } else if (!_Edit_MoveSlide(editor, app_state->deck, slide_idx, to_later)) {
+      _EditScreen_AddSlideAfter(editor, app_state->deck, slide_idx);
+   } else if (!_EditScreen_MoveSlide(editor, app_state->deck, slide_idx, to_later)) {
       StateOp_App_Notice(app_state->op_list)->notice = to_later ? Str8Lit("This is the last slide already") : Str8Lit("This is the first slide already");
    }
    editor->last_input_us = NowTimeUS();
@@ -1664,7 +1664,7 @@ _Edit_ChangeSlides(App_State* app_state, B32 add, B32 to_later) {
 //~ bgz: state ops
 //
 // Everything the edit screen does to the text, the cursor and what is open.
-// Edit_Input and Edit_Build push them; _FR_UpdateAppState runs them, and
+// EditScreen_Input and EditScreen_Build push them; _FR_UpdateAppState runs them, and
 // then makes the deck again from the text and finds the slide the cursor is
 // on. An op that needs the deck of the text as an op before it left it makes
 // it again itself (FR_SyncDeck).
@@ -1672,110 +1672,110 @@ _Edit_ChangeSlides(App_State* app_state, B32 add, B32 to_later) {
 // The mouse in the text: a press at pos, the button held and the mouse now
 // at pos, and the wheel.
 void
-Edit_TextPress(App_State* app_state, StateOp_List* ops, Edit_TextPressOpParams* params) {
+EditScreen_TextPress(App_State* app_state, StateOp_List* ops, EditScreen_TextPressOpParams* params) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
       Editor_Press(app_state->editor, app_state->frame_arena, params->box, params->pos, params->keeps_mark);
       Vim_AfterTextMouse(app_state);
    }
 }
-STATE_OP(Edit_TextPress)
+STATE_OP(EditScreen_TextPress)
 
 void
-Edit_TextDrag(App_State* app_state, StateOp_List* ops, Edit_TextDragOpParams* params) {
+EditScreen_TextDrag(App_State* app_state, StateOp_List* ops, EditScreen_TextDragOpParams* params) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
       Editor_Drag(app_state->editor, app_state->frame_arena, params->box, params->pos);
       Vim_AfterTextMouse(app_state);
    }
 }
-STATE_OP(Edit_TextDrag)
+STATE_OP(EditScreen_TextDrag)
 
 void
-Edit_TextWheel(App_State* app_state, StateOp_List* ops, Edit_TextWheelOpParams* params) {
+EditScreen_TextWheel(App_State* app_state, StateOp_List* ops, EditScreen_TextWheelOpParams* params) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
       Editor_Wheel(app_state->editor, params->box, params->notches);
    }
 }
-STATE_OP(Edit_TextWheel)
+STATE_OP(EditScreen_TextWheel)
 
 // F1, or a click on the Format panel's header: closes the list of pictures
 // if that is what is open, else opens and closes the panel.
 void
-Edit_ToggleFormat(App_State* app_state, StateOp_List* ops) {
+EditScreen_ToggleFormat(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   if (app_state->hide_text) {
+   if (app_state->edit_screen.hide_text) {
       // The panel is on the left side, which is away: both come back.
-      app_state->hide_text = 0;
-      app_state->show_format = 1;
-   } else if (app_state->show_pictures) {
-      app_state->show_pictures = 0;
+      app_state->edit_screen.hide_text = 0;
+      app_state->edit_screen.show_format = 1;
+   } else if (app_state->edit_screen.show_pictures) {
+      app_state->edit_screen.show_pictures = 0;
    } else {
-      app_state->show_format = !app_state->show_format;
+      app_state->edit_screen.show_format = !app_state->edit_screen.show_format;
    }
 }
-STATE_OP_NO_PARAMS(Edit_ToggleFormat)
+STATE_OP_NO_PARAMS(EditScreen_ToggleFormat)
 
 // Alt+[: the left side - the text, the Format panel and the status line -
 // put away, so the preview has the whole window, and brought back.
 void
-Edit_ToggleText(App_State* app_state, StateOp_List* ops) {
+EditScreen_ToggleText(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->hide_text = !app_state->hide_text;
+   app_state->edit_screen.hide_text = !app_state->edit_screen.hide_text;
    if (app_state->editor != 0) {
       app_state->editor->scroll_to_cursor = 1;
    }
 }
-STATE_OP_NO_PARAMS(Edit_ToggleText)
+STATE_OP_NO_PARAMS(EditScreen_ToggleText)
 
 void
-Edit_ClosePictures(App_State* app_state, StateOp_List* ops) {
+EditScreen_ClosePictures(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   app_state->show_pictures = 0;
+   app_state->edit_screen.show_pictures = 0;
 }
-STATE_OP_NO_PARAMS(Edit_ClosePictures)
+STATE_OP_NO_PARAMS(EditScreen_ClosePictures)
 
 // Esc: nothing selected, and no box in the preview around the piece the
 // cursor is in.
 void
-Edit_Deselect(App_State* app_state, StateOp_List* ops) {
+EditScreen_Deselect(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor != 0) {
       // A text box a click made and left as it was goes.
-      if (g_edit_view.has_new_box) {
-         editor->cursor = g_edit_view.new_box_range.min;
-         _Edit_TakeOutNewBox(app_state);
+      if (g_edit_screen_view.has_new_box) {
+         editor->cursor = g_edit_screen_view.new_box_range.min;
+         _EditScreen_TakeOutNewBox(app_state);
       }
-      g_edit_view.picked_count = 0;
+      g_edit_screen_view.picked_count = 0;
       editor->mark = editor->cursor;
       g_caret_view.focus_hidden = 1;
       g_caret_view.focus_hidden_cursor = editor->cursor;
    }
 }
-STATE_OP_NO_PARAMS(Edit_Deselect)
+STATE_OP_NO_PARAMS(EditScreen_Deselect)
 
 // Bold, or code: the marks around what is selected.
 void
-Edit_Wrap(App_State* app_state, StateOp_List* ops, Edit_WrapOpParams* params) {
+EditScreen_Wrap(App_State* app_state, StateOp_List* ops, EditScreen_WrapOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
-   if (editor != 0 && _Edit_CanWrap(app_state)) {
+   if (editor != 0 && _EditScreen_CanWrap(app_state)) {
       Editor_WrapSelection(editor, params->is_code ? Str8Lit("`") : Str8Lit("**"), params->is_code ? Str8Lit("code") : Str8Lit("bold"));
       Vim_StartTyping(app_state);
       editor->last_input_us = NowTimeUS();
    }
 }
-STATE_OP(Edit_Wrap)
+STATE_OP(EditScreen_Wrap)
 
 // The words selected made a link, "[words]()", with the cursor between the
 // ( and ) for its address to be typed. With none selected, "[link]()". One
 // step to undo. For ops only.
 PRIVATE void
-_Edit_MakeLink(App_State* app_state) {
+_EditScreen_MakeLink(App_State* app_state) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !_Edit_CanWrap(app_state)) {
+   if (editor == 0 || !_EditScreen_CanWrap(app_state)) {
       return;
    }
    String8 text = Editor_Text(editor);
@@ -1798,14 +1798,14 @@ _Edit_MakeLink(App_State* app_state) {
 }
 
 void
-Edit_MakeLink(App_State* app_state, StateOp_List* ops) {
+EditScreen_MakeLink(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
-   _Edit_MakeLink(app_state);
+   _EditScreen_MakeLink(app_state);
 }
-STATE_OP_NO_PARAMS(Edit_MakeLink)
+STATE_OP_NO_PARAMS(EditScreen_MakeLink)
 
 void
-Edit_Save(App_State* app_state, StateOp_List* ops) {
+EditScreen_Save(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
       return;
@@ -1826,12 +1826,12 @@ Edit_Save(App_State* app_state, StateOp_List* ops) {
       StateOp_App_Notice(ops)->notice = Str8Lit("Could not save: the file could not be written");
    }
 }
-STATE_OP_NO_PARAMS(Edit_Save)
+STATE_OP_NO_PARAMS(EditScreen_Save)
 
 // F5: from the edit screen to the presentation, at the slide the cursor is
 // on.
 void
-Edit_Present(App_State* app_state, StateOp_List* ops) {
+EditScreen_Present(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
       return;
@@ -1850,42 +1850,42 @@ Edit_Present(App_State* app_state, StateOp_List* ops) {
       app_state->is_editing = 0;
       // Presenting shows every block from its top (caret\caret.c).
       Caret_ScrollToTop();
-      g_edit_view.hit_count = 0; // not drawn while presenting, and the window can change
-      g_edit_view.box_count = 0;
+      g_edit_screen_view.hit_count = 0; // not drawn while presenting, and the window can change
+      g_edit_screen_view.box_count = 0;
       Place_GiveUp(); // a drag under way: the piece back where it was
-      app_state->fade_active = 0;
+      app_state->present.fade_active = 0;
       app_state->slide_changed_us = 0;
    } else {
       StateOp_App_Notice(ops)->notice = Str8Lit("Nothing to present yet: start a slide with  # Title  or  @slide");
    }
 }
-STATE_OP_NO_PARAMS(Edit_Present)
+STATE_OP_NO_PARAMS(EditScreen_Present)
 
 // The slide the cursor is on moved a place later or earlier, and a slide
 // added after it.
 void
-Edit_MoveSlide(App_State* app_state, StateOp_List* ops, Edit_MoveSlideOpParams* params) {
+EditScreen_MoveSlide(App_State* app_state, StateOp_List* ops, EditScreen_MoveSlideOpParams* params) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
-      _Edit_ChangeSlides(app_state, 0, params->to_later);
+      _EditScreen_ChangeSlides(app_state, 0, params->to_later);
    }
 }
-STATE_OP(Edit_MoveSlide)
+STATE_OP(EditScreen_MoveSlide)
 
 void
-Edit_AddSlide(App_State* app_state, StateOp_List* ops) {
+EditScreen_AddSlide(App_State* app_state, StateOp_List* ops) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
-      _Edit_ChangeSlides(app_state, 1, 0);
+      _EditScreen_ChangeSlides(app_state, 1, 0);
    }
 }
-STATE_OP_NO_PARAMS(Edit_AddSlide)
+STATE_OP_NO_PARAMS(EditScreen_AddSlide)
 
 // The idx-th picture of the preview's slide changed for the file at path
 // (on ops->arena): its line's name written over, as a picture clicked and
 // another dropped is, and its @place line kept.
 void
-Edit_ReplacePicture(App_State* app_state, StateOp_List* ops, Edit_ReplacePictureOpParams* params) {
+EditScreen_ReplacePicture(App_State* app_state, StateOp_List* ops, EditScreen_ReplacePictureOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -1899,14 +1899,14 @@ Edit_ReplacePicture(App_State* app_state, StateOp_List* ops, Edit_ReplacePicture
          // Selected, which is what says: this one, not one more.
          Editor_SetCursor(editor, range.max);
          editor->mark = range.min;
-         _Edit_DropPicture(app_state, params->path);
+         _EditScreen_DropPicture(app_state, params->path);
       }
    }
 }
-STATE_OP(Edit_ReplacePicture)
+STATE_OP(EditScreen_ReplacePicture)
 
 void
-Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpParams* params) {
+EditScreen_ToggleVideo(App_State* app_state, StateOp_List* ops, EditScreen_ToggleVideoOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -1923,9 +1923,9 @@ Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpPara
    B32         loop = slide->video_loop;
    B32         mute = slide->video_mute;
    B32         manual = slide->video_manual;
-   if (params->word == Edit_VideoWord_Loop) {
+   if (params->word == EditScreen_VideoWord_Loop) {
       loop = !loop;
-   } else if (params->word == Edit_VideoWord_Mute) {
+   } else if (params->word == EditScreen_VideoWord_Mute) {
       mute = !mute;
    } else {
       manual = !manual;
@@ -1937,9 +1937,9 @@ Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpPara
 
    // The slide's @video lines, the last first: the first is written over,
    // the others go. What is picked stays picked: the menu is on it.
-   B32     was_picked = Edit_PickedIsGood(app_state);
+   B32     was_picked = EditScreen_PickedIsGood(app_state);
    U64     undo_before = editor->undo_count;
-   Rng1U64 range = _Edit_TextRangeFromSlide(editor, deck, slide_idx);
+   Rng1U64 range = _EditScreen_TextRangeFromSlide(editor, deck, slide_idx);
    B32     is_written = 0;
    U64     first_video_start = 0;
    B32     has_video_line = 0;
@@ -1971,11 +1971,11 @@ Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpPara
       while (first < end && (text.str[first] == ' ' || text.str[first] == '\t')) first += 1;
       if (Str8Match(Str8Prefix(Str8Substr(text, R1U64(first, end)), 6), Str8Lit("@video"), StringMatchFlag_CaseInsensitive)) {
          if (line_start == first_video_start && line.size != 0) {
-            _Edit_ReplaceKeepingCursor(editor, line_start, end, line);
+            _EditScreen_ReplaceKeepingCursor(editor, line_start, end, line);
             is_written = 1;
          } else {
             // With its line ending.
-            _Edit_ReplaceKeepingCursor(editor, line_start, Min(end + 1, text.size), Str8Lit(""));
+            _EditScreen_ReplaceKeepingCursor(editor, line_start, Min(end + 1, text.size), Str8Lit(""));
          }
       }
       if (line_start <= range.min) {
@@ -1986,21 +1986,21 @@ Edit_ToggleVideo(App_State* app_state, StateOp_List* ops, Edit_ToggleVideoOpPara
    if (!is_written && line.size != 0) {
       FR_SyncDeck(app_state);
       if (slide_idx < app_state->deck->slide_count) {
-         _Edit_PutSlideLine(editor, &app_state->deck->slides[slide_idx], line);
+         _EditScreen_PutSlideLine(editor, &app_state->deck->slides[slide_idx], line);
       }
    }
    Editor_JoinUndoSince(editor, undo_before);
    FR_SyncDeck(app_state);
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
    ScratchEnd(scratch);
 }
-STATE_OP(Edit_ToggleVideo)
+STATE_OP(EditScreen_ToggleVideo)
 
 // The shape's @shape line written again with the change, as one step to
 // undo. What is picked stays picked: the menu is on it.
 void
-Edit_ChangeShape(App_State* app_state, StateOp_List* ops, Edit_ChangeShapeOpParams* params) {
+EditScreen_ChangeShape(App_State* app_state, StateOp_List* ops, EditScreen_ChangeShapeOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2018,11 +2018,11 @@ Edit_ChangeShape(App_State* app_state, StateOp_List* ops, Edit_ChangeShapeOpPara
    B32           outline = shape->shape_outline;
    U32           way = shape->shape_way;
    String8       color_name = shape->shape_has_color ? PushStr8Copy(scratch.arena, shape->shape_color_name) : Str8Zero();
-   if (params->change == Edit_ShapeChange_Color) {
+   if (params->change == EditScreen_ShapeChange_Color) {
       color_name = (params->named_idx < DECK_NAMED_COLOR_COUNT) ? Deck_NamedColorFromIdx(params->named_idx).name : Str8Zero();
-   } else if (params->change == Edit_ShapeChange_Outline) {
+   } else if (params->change == EditScreen_ShapeChange_Outline) {
       outline = !outline;
-   } else if (params->change == Edit_ShapeChange_Turn) {
+   } else if (params->change == EditScreen_ShapeChange_Turn) {
       way = (way + 1) % DECK_SHAPE_WAY_COUNT;
    }
    String8 line = PushStr8F(scratch.arena, "@shape %S%s%S%s%s%S", Deck_ShapeName(shape->shape), is_line ? " " : "",
@@ -2037,19 +2037,19 @@ Edit_ChangeShape(App_State* app_state, StateOp_List* ops, Edit_ChangeShapeOpPara
    U64 end = start;
    while (end < text.size && text.str[end] != '\n') end += 1;
 
-   B32 was_picked = Edit_PickedIsGood(app_state);
-   _Edit_ReplaceKeepingCursor(editor, start, end, line);
-   Edit_KeepPicked(app_state, was_picked);
+   B32 was_picked = EditScreen_PickedIsGood(app_state);
+   _EditScreen_ReplaceKeepingCursor(editor, start, end, line);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
    ScratchEnd(scratch);
 }
-STATE_OP(Edit_ChangeShape)
+STATE_OP(EditScreen_ChangeShape)
 
 // A shape from the menu on the slide showing: its @place line and its
 // @shape line at the end of the slide's lines, after an empty line - an
 // @place right under a picture with none would be that one's.
 void
-Edit_AddShape(App_State* app_state, StateOp_List* ops, Edit_AddShapeOpParams* params) {
+EditScreen_AddShape(App_State* app_state, StateOp_List* ops, EditScreen_AddShapeOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2061,7 +2061,7 @@ Edit_AddShape(App_State* app_state, StateOp_List* ops, Edit_AddShapeOpParams* pa
       return;
    }
    Temp    scratch = ScratchBegin(0, 0);
-   Rng1U64 range = _Edit_TextRangeFromSlide(editor, deck, app_state->slide_idx);
+   Rng1U64 range = _EditScreen_TextRangeFromSlide(editor, deck, app_state->slide_idx);
    String8 text = Editor_Text(editor);
    String8 piece = Str8Substr(text, range);
    B32     ends_line = (piece.size == 0 || piece.str[piece.size - 1] == '\n');
@@ -2079,12 +2079,12 @@ Edit_AddShape(App_State* app_state, StateOp_List* ops, Edit_AddShapeOpParams* pa
    editor->last_input_us = NowTimeUS();
    ScratchEnd(scratch);
 }
-STATE_OP(Edit_AddShape)
+STATE_OP(EditScreen_AddShape)
 
 // How much of a piece of the slide showing shows, in percent: its @opacity
 // line's, or 100.
 PRIVATE U32
-_Edit_OpacityPercent(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
+_EditScreen_OpacityPercent(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
    F32        opacity = 1.0f;
    Deck_Deck* deck = app_state->deck;
    if (app_state->slide_idx < deck->slide_count) {
@@ -2104,7 +2104,7 @@ _Edit_OpacityPercent(const App_State* app_state, Deck_PlaceKind kind, U64 idx) {
 // new line above its own, or at 100 taken out: one step to undo. What is
 // picked stays picked: the menu is on it.
 void
-Edit_SetOpacity(App_State* app_state, StateOp_List* ops, Edit_SetOpacityOpParams* params) {
+EditScreen_SetOpacity(App_State* app_state, StateOp_List* ops, EditScreen_SetOpacityOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2134,27 +2134,27 @@ Edit_SetOpacity(App_State* app_state, StateOp_List* ops, Edit_SetOpacityOpParams
       return;
    }
 
-   B32 was_picked = Edit_PickedIsGood(app_state);
+   B32 was_picked = EditScreen_PickedIsGood(app_state);
    if (params->percent >= 100) {
       if (has_line) {
-         Edit_TakeOutLine(editor, old_line);
+         EditScreen_TakeOutLine(editor, old_line);
       }
    } else {
       Temp    scratch = ScratchBegin(0, 0);
       String8 line = PushStr8F(scratch.arena, "@opacity %s%u", whose, params->percent);
-      Edit_PutLineFor(editor, slide, params->kind, params->idx, has_line, old_line, line);
+      EditScreen_PutLineFor(editor, slide, params->kind, params->idx, has_line, old_line, line);
       ScratchEnd(scratch);
    }
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetOpacity)
+STATE_OP(EditScreen_SetOpacity)
 
 // Which press, presenting, a piece of the slide showing comes in on: its
 // @step line's, or 0 (at once) - not its animations'. Into has_out and
 // line_out, its line.
 PRIVATE U32
-_Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_out, Rng1U64* line_out) {
+_EditScreen_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_out, Rng1U64* line_out) {
    Deck_Deck* deck = app_state->deck;
    Deck_Look* look = 0;
    U32        result = 0;
@@ -2175,7 +2175,7 @@ _Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_
       *line_out = look->step_line;
    }
    if (*has_out && app_state->editor != 0) {
-      result = _Edit_StepWritten(Editor_Text(app_state->editor), *line_out);
+      result = _EditScreen_StepWritten(Editor_Text(app_state->editor), *line_out);
    }
    return result;
 }
@@ -2183,7 +2183,7 @@ _Edit_StepOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, B32* has_
 // The piece's @step line (deck.h) written over the one it has, or as a new
 // line above its own, or at 0 taken out: one step to undo.
 void
-Edit_SetStep(App_State* app_state, StateOp_List* ops, Edit_SetStepOpParams* params) {
+EditScreen_SetStep(App_State* app_state, StateOp_List* ops, EditScreen_SetStepOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2197,30 +2197,30 @@ Edit_SetStep(App_State* app_state, StateOp_List* ops, Edit_SetStepOpParams* para
    Deck_Slide* slide = &deck->slides[app_state->slide_idx];
    B32         has_line = 0;
    Rng1U64     old_line = {0};
-   _Edit_StepOf(app_state, params->kind, params->idx, &has_line, &old_line);
+   _EditScreen_StepOf(app_state, params->kind, params->idx, &has_line, &old_line);
    char* whose = (params->kind == Deck_PlaceKind_Picture) ? "picture " : (params->kind == Deck_PlaceKind_Title) ? "title " : "";
 
-   B32 was_picked = Edit_PickedIsGood(app_state);
+   B32 was_picked = EditScreen_PickedIsGood(app_state);
    if (params->step == 0) {
       if (has_line) {
-         Edit_TakeOutLine(editor, old_line);
+         EditScreen_TakeOutLine(editor, old_line);
       }
    } else {
       Temp    scratch = ScratchBegin(0, 0);
       String8 line = PushStr8F(scratch.arena, "@step %s%u", whose, Min(params->step, DECK_STEP_MAX));
-      Edit_PutLineFor(editor, slide, params->kind, params->idx, has_line, old_line, line);
+      EditScreen_PutLineFor(editor, slide, params->kind, params->idx, has_line, old_line, line);
       ScratchEnd(scratch);
    }
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetStep)
+STATE_OP(EditScreen_SetStep)
 
 // The nth of a piece of the slide showing's @animate lines, in the order they
 // play (Deck_Slide's anims), or 0 when it has fewer. How many it has to
 // count_out.
 PRIVATE Deck_Anim*
-_Edit_AnimOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U64 nth, U64* count_out) {
+_EditScreen_AnimOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U64 nth, U64* count_out) {
    Deck_Deck* deck = app_state->deck;
    Deck_Anim* result = 0;
    U64        count = 0;
@@ -2245,7 +2245,7 @@ _Edit_AnimOf(const App_State* app_state, Deck_PlaceKind kind, U64 idx, U64 nth, 
 // order word, 1 on; when it is, none has one. What is picked stays picked:
 // the Animations pane is on it, and on the animation where it now is.
 void
-Edit_SetAnim(App_State* app_state, StateOp_List* ops, Edit_SetAnimOpParams* params) {
+EditScreen_SetAnim(App_State* app_state, StateOp_List* ops, EditScreen_SetAnimOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2261,28 +2261,28 @@ Edit_SetAnim(App_State* app_state, StateOp_List* ops, Edit_SetAnimOpParams* para
                    (params->kind == Deck_PlaceKind_Text && params->idx < slide->box_count) ||
                    (params->kind == Deck_PlaceKind_Title && slide->title.size != 0));
    U64         count = 0;
-   Deck_Anim*  old = _Edit_AnimOf(app_state, params->kind, params->idx, params->nth, &count);
+   Deck_Anim*  old = _EditScreen_AnimOf(app_state, params->kind, params->idx, params->nth, &count);
    if (!is_there || params->nth > count || (old == 0 && params->remove)) {
       return;
    }
 
-   B32   was_picked = Edit_PickedIsGood(app_state);
+   B32   was_picked = EditScreen_PickedIsGood(app_state);
    Temp  scratch = ScratchBegin(0, 0);
    char* whose_words[Deck_PlaceKind_COUNT] = {"picture ", "", "title "};
    U64   nth = params->nth;
    if (params->remove) {
-      Edit_TakeOutLine(editor, old->line);
+      EditScreen_TakeOutLine(editor, old->line);
       nth = (nth > 0) ? nth - 1 : 0;
    } else if (!params->has_at) {
       String8 line = PushStr8F(scratch.arena, "@animate %s%S", whose_words[params->kind], Deck_AnimWords(scratch.arena, &params->anim));
-      Edit_PutLineFor(editor, slide, params->kind, params->idx, old != 0, (old != 0) ? old->line : R1U64(0, 0), line);
+      EditScreen_PutLineFor(editor, slide, params->kind, params->idx, old != 0, (old != 0) ? old->line : R1U64(0, 0), line);
    } else {
       //- bgz: the others of its press, as they play, and where its line is
       // or goes
       Deck_Anim anim = params->anim;
       B32       has_step = 0;
       Rng1U64   step_line = {0};
-      U32       press = anim.has_click ? anim.click : _Edit_StepOf(app_state, params->kind, params->idx, &has_step, &step_line);
+      U32       press = anim.has_click ? anim.click : _EditScreen_StepOf(app_state, params->kind, params->idx, &has_step, &step_line);
       U64       pos = slide->text_pos;
       if (old != 0) {
          pos = old->line.min;
@@ -2354,34 +2354,34 @@ Edit_SetAnim(App_State* app_state, StateOp_List* ops, Edit_SetAnimOpParams* para
          Deck_Anim* other = writes[i];
          if (other == 0) {
             String8 line = PushStr8F(scratch.arena, "@animate %s%S", whose_words[params->kind], Deck_AnimWords(scratch.arena, &anim));
-            Edit_PutLineFor(editor, slide, params->kind, params->idx, old != 0, (old != 0) ? old->line : R1U64(0, 0), line);
+            EditScreen_PutLineFor(editor, slide, params->kind, params->idx, old != 0, (old != 0) ? old->line : R1U64(0, 0), line);
          } else {
             Deck_Anim written = *other;
             written.has_order = needs_order;
             written.order = needs_order ? write_order[i] : 0;
             String8 line = PushStr8F(scratch.arena, "@animate %s%S", whose_words[(other->kind < Deck_PlaceKind_COUNT) ? other->kind : 1],
                                      Deck_AnimWords(scratch.arena, &written));
-            _Edit_ReplaceKeepingCursor(editor, other->line.min, other->line.max, line);
+            _EditScreen_ReplaceKeepingCursor(editor, other->line.min, other->line.max, line);
          }
       }
    }
    ScratchEnd(scratch);
 
-   if (g_edit_view.anims_has_sel && g_edit_view.anims_sel_kind == params->kind && g_edit_view.anims_sel_idx == params->idx) {
-      g_edit_view.anims_sel_nth = nth;
+   if (g_edit_screen_view.anims_has_sel && g_edit_screen_view.anims_sel_kind == params->kind && g_edit_screen_view.anims_sel_idx == params->idx) {
+      g_edit_screen_view.anims_sel_nth = nth;
    }
-   if (g_edit_view.anim_playing && !g_edit_view.anim_play_all && g_edit_view.anim_play_kind == params->kind && g_edit_view.anim_play_idx == params->idx) {
-      g_edit_view.anim_play_nth = nth;
+   if (g_edit_screen_view.anim_playing && !g_edit_screen_view.anim_play_all && g_edit_screen_view.anim_play_kind == params->kind && g_edit_screen_view.anim_play_idx == params->idx) {
+      g_edit_screen_view.anim_play_nth = nth;
    }
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetAnim)
+STATE_OP(EditScreen_SetAnim)
 
 // The slide showing's @step bullets line (deck.h) written, or taken out when
 // it has one: one step to undo.
 void
-Edit_ToggleStepBullets(App_State* app_state, StateOp_List* ops) {
+EditScreen_ToggleStepBullets(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
       return;
@@ -2393,19 +2393,19 @@ Edit_ToggleStepBullets(App_State* app_state, StateOp_List* ops) {
    }
    Deck_Slide* slide = &deck->slides[app_state->slide_idx];
    if (slide->step_bullets) {
-      Edit_TakeOutLine(editor, slide->step_bullets_line);
+      EditScreen_TakeOutLine(editor, slide->step_bullets_line);
    } else {
-      _Edit_PutSlideLine(editor, slide, Str8Lit("@step bullets"));
+      _EditScreen_PutSlideLine(editor, slide, Str8Lit("@step bullets"));
       StateOp_App_Notice(ops)->notice = Str8Lit("Presenting, this slide's bullets come in one press at a time");
    }
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP_NO_PARAMS(Edit_ToggleStepBullets)
+STATE_OP_NO_PARAMS(EditScreen_ToggleStepBullets)
 
 // A piece's opacity fields, into has_out and opacity_out: 0 if there is no
 // such piece.
 PRIVATE B32
-_Edit_OpacityFields(Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32** has_out, F32** opacity_out) {
+_EditScreen_OpacityFields(Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32** has_out, F32** opacity_out) {
    B32 result = 1;
    if (kind == Deck_PlaceKind_Picture && idx < slide->picture_count) {
       *has_out = &slide->pictures[idx].has_opacity;
@@ -2427,15 +2427,15 @@ _Edit_OpacityFields(Deck_Slide* slide, Deck_PlaceKind kind, U64 idx, B32** has_o
 // (place\place.c): put on drawn, a copy of slide_idx made to be drawn. The
 // deck's text is not changed until the button comes up.
 PRIVATE void
-_Edit_PutOpacity(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn) {
+_EditScreen_PutOpacity(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn) {
    B32* has = 0;
    F32* opacity = 0;
-   B32  is_written = (g_edit_view.opacity_written && app_state->editor != 0 &&
-                     app_state->editor->edit_count == g_edit_view.opacity_written_edit_count);
-   if (g_edit_view.opacity_open && (g_edit_view.opacity_held || is_written) && slide_idx == app_state->slide_idx &&
-       _Edit_OpacityFields(drawn, g_edit_view.opacity_kind, g_edit_view.opacity_idx, &has, &opacity)) {
+   B32  is_written = (g_edit_screen_view.opacity_written && app_state->editor != 0 &&
+                     app_state->editor->edit_count == g_edit_screen_view.opacity_written_edit_count);
+   if (g_edit_screen_view.opacity_open && (g_edit_screen_view.opacity_held || is_written) && slide_idx == app_state->slide_idx &&
+       _EditScreen_OpacityFields(drawn, g_edit_screen_view.opacity_kind, g_edit_screen_view.opacity_idx, &has, &opacity)) {
       *has = 1;
-      *opacity = (F32)g_edit_view.opacity_held_percent / 100.0f;
+      *opacity = (F32)g_edit_screen_view.opacity_held_percent / 100.0f;
    }
 }
 
@@ -2444,7 +2444,7 @@ _Edit_PutOpacity(const App_State* app_state, U64 slide_idx, Deck_Slide* drawn) {
 // at the end of the slide the cursor is on first, and the cursor after it.
 // What is typed is the note's, and shows in the strip: Esc when it is done.
 void
-Edit_GoToNote(App_State* app_state, StateOp_List* ops, Edit_GoToNoteOpParams* params) {
+EditScreen_GoToNote(App_State* app_state, StateOp_List* ops, EditScreen_GoToNoteOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2457,7 +2457,7 @@ Edit_GoToNote(App_State* app_state, StateOp_List* ops, Edit_GoToNoteOpParams* pa
          return;
       }
       // Under the slide's last line that has anything on it.
-      Rng1U64 range = _Edit_TextRangeFromSlide(editor, deck, Deck_SlideFromTextPos(deck, editor->cursor));
+      Rng1U64 range = _EditScreen_TextRangeFromSlide(editor, deck, Deck_SlideFromTextPos(deck, editor->cursor));
       String8 text = Editor_Text(editor);
       U64     at = Min(range.max, text.size);
       while (at > range.min && (text.str[at - 1] == '\n' || text.str[at - 1] == ' ' || text.str[at - 1] == '\t')) at -= 1;
@@ -2476,14 +2476,14 @@ Edit_GoToNote(App_State* app_state, StateOp_List* ops, Edit_GoToNoteOpParams* pa
    } else {
       return;
    }
-   g_edit_view.picked_count = 0;
+   g_edit_screen_view.picked_count = 0;
    Vim_StartTyping(app_state);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_GoToNote)
+STATE_OP(EditScreen_GoToNote)
 
 void
-Edit_ClipWords(App_State* app_state, StateOp_List* ops, Edit_ClipWordsOpParams* params) {
+EditScreen_ClipWords(App_State* app_state, StateOp_List* ops, EditScreen_ClipWordsOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2491,39 +2491,39 @@ Edit_ClipWords(App_State* app_state, StateOp_List* ops, Edit_ClipWordsOpParams* 
    }
    U64 start = Min(editor->cursor, editor->mark);
    U64 end = Max(editor->cursor, editor->mark);
-   if (params->clip == Edit_WordsClip_Paste) {
+   if (params->clip == EditScreen_WordsClip_Paste) {
       String8 text = Editor_CleanText(app_state->frame_arena, Core_WM_GetClipboardText(app_state->frame_arena));
       if (text.size != 0) {
          Editor_Insert(editor, text, Editor_EditKind_Other);
       }
    } else if (end > start && end <= editor->size) {
       Core_WM_SetClipboardText(Str8(editor->text + start, end - start));
-      if (params->clip == Edit_WordsClip_Cut) {
+      if (params->clip == EditScreen_WordsClip_Cut) {
          Editor_Insert(editor, Str8Zero(), Editor_EditKind_Other);
       }
    }
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_ClipWords)
+STATE_OP(EditScreen_ClipWords)
 
 // The slide the cursor is on given a layout: its @layout line.
 void
-Edit_SetLayout(App_State* app_state, StateOp_List* ops, Edit_SetLayoutOpParams* params) {
+EditScreen_SetLayout(App_State* app_state, StateOp_List* ops, EditScreen_SetLayoutOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor != 0 && params->layout < Deck_Layout_COUNT) {
       FR_SyncDeck(app_state);
-      _Edit_WriteLayout(editor, app_state->deck, Deck_SlideFromTextPos(app_state->deck, editor->cursor), params->layout);
+      _EditScreen_WriteLayout(editor, app_state->deck, Deck_SlideFromTextPos(app_state->deck, editor->cursor), params->layout);
       editor->last_input_us = NowTimeUS();
    }
 }
-STATE_OP(Edit_SetLayout)
+STATE_OP(EditScreen_SetLayout)
 
 // 1 if a slide's piece of the text starts it wherever it is put: with a
 // # Title, a ---, an @slide or an @canvas - or lines about it above its
 // title. The deck's first slide can start with none of those.
 PRIVATE B32
-_Edit_SlideStartsItself(String8 piece, Deck_Slide* slide) {
+_EditScreen_SlideStartsItself(String8 piece, Deck_Slide* slide) {
    B32 result = 0;
    U64 i = 0;
    while (i < piece.size && (piece.str[i] == ' ' || piece.str[i] == '\t' || piece.str[i] == '\n')) i += 1;
@@ -2542,7 +2542,7 @@ _Edit_SlideStartsItself(String8 piece, Deck_Slide* slide) {
 }
 
 void
-Edit_ChangeSlide(App_State* app_state, StateOp_List* ops, Edit_ChangeSlideOpParams* params) {
+EditScreen_ChangeSlide(App_State* app_state, StateOp_List* ops, EditScreen_ChangeSlideOpParams* params) {
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
       return;
@@ -2555,23 +2555,23 @@ Edit_ChangeSlide(App_State* app_state, StateOp_List* ops, Edit_ChangeSlideOpPara
    Temp        scratch = ScratchBegin(0, 0);
    U64         slide_idx = Deck_SlideFromTextPos(deck, editor->cursor);
    Deck_Slide* slide = &deck->slides[slide_idx];
-   Rng1U64     range = _Edit_TextRangeFromSlide(editor, deck, slide_idx);
+   Rng1U64     range = _EditScreen_TextRangeFromSlide(editor, deck, slide_idx);
    String8     text = Editor_Text(editor);
    String8     piece = Str8Substr(text, range);
    U64         undo_before = editor->undo_count;
 
-   if (params->change == Edit_SlideChange_Duplicate) {
+   if (params->change == EditScreen_SlideChange_Duplicate) {
       // On lines of its own, an empty line before it, and starting a slide
       // by itself - which the deck's first may not.
       B32     ends_line = (piece.size == 0 || piece.str[piece.size - 1] == '\n');
       B32     ends_empty = (piece.size >= 2 && piece.str[piece.size - 1] == '\n' && piece.str[piece.size - 2] == '\n');
       String8 before = !ends_line ? Str8Lit("\n\n") : !ends_empty ? Str8Lit("\n") : Str8Lit("");
-      String8 start = _Edit_SlideStartsItself(piece, slide) ? Str8Lit("") : Str8Lit("---\n");
+      String8 start = _EditScreen_SlideStartsItself(piece, slide) ? Str8Lit("") : Str8Lit("---\n");
       String8 after = (range.max < text.size && !ends_line) ? Str8Lit("\n\n") : Str8Lit("");
       String8 added = PushStr8F(scratch.arena, "%S%S%S%S", before, start, piece, after);
       Editor_ReplaceRange(editor, range.max, range.max, added);
       Editor_SetCursor(editor, range.max + before.size);
-   } else if (params->change == Edit_SlideChange_Delete) {
+   } else if (params->change == EditScreen_SlideChange_Delete) {
       // The slide after a first that did not start itself is the first now,
       // and still starts itself.
       Editor_ReplaceRange(editor, range.min, range.max, Str8Lit(""));
@@ -2594,16 +2594,16 @@ Edit_ChangeSlide(App_State* app_state, StateOp_List* ops, Edit_ChangeSlideOpPara
          while (next < piece.size && (piece.str[next] == ' ' || piece.str[next] == '\t' || piece.str[next] == '\n')) next += 1;
          B32 title_is_next = (next < piece.size && piece.str[next] == '#' && !(next + 1 < piece.size && piece.str[next + 1] == '#'));
          if (title_is_next) {
-            _Edit_ReplaceKeepingCursor(editor, range.min + first, range.min + next, Str8Lit(""));
+            _EditScreen_ReplaceKeepingCursor(editor, range.min + first, range.min + next, Str8Lit(""));
          } else {
-            _Edit_ReplaceKeepingCursor(editor, range.min + first, range.min + line_end, Str8Lit("---"));
+            _EditScreen_ReplaceKeepingCursor(editor, range.min + first, range.min + line_end, Str8Lit("---"));
          }
       } else if (!slide->is_canvas && is_rule) {
-         _Edit_ReplaceKeepingCursor(editor, range.min + first, range.min + line_end, Str8Lit("@canvas"));
+         _EditScreen_ReplaceKeepingCursor(editor, range.min + first, range.min + line_end, Str8Lit("@canvas"));
       } else if (!slide->is_canvas) {
          // A # Title, or words: the board starts above them, and the title
          // is a heading on it.
-         _Edit_ReplaceKeepingCursor(editor, range.min + first, range.min + first, Str8Lit("@canvas\n"));
+         _EditScreen_ReplaceKeepingCursor(editor, range.min + first, range.min + first, Str8Lit("@canvas\n"));
       }
    }
    Editor_JoinUndoSince(editor, undo_before);
@@ -2612,14 +2612,14 @@ Edit_ChangeSlide(App_State* app_state, StateOp_List* ops, Edit_ChangeSlideOpPara
    app_state->slide_idx = Deck_SlideFromTextPos(app_state->deck, editor->cursor);
    ScratchEnd(scratch);
 }
-STATE_OP(Edit_ChangeSlide)
+STATE_OP(EditScreen_ChangeSlide)
 
 // Every line the selection is in - or the cursor's - made a line of that
 // kind: what it starts with taken off, and the kind's put on. Not a
 // picture's line, an @ line, an empty one, or a slide's # Title. One step
 // to undo, and the lines left selected.
 void
-Edit_SetLineKind(App_State* app_state, StateOp_List* ops, Edit_SetLineKindOpParams* params) {
+EditScreen_SetLineKind(App_State* app_state, StateOp_List* ops, EditScreen_SetLineKindOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
@@ -2628,9 +2628,9 @@ Edit_SetLineKind(App_State* app_state, StateOp_List* ops, Edit_SetLineKindOpPara
    FR_SyncDeck(app_state);
    Deck_Deck* deck = app_state->deck;
    B32        on_board = (deck->slide_count != 0 && deck->slides[Deck_SlideFromTextPos(deck, editor->cursor)].is_canvas);
-   String8    prefix = (params->kind == Edit_LineKind_Bullet)        ? Str8Lit("- ")
-                       : (params->kind == Edit_LineKind_InnerBullet) ? Str8Lit("  - ")
-                       : (params->kind == Edit_LineKind_Heading)     ? Str8Lit("## ")
+   String8    prefix = (params->kind == EditScreen_LineKind_Bullet)        ? Str8Lit("- ")
+                       : (params->kind == EditScreen_LineKind_InnerBullet) ? Str8Lit("  - ")
+                       : (params->kind == EditScreen_LineKind_Heading)     ? Str8Lit("## ")
                                                                      : Str8Lit("");
    U64 sel_min = Min(editor->cursor, editor->mark);
    U64 sel_max = Max(editor->cursor, editor->mark);
@@ -2683,19 +2683,19 @@ Edit_SetLineKind(App_State* app_state, StateOp_List* ops, Edit_SetLineKindOpPara
    editor->cursor = Min(end, editor->size);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetLineKind)
+STATE_OP(EditScreen_SetLineKind)
 
 // A click on a small slide: the cursor to that slide's first line.
 void
-Edit_GoToSlide(App_State* app_state, StateOp_List* ops, Edit_GoToSlideOpParams* params) {
+EditScreen_GoToSlide(App_State* app_state, StateOp_List* ops, EditScreen_GoToSlideOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
    if (editor != 0) {
       // Not with a text box a click made and left as it was, which would
       // move the slides after it.
-      if (g_edit_view.has_new_box) {
-         editor->cursor = editor->mark = g_edit_view.new_box_range.min;
-         _Edit_TakeOutNewBox(app_state);
+      if (g_edit_screen_view.has_new_box) {
+         editor->cursor = editor->mark = g_edit_screen_view.new_box_range.min;
+         _EditScreen_TakeOutNewBox(app_state);
       }
       FR_SyncDeck(app_state);
       if (params->slide_idx < app_state->deck->slide_count) {
@@ -2704,20 +2704,20 @@ Edit_GoToSlide(App_State* app_state, StateOp_List* ops, Edit_GoToSlideOpParams* 
       }
    }
 }
-STATE_OP(Edit_GoToSlide)
+STATE_OP(EditScreen_GoToSlide)
 
 // An image or video file dropped on the window: on the slide the cursor is
-// on, and into the deck's folder (_Edit_DropPicture). path: on ops->arena.
-// (Its params are in edit.h: complete pushes it too.)
+// on, and into the deck's folder (_EditScreen_DropPicture). path: on ops->arena.
+// (Its params are in edit_screen.h: complete pushes it too.)
 void
-Edit_DropPicture(App_State* app_state, StateOp_List* ops, Edit_DropPictureOpParams* params) {
+EditScreen_DropPicture(App_State* app_state, StateOp_List* ops, EditScreen_DropPictureOpParams* params) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
       FR_SyncDeck(app_state);
       Editor_Editor* editor = app_state->editor;
       U64            edit_count_before = editor->edit_count;
       U64            undo_before = editor->undo_count;
-      _Edit_DropPicture(app_state, params->path);
+      _EditScreen_DropPicture(app_state, params->path);
 
       // Where it was asked for: an @place line above its own, which the
       // cursor is at the end of. Not when it took the place of a picture
@@ -2744,58 +2744,58 @@ Edit_DropPicture(App_State* app_state, StateOp_List* ops, Edit_DropPictureOpPara
             B32 picture_above = (line_start > 0 && above_first < line_start && Deck_PictureLineAt(text, above_first));
             String8 line = PushStr8F(scratch.arena, "%s@place picture %.3f %.3f %.3f %.3f\n", picture_above ? "\n" : "", place.min.x,
                                      place.min.y, place.max.x - place.min.x, place.max.y - place.min.y);
-            _Edit_ReplaceKeepingCursor(editor, line_start, line_start, line);
+            _EditScreen_ReplaceKeepingCursor(editor, line_start, line_start, line);
             Editor_JoinUndoSince(editor, undo_before);
          }
          ScratchEnd(scratch);
       }
    }
 }
-STATE_OP(Edit_DropPicture)
+STATE_OP(EditScreen_DropPicture)
 
 // A click on a name in the list of pictures: on the slide the cursor is on,
 // and the list closed. name: on ops->arena.
 void
-Edit_PutPicture(App_State* app_state, StateOp_List* ops, Edit_PutPictureOpParams* params) {
+EditScreen_PutPicture(App_State* app_state, StateOp_List* ops, EditScreen_PutPictureOpParams* params) {
    UnusedVariable(ops);
    if (app_state->editor != 0) {
       FR_SyncDeck(app_state);
-      _Edit_PutPicture(app_state, params->name, 0);
-      app_state->show_pictures = 0;
+      _EditScreen_PutPicture(app_state, params->name, 0);
+      app_state->edit_screen.show_pictures = 0;
    }
 }
-STATE_OP(Edit_PutPicture)
+STATE_OP(EditScreen_PutPicture)
 
 // A click on a line of the Format panel: what the line does.
 void
-Edit_FormatRow(App_State* app_state, StateOp_List* ops, Edit_FormatRowOpParams* params) {
+EditScreen_FormatRow(App_State* app_state, StateOp_List* ops, EditScreen_FormatRowOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || params->row_idx >= ArrayCount(_edit_format_rows)) {
+   if (editor == 0 || params->row_idx >= ArrayCount(_edit_screen_format_rows)) {
       return;
    }
-   _Edit_FormatRow* row = &_edit_format_rows[params->row_idx];
-   if (row->action == _Edit_FormatAction_Pictures) {
-      app_state->show_pictures = 1;
-      MemoryZeroStruct(&g_edit_view.pictures_scroll); // the list starts at its top
-      _Edit_ScanPictures(app_state);
-   } else if (row->action == _Edit_FormatAction_Theme || row->action == _Edit_FormatAction_Layout) {
+   _EditScreen_FormatRow* row = &_edit_screen_format_rows[params->row_idx];
+   if (row->action == _EditScreen_FormatAction_Pictures) {
+      app_state->edit_screen.show_pictures = 1;
+      MemoryZeroStruct(&g_edit_screen_view.pictures_scroll); // the list starts at its top
+      _EditScreen_ScanPictures(app_state);
+   } else if (row->action == _EditScreen_FormatAction_Theme || row->action == _EditScreen_FormatAction_Layout) {
       // The deck as the text is now, to know what there is to change.
       FR_SyncDeck(app_state);
-      if (row->action == _Edit_FormatAction_Theme) {
-         _Edit_NextTheme(editor, app_state->deck);
+      if (row->action == _EditScreen_FormatAction_Theme) {
+         _EditScreen_NextTheme(editor, app_state->deck);
       } else {
-         _Edit_NextLayout(editor, app_state->deck, Deck_SlideFromTextPos(app_state->deck, editor->cursor));
+         _EditScreen_NextLayout(editor, app_state->deck, Deck_SlideFromTextPos(app_state->deck, editor->cursor));
       }
       editor->last_input_us = NowTimeUS();
-   } else if (row->action == _Edit_FormatAction_Size || row->action == _Edit_FormatAction_Color ||
-              row->action == _Edit_FormatAction_Align) {
+   } else if (row->action == _EditScreen_FormatAction_Size || row->action == _EditScreen_FormatAction_Color ||
+              row->action == _EditScreen_FormatAction_Align) {
       // The row's own click does nothing: what is in it is what is clicked.
-   } else if (row->action == _Edit_FormatAction_Link) {
-      _Edit_MakeLink(app_state);
-   } else if (row->action == _Edit_FormatAction_Wrap && !_Edit_CanWrap(app_state)) {
+   } else if (row->action == _EditScreen_FormatAction_Link) {
+      _EditScreen_MakeLink(app_state);
+   } else if (row->action == _EditScreen_FormatAction_Wrap && !_EditScreen_CanWrap(app_state)) {
       // Said by the notice.
-   } else if (row->action == _Edit_FormatAction_Wrap) {
+   } else if (row->action == _EditScreen_FormatAction_Wrap) {
       B32 is_bold = Str8Match(row->insert, Str8Lit("**"), 0);
       Editor_WrapSelection(editor, row->insert, is_bold ? Str8Lit("bold") : Str8Lit("code"));
       Vim_StartTyping(app_state);
@@ -2807,84 +2807,84 @@ Edit_FormatRow(App_State* app_state, StateOp_List* ops, Edit_FormatRowOpParams* 
       editor->last_input_us = NowTimeUS();
    }
 }
-STATE_OP(Edit_FormatRow)
+STATE_OP(EditScreen_FormatRow)
 
 // The preview: a press on the slide at pos, as a click - on words, the
 // cursor to the letter (caret\caret.c); on a picture, its file's name
 // selected, to be typed over. From the slide as it was last laid out:
 // nothing if the text has changed since.
 void
-Edit_PreviewClick(App_State* app_state, StateOp_List* ops, Edit_PreviewClickOpParams* params) {
+EditScreen_PreviewClick(App_State* app_state, StateOp_List* ops, EditScreen_PreviewClickOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || editor->edit_count != g_edit_view.hits_edit_count) {
+   if (editor == 0 || editor->edit_count != g_edit_screen_view.hits_edit_count) {
       return;
    }
    //- bgz: Ctrl: the piece added to those picked, or taken out of them. Shift
    // with pieces picked: every piece of the kind of the first. The cursor
    // stays where it is.
-   B32 was_good = Edit_PickedIsGood(app_state);
+   B32 was_good = EditScreen_PickedIsGood(app_state);
    if (params->picks && (params->adds || params->picks_all)) {
       if (!was_good) {
          // Typing in a piece, and Ctrl+click on another: both are picked,
          // as in other editors.
-         g_edit_view.picked_count = 0;
+         g_edit_screen_view.picked_count = 0;
          U64            target_slide = 0;
          Deck_PlaceKind target_kind = Deck_PlaceKind_Title;
          U64            target_idx = 0;
-         if (params->adds && !g_caret_view.focus_hidden && Look_Target(app_state, &target_slide, &target_kind, &target_idx) &&
+         if (params->adds && !g_caret_view.focus_hidden && TextStyle_Target(app_state, &target_slide, &target_kind, &target_idx) &&
              target_slide == app_state->slide_idx && !(target_kind == params->kind && target_idx == params->idx)) {
-            g_edit_view.picked_kinds[0] = target_kind;
-            g_edit_view.picked_idxs[0] = target_idx;
-            g_edit_view.picked_count = 1;
+            g_edit_screen_view.picked_kinds[0] = target_kind;
+            g_edit_screen_view.picked_idxs[0] = target_idx;
+            g_edit_screen_view.picked_count = 1;
          }
       }
       if (params->adds) {
-         S64 at = _Edit_PickedIndexOf(params->kind, params->idx);
+         S64 at = _EditScreen_PickedIndexOf(params->kind, params->idx);
          if (at >= 0) {
-            g_edit_view.picked_count -= 1;
-            for (U64 i = (U64)at; i < g_edit_view.picked_count; i += 1) {
-               g_edit_view.picked_kinds[i] = g_edit_view.picked_kinds[i + 1];
-               g_edit_view.picked_idxs[i] = g_edit_view.picked_idxs[i + 1];
+            g_edit_screen_view.picked_count -= 1;
+            for (U64 i = (U64)at; i < g_edit_screen_view.picked_count; i += 1) {
+               g_edit_screen_view.picked_kinds[i] = g_edit_screen_view.picked_kinds[i + 1];
+               g_edit_screen_view.picked_idxs[i] = g_edit_screen_view.picked_idxs[i + 1];
             }
-         } else if (g_edit_view.picked_count < VIEW_MAX_BOXES) {
-            g_edit_view.picked_kinds[g_edit_view.picked_count] = params->kind;
-            g_edit_view.picked_idxs[g_edit_view.picked_count] = params->idx;
-            g_edit_view.picked_count += 1;
+         } else if (g_edit_screen_view.picked_count < VIEW_MAX_BOXES) {
+            g_edit_screen_view.picked_kinds[g_edit_screen_view.picked_count] = params->kind;
+            g_edit_screen_view.picked_idxs[g_edit_screen_view.picked_count] = params->idx;
+            g_edit_screen_view.picked_count += 1;
          }
       } else {
-         Deck_PlaceKind kind = (g_edit_view.picked_count != 0) ? g_edit_view.picked_kinds[0] : params->kind;
+         Deck_PlaceKind kind = (g_edit_screen_view.picked_count != 0) ? g_edit_screen_view.picked_kinds[0] : params->kind;
          Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
-         g_edit_view.picked_count = 0;
-         for (U64 i = 0; i < g_edit_view.box_count && g_edit_view.picked_count < VIEW_MAX_BOXES; i += 1) {
-            View_Box* box = &g_edit_view.boxes[i];
+         g_edit_screen_view.picked_count = 0;
+         for (U64 i = 0; i < g_edit_screen_view.box_count && g_edit_screen_view.picked_count < VIEW_MAX_BOXES; i += 1) {
+            View_Box* box = &g_edit_screen_view.boxes[i];
             if (box->kind == kind && !(kind == Deck_PlaceKind_Picture && box->idx >= slide->picture_count)) {
-               g_edit_view.picked_kinds[g_edit_view.picked_count] = box->kind;
-               g_edit_view.picked_idxs[g_edit_view.picked_count] = box->idx;
-               g_edit_view.picked_count += 1;
+               g_edit_screen_view.picked_kinds[g_edit_screen_view.picked_count] = box->kind;
+               g_edit_screen_view.picked_idxs[g_edit_screen_view.picked_count] = box->idx;
+               g_edit_screen_view.picked_count += 1;
             }
          }
       }
       g_caret_view.focus_hidden = 0;
-      _Edit_PickedSnapshot(app_state);
+      _EditScreen_PickedSnapshot(app_state);
       return;
    }
 
    //- bgz: a plain press on one of several picked: they stay picked, to be
    // dragged together (place\place.c). Let go of with no drag, it alone is
    // (picks_only).
-   if (params->picks && !params->picks_only && was_good && g_edit_view.picked_count > 1 && _Edit_PickedIndexOf(params->kind, params->idx) >= 0) {
+   if (params->picks && !params->picks_only && was_good && g_edit_screen_view.picked_count > 1 && _EditScreen_PickedIndexOf(params->kind, params->idx) >= 0) {
       return;
    }
 
-   g_edit_view.picked_count = 0;
+   g_edit_screen_view.picked_count = 0;
    if (!Caret_Click(app_state, params->pos, params->keeps_mark)) {
-      S64 hit_idx = Edit_PreviewHitAt(params->pos);
+      S64 hit_idx = EditScreen_PreviewHitAt(params->pos);
       // Not a picture under a text box pressed where it has no words: the
       // press was the text box's.
-      if (hit_idx >= 0 && g_edit_view.hits[hit_idx].text_range.max <= editor->size &&
+      if (hit_idx >= 0 && g_edit_screen_view.hits[hit_idx].text_range.max <= editor->size &&
           !(params->picks && params->kind != Deck_PlaceKind_Picture)) {
-         View_Hit* hit = &g_edit_view.hits[hit_idx];
+         View_Hit* hit = &g_edit_screen_view.hits[hit_idx];
          Editor_SetCursor(editor, hit->text_range.max);
          editor->mark = hit->text_range.min;
          g_caret_view.focus_hidden = 0;
@@ -2896,152 +2896,152 @@ Edit_PreviewClick(App_State* app_state, StateOp_List* ops, Edit_PreviewClickOpPa
 
    // A text box a click made and left as it was goes, now that the cursor
    // is somewhere else - which it stays in.
-   _Edit_TakeOutNewBox(app_state);
+   _EditScreen_TakeOutNewBox(app_state);
 
    if (params->picks && !params->keeps_mark) {
-      g_edit_view.picked_kinds[0] = params->kind;
-      g_edit_view.picked_idxs[0] = params->idx;
-      g_edit_view.picked_count = 1;
-      _Edit_PickedSnapshot(app_state);
+      g_edit_screen_view.picked_kinds[0] = params->kind;
+      g_edit_screen_view.picked_idxs[0] = params->idx;
+      g_edit_screen_view.picked_count = 1;
+      _EditScreen_PickedSnapshot(app_state);
    }
 }
-STATE_OP(Edit_PreviewClick)
+STATE_OP(EditScreen_PreviewClick)
 
 // A piece of the preview's slide picked alone, the cursor left where it is:
 // a row of the Animations pane clicked. From the slide as it was last laid
 // out: nothing if the text has changed since.
 void
-Edit_PickPiece(App_State* app_state, StateOp_List* ops, Edit_PickPieceOpParams* params) {
+EditScreen_PickPiece(App_State* app_state, StateOp_List* ops, EditScreen_PickPieceOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || editor->edit_count != g_edit_view.hits_edit_count) {
+   if (editor == 0 || editor->edit_count != g_edit_screen_view.hits_edit_count) {
       return;
    }
-   _Edit_TakeOutNewBox(app_state);
-   g_edit_view.picked_kinds[0] = params->kind;
-   g_edit_view.picked_idxs[0] = params->idx;
-   g_edit_view.picked_count = 1;
-   _Edit_PickedSnapshot(app_state);
+   _EditScreen_TakeOutNewBox(app_state);
+   g_edit_screen_view.picked_kinds[0] = params->kind;
+   g_edit_screen_view.picked_idxs[0] = params->idx;
+   g_edit_screen_view.picked_count = 1;
+   _EditScreen_PickedSnapshot(app_state);
 }
-STATE_OP(Edit_PickPiece)
+STATE_OP(EditScreen_PickPiece)
 
 // A box drawn on the preview's slide where nothing is: a text box there
-// (_Edit_AddTextBox), at rect, in parts of the page. From the slide as it
+// (_EditScreen_AddTextBox), at rect, in parts of the page. From the slide as it
 // was last laid out: nothing if the text has changed since.
 void
-Edit_AddTextBox(App_State* app_state, StateOp_List* ops, Edit_AddTextBoxOpParams* params) {
+EditScreen_AddTextBox(App_State* app_state, StateOp_List* ops, EditScreen_AddTextBoxOpParams* params) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || editor->edit_count != g_edit_view.hits_edit_count) {
+   if (editor == 0 || editor->edit_count != g_edit_screen_view.hits_edit_count) {
       return;
    }
-   g_edit_view.picked_count = 0;
+   g_edit_screen_view.picked_count = 0;
    U64 slide_idx = app_state->slide_idx;
    // One made before and left as it was: this one is in its place.
-   if (g_edit_view.has_new_box) {
-      editor->cursor = editor->mark = g_edit_view.new_box_range.min;
-      _Edit_TakeOutNewBox(app_state);
+   if (g_edit_screen_view.has_new_box) {
+      editor->cursor = editor->mark = g_edit_screen_view.new_box_range.min;
+      _EditScreen_TakeOutNewBox(app_state);
    }
    FR_SyncDeck(app_state);
-   _Edit_AddTextBox(app_state, ops, slide_idx, params->rect);
+   _EditScreen_AddTextBox(app_state, ops, slide_idx, params->rect);
 }
-STATE_OP(Edit_AddTextBox)
+STATE_OP(EditScreen_AddTextBox)
 
 // Delete or Backspace with pieces picked whole: all of them taken out
-// (_Edit_DeletePieces).
+// (_EditScreen_DeletePieces).
 void
-Edit_DeletePiece(App_State* app_state, StateOp_List* ops) {
+EditScreen_DeletePiece(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !Edit_PickedIsGood(app_state)) {
+   if (editor == 0 || !EditScreen_PickedIsGood(app_state)) {
       return;
    }
-   U64 count = g_edit_view.picked_count;
-   g_edit_view.picked_count = 0;
+   U64 count = g_edit_screen_view.picked_count;
+   g_edit_screen_view.picked_count = 0;
    FR_SyncDeck(app_state);
-   if (_Edit_DeletePieces(app_state, g_edit_view.picked_slide_idx, g_edit_view.picked_kinds, g_edit_view.picked_idxs, count)) {
-      String8 what = (count == 1) ? _Edit_PieceName(g_edit_view.picked_kinds[0])
+   if (_EditScreen_DeletePieces(app_state, g_edit_screen_view.picked_slide_idx, g_edit_screen_view.picked_kinds, g_edit_screen_view.picked_idxs, count)) {
+      String8 what = (count == 1) ? _EditScreen_PieceName(g_edit_screen_view.picked_kinds[0])
                                   : PushStr8F(ops->arena, "%llu pieces", (unsigned long long)count);
       StateOp_App_Notice(ops)->notice = PushStr8F(ops->arena, "%S taken out. Ctrl+Z brings %s back", what, (count == 1) ? "it" : "them");
    }
 }
-STATE_OP_NO_PARAMS(Edit_DeletePiece)
+STATE_OP_NO_PARAMS(EditScreen_DeletePiece)
 
 // Ctrl+C, or Ctrl+X with is_cut, with pieces picked whole: copied, as
-// pieces (g_edit_view.clip) and as their lines on the system's clipboard -
+// pieces (g_edit_screen_view.clip) and as their lines on the system's clipboard -
 // and with is_cut taken out.
 void
-Edit_CopyPieces(App_State* app_state, StateOp_List* ops, Edit_CopyPiecesOpParams* params) {
+EditScreen_CopyPieces(App_State* app_state, StateOp_List* ops, EditScreen_CopyPiecesOpParams* params) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !Edit_PickedIsGood(app_state)) {
+   if (editor == 0 || !EditScreen_PickedIsGood(app_state)) {
       return;
    }
    FR_SyncDeck(app_state);
-   if (g_edit_view.clip_arena == 0) {
-      g_edit_view.clip_arena = ArenaAlloc();
+   if (g_edit_screen_view.clip_arena == 0) {
+      g_edit_screen_view.clip_arena = ArenaAlloc();
    }
-   ArenaClear(g_edit_view.clip_arena);
-   g_edit_view.clip_count = _Edit_ClipFromPicked(g_edit_view.clip_arena, app_state, g_edit_view.clip);
-   g_edit_view.clip_slide_idx = app_state->slide_idx;
-   g_edit_view.clip_paste_count = 0;
-   if (g_edit_view.clip_count == 0) {
+   ArenaClear(g_edit_screen_view.clip_arena);
+   g_edit_screen_view.clip_count = _EditScreen_ClipFromPicked(g_edit_screen_view.clip_arena, app_state, g_edit_screen_view.clip);
+   g_edit_screen_view.clip_slide_idx = app_state->slide_idx;
+   g_edit_screen_view.clip_paste_count = 0;
+   if (g_edit_screen_view.clip_count == 0) {
       return;
    }
 
    // Their lines, as text: pasted anywhere else, they are what was copied.
    String8List lines = {0};
-   for (U64 i = 0; i < g_edit_view.clip_count; i += 1) {
-      Str8ListPush(g_edit_view.clip_arena, &lines, g_edit_view.clip[i].lines);
+   for (U64 i = 0; i < g_edit_screen_view.clip_count; i += 1) {
+      Str8ListPush(g_edit_screen_view.clip_arena, &lines, g_edit_screen_view.clip[i].lines);
    }
-   g_edit_view.clip_text = Str8ListJoin(g_edit_view.clip_arena, &lines, 0);
-   Core_WM_SetClipboardText(g_edit_view.clip_text);
+   g_edit_screen_view.clip_text = Str8ListJoin(g_edit_screen_view.clip_arena, &lines, 0);
+   Core_WM_SetClipboardText(g_edit_screen_view.clip_text);
 
-   U64 count = g_edit_view.clip_count;
+   U64 count = g_edit_screen_view.clip_count;
    if (params->is_cut) {
-      U64 picked = g_edit_view.picked_count;
-      g_edit_view.picked_count = 0;
-      _Edit_DeletePieces(app_state, app_state->slide_idx, g_edit_view.picked_kinds, g_edit_view.picked_idxs, picked);
+      U64 picked = g_edit_screen_view.picked_count;
+      g_edit_screen_view.picked_count = 0;
+      _EditScreen_DeletePieces(app_state, app_state->slide_idx, g_edit_screen_view.picked_kinds, g_edit_screen_view.picked_idxs, picked);
       // Pasted back on this slide, it goes where it was.
-      g_edit_view.clip_paste_count = (U64)-1;
+      g_edit_screen_view.clip_paste_count = (U64)-1;
    }
    StateOp_App_Notice(ops)->notice = PushStr8F(ops->arena, "%s %llu piece%s. Ctrl+V pastes %s", params->is_cut ? "Cut" : "Copied",
                                                (unsigned long long)count, (count == 1) ? "" : "s", (count == 1) ? "it" : "them");
 }
-STATE_OP(Edit_CopyPieces)
+STATE_OP(EditScreen_CopyPieces)
 
 // Ctrl+V, with the clipboard as copying the pieces left it: they go on the
 // slide showing, and are picked.
 void
-Edit_PastePieces(App_State* app_state, StateOp_List* ops) {
+EditScreen_PastePieces(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || g_edit_view.clip_count == 0) {
+   if (editor == 0 || g_edit_screen_view.clip_count == 0) {
       return;
    }
    FR_SyncDeck(app_state);
    U64 slide_idx = app_state->slide_idx;
    F32 offset = 0;
-   if (slide_idx == g_edit_view.clip_slide_idx) {
-      g_edit_view.clip_paste_count += 1; // from -1 after a cut: 0, where it was
-      offset = _EDIT_PASTE_STEP * (F32)g_edit_view.clip_paste_count;
+   if (slide_idx == g_edit_screen_view.clip_slide_idx) {
+      g_edit_screen_view.clip_paste_count += 1; // from -1 after a cut: 0, where it was
+      offset = _EDIT_SCREEN_PASTE_STEP * (F32)g_edit_screen_view.clip_paste_count;
    }
-   _Edit_PastePieces(app_state, ops, slide_idx, g_edit_view.clip, g_edit_view.clip_count, offset, 0);
+   _EditScreen_PastePieces(app_state, ops, slide_idx, g_edit_screen_view.clip, g_edit_screen_view.clip_count, offset, 0);
 }
-STATE_OP_NO_PARAMS(Edit_PastePieces)
+STATE_OP_NO_PARAMS(EditScreen_PastePieces)
 
 // Ctrl+D with pieces picked whole: a copy of them a little down and right,
 // picked in their place. The clipboard is left as it is.
 void
-Edit_DuplicatePieces(App_State* app_state, StateOp_List* ops) {
+EditScreen_DuplicatePieces(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !Edit_PickedIsGood(app_state)) {
+   if (editor == 0 || !EditScreen_PickedIsGood(app_state)) {
       return;
    }
    FR_SyncDeck(app_state);
    Temp            scratch = ScratchBegin(0, 0);
-   Edit_ClipPiece* pieces = PushArray(scratch.arena, Edit_ClipPiece, VIEW_MAX_BOXES);
-   U64             count = _Edit_ClipFromPicked(scratch.arena, app_state, pieces);
-   _Edit_PastePieces(app_state, ops, app_state->slide_idx, pieces, count, _EDIT_PASTE_STEP, 0);
+   EditScreen_ClipPiece* pieces = PushArray(scratch.arena, EditScreen_ClipPiece, VIEW_MAX_BOXES);
+   U64             count = _EditScreen_ClipFromPicked(scratch.arena, app_state, pieces);
+   _EditScreen_PastePieces(app_state, ops, app_state->slide_idx, pieces, count, _EDIT_SCREEN_PASTE_STEP, 0);
    ScratchEnd(scratch);
 }
-STATE_OP_NO_PARAMS(Edit_DuplicatePieces)
+STATE_OP_NO_PARAMS(EditScreen_DuplicatePieces)
 
 // Ctrl+Shift+] and Ctrl+Shift+[ with pieces picked whole: in front of the
 // slide's other pieces, or with to_back behind them.
@@ -3050,13 +3050,13 @@ STATE_OP_NO_PARAMS(Edit_DuplicatePieces)
 // pictures and blocks are one stack, each drawn over those whose lines
 // are before its own, and the title over them all. So a piece is brought
 // to the front by moving its lines to the end of the slide's, and sent to
-// the back by moving them to its start (_Edit_PastePieces) - a picture
+// the back by moving them to its start (_EditScreen_PastePieces) - a picture
 // over a text box as well as a text box over a picture. The title's place
 // is its own. A block with no @place line gets one, where it is.
 void
-Edit_OrderPieces(App_State* app_state, StateOp_List* ops, Edit_OrderPiecesOpParams* params) {
+EditScreen_OrderPieces(App_State* app_state, StateOp_List* ops, EditScreen_OrderPiecesOpParams* params) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !Edit_PickedIsGood(app_state) || !Place_BoxesAreGood(app_state)) {
+   if (editor == 0 || !EditScreen_PickedIsGood(app_state) || !Place_BoxesAreGood(app_state)) {
       return;
    }
    FR_SyncDeck(app_state);
@@ -3064,56 +3064,56 @@ Edit_OrderPieces(App_State* app_state, StateOp_List* ops, Edit_OrderPiecesOpPara
    // Not the title. And in the order they are in now, which they keep
    // among themselves.
    U64 count = 0;
-   for (U64 i = 0; i < g_edit_view.picked_count; i += 1) {
-      if (g_edit_view.picked_kinds[i] != Deck_PlaceKind_Title) {
-         g_edit_view.picked_kinds[count] = g_edit_view.picked_kinds[i];
-         g_edit_view.picked_idxs[count] = g_edit_view.picked_idxs[i];
+   for (U64 i = 0; i < g_edit_screen_view.picked_count; i += 1) {
+      if (g_edit_screen_view.picked_kinds[i] != Deck_PlaceKind_Title) {
+         g_edit_screen_view.picked_kinds[count] = g_edit_screen_view.picked_kinds[i];
+         g_edit_screen_view.picked_idxs[count] = g_edit_screen_view.picked_idxs[i];
          count += 1;
       }
    }
-   g_edit_view.picked_count = count;
+   g_edit_screen_view.picked_count = count;
    if (count == 0) {
       StateOp_App_Notice(ops)->notice = Str8Lit("The title is always on top: its line starts the slide");
       return;
    }
    for (U64 i = 1; i < count; i += 1) {
       for (U64 k = i; k > 0; k -= 1) {
-         B32 is_after = (g_edit_view.picked_kinds[k - 1] > g_edit_view.picked_kinds[k] ||
-                         (g_edit_view.picked_kinds[k - 1] == g_edit_view.picked_kinds[k] &&
-                          g_edit_view.picked_idxs[k - 1] > g_edit_view.picked_idxs[k]));
+         B32 is_after = (g_edit_screen_view.picked_kinds[k - 1] > g_edit_screen_view.picked_kinds[k] ||
+                         (g_edit_screen_view.picked_kinds[k - 1] == g_edit_screen_view.picked_kinds[k] &&
+                          g_edit_screen_view.picked_idxs[k - 1] > g_edit_screen_view.picked_idxs[k]));
          if (!is_after) {
             break;
          }
-         Deck_PlaceKind kind = g_edit_view.picked_kinds[k - 1];
-         U64            idx = g_edit_view.picked_idxs[k - 1];
-         g_edit_view.picked_kinds[k - 1] = g_edit_view.picked_kinds[k];
-         g_edit_view.picked_idxs[k - 1] = g_edit_view.picked_idxs[k];
-         g_edit_view.picked_kinds[k] = kind;
-         g_edit_view.picked_idxs[k] = idx;
+         Deck_PlaceKind kind = g_edit_screen_view.picked_kinds[k - 1];
+         U64            idx = g_edit_screen_view.picked_idxs[k - 1];
+         g_edit_screen_view.picked_kinds[k - 1] = g_edit_screen_view.picked_kinds[k];
+         g_edit_screen_view.picked_idxs[k - 1] = g_edit_screen_view.picked_idxs[k];
+         g_edit_screen_view.picked_kinds[k] = kind;
+         g_edit_screen_view.picked_idxs[k] = idx;
       }
    }
 
    Temp            scratch = ScratchBegin(0, 0);
-   Edit_ClipPiece* pieces = PushArray(scratch.arena, Edit_ClipPiece, VIEW_MAX_BOXES);
-   U64             clip_count = _Edit_ClipFromPicked(scratch.arena, app_state, pieces);
+   EditScreen_ClipPiece* pieces = PushArray(scratch.arena, EditScreen_ClipPiece, VIEW_MAX_BOXES);
+   U64             clip_count = _EditScreen_ClipFromPicked(scratch.arena, app_state, pieces);
    if (clip_count == count) {
       Deck_PlaceKind kinds[VIEW_MAX_BOXES];
       U64            idxs[VIEW_MAX_BOXES];
-      MemoryCopy(kinds, g_edit_view.picked_kinds, sizeof(kinds));
-      MemoryCopy(idxs, g_edit_view.picked_idxs, sizeof(idxs));
+      MemoryCopy(kinds, g_edit_screen_view.picked_kinds, sizeof(kinds));
+      MemoryCopy(idxs, g_edit_screen_view.picked_idxs, sizeof(idxs));
       U64 slide_idx = app_state->slide_idx;
       U64 undo_before = editor->undo_count;
-      g_edit_view.picked_count = 0;
-      if (_Edit_DeletePieces(app_state, slide_idx, kinds, idxs, count)) {
+      g_edit_screen_view.picked_count = 0;
+      if (_EditScreen_DeletePieces(app_state, slide_idx, kinds, idxs, count)) {
          FR_SyncDeck(app_state);
-         _Edit_PastePieces(app_state, ops, slide_idx, pieces, clip_count, 0, params->to_back);
+         _EditScreen_PastePieces(app_state, ops, slide_idx, pieces, clip_count, 0, params->to_back);
          Editor_JoinUndoSince(editor, undo_before);
          StateOp_App_Notice(ops)->notice = params->to_back ? Str8Lit("Sent to the back") : Str8Lit("Brought to the front");
       }
    }
    ScratchEnd(scratch);
 }
-STATE_OP(Edit_OrderPieces)
+STATE_OP(EditScreen_OrderPieces)
 
 // The right-click menu's "Set as background" and "Remove background". A
 // slide's background is the picture-behind layout's picture (deck's
@@ -3124,7 +3124,7 @@ STATE_OP(Edit_OrderPieces)
 // removes: the @layout line taken out, and the picture is an ordinary one
 // where it is. Either is one step to undo.
 void
-Edit_SetBackground(App_State* app_state, StateOp_List* ops, Edit_SetBackgroundOpParams* params) {
+EditScreen_SetBackground(App_State* app_state, StateOp_List* ops, EditScreen_SetBackgroundOpParams* params) {
    Editor_Editor* editor = app_state->editor;
    if (editor == 0) {
       return;
@@ -3139,28 +3139,28 @@ Edit_SetBackground(App_State* app_state, StateOp_List* ops, Edit_SetBackgroundOp
    if (params->removes) {
       Deck_Slide* slide = &deck->slides[slide_idx];
       if (Deck_BackgroundOf(slide) != max_U64 && slide->has_layout_line) {
-         Edit_TakeOutLine(editor, slide->layout_line);
+         EditScreen_TakeOutLine(editor, slide->layout_line);
          StateOp_App_Notice(ops)->notice = Str8Lit("The background is an ordinary picture again");
       }
    } else {
-      B32 is_picked = (g_edit_view.picked_count == 1 && g_edit_view.picked_kinds[0] == Deck_PlaceKind_Picture &&
-                       g_edit_view.picked_idxs[0] == params->idx && params->idx < deck->slides[slide_idx].picture_count);
+      B32 is_picked = (g_edit_screen_view.picked_count == 1 && g_edit_screen_view.picked_kinds[0] == Deck_PlaceKind_Picture &&
+                       g_edit_screen_view.picked_idxs[0] == params->idx && params->idx < deck->slides[slide_idx].picture_count);
       if (!is_picked) {
          return;
       }
       if (params->idx != 0) {
-         Edit_OrderPiecesOpParams to_back = {1};
-         Edit_OrderPieces(app_state, ops, &to_back);
+         EditScreen_OrderPiecesOpParams to_back = {1};
+         EditScreen_OrderPieces(app_state, ops, &to_back);
          FR_SyncDeck(app_state);
       }
-      _Edit_WriteLayout(editor, app_state->deck, slide_idx, Deck_Layout_PictureBehind);
+      _EditScreen_WriteLayout(editor, app_state->deck, slide_idx, Deck_Layout_PictureBehind);
       Editor_JoinUndoSince(editor, undo_before);
-      g_edit_view.picked_count = 0;
+      g_edit_screen_view.picked_count = 0;
       StateOp_App_Notice(ops)->notice = Str8Lit("Set as the slide's background: right-click the slide's open space to remove it");
    }
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetBackground)
+STATE_OP(EditScreen_SetBackground)
 
 // Ctrl+Shift+N with pieces picked whole: they are taken off the slide - a
 // board, most often - and written as a slide of their own at the deck's
@@ -3170,22 +3170,22 @@ STATE_OP(Edit_SetBackground)
 // @box of it. They keep their sizes and colours, and not their places:
 // the new slide's layout puts them. One step to undo.
 void
-Edit_LiftPieces(App_State* app_state, StateOp_List* ops) {
+EditScreen_LiftPieces(App_State* app_state, StateOp_List* ops) {
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || !Edit_PickedIsGood(app_state) || !Place_BoxesAreGood(app_state)) {
+   if (editor == 0 || !EditScreen_PickedIsGood(app_state) || !Place_BoxesAreGood(app_state)) {
       return;
    }
    FR_SyncDeck(app_state);
    Temp            scratch = ScratchBegin(0, 0);
-   Edit_ClipPiece* pieces = PushArray(scratch.arena, Edit_ClipPiece, VIEW_MAX_BOXES);
-   U64             count = _Edit_ClipFromPicked(scratch.arena, app_state, pieces);
+   EditScreen_ClipPiece* pieces = PushArray(scratch.arena, EditScreen_ClipPiece, VIEW_MAX_BOXES);
+   U64             count = _EditScreen_ClipFromPicked(scratch.arena, app_state, pieces);
 
    // The new slide's lines: the blocks, then the pictures.
    String8List added = {0};
    Str8ListPush(scratch.arena, &added, Str8Lit("@slide\n"));
    B32 has_block = 0;
    for (U64 i = 0; i < count; i += 1) {
-      Edit_ClipPiece* piece = &pieces[i];
+      EditScreen_ClipPiece* piece = &pieces[i];
       if (piece->is_picture) {
          continue;
       }
@@ -3224,12 +3224,12 @@ Edit_LiftPieces(App_State* app_state, StateOp_List* ops) {
 
    Deck_PlaceKind kinds[VIEW_MAX_BOXES];
    U64            idxs[VIEW_MAX_BOXES];
-   MemoryCopy(kinds, g_edit_view.picked_kinds, sizeof(kinds));
-   MemoryCopy(idxs, g_edit_view.picked_idxs, sizeof(idxs));
-   U64 picked = g_edit_view.picked_count;
+   MemoryCopy(kinds, g_edit_screen_view.picked_kinds, sizeof(kinds));
+   MemoryCopy(idxs, g_edit_screen_view.picked_idxs, sizeof(idxs));
+   U64 picked = g_edit_screen_view.picked_count;
    U64 undo_before = editor->undo_count;
-   g_edit_view.picked_count = 0;
-   if (count != 0 && count == picked && _Edit_DeletePieces(app_state, app_state->slide_idx, kinds, idxs, picked)) {
+   g_edit_screen_view.picked_count = 0;
+   if (count != 0 && count == picked && _EditScreen_DeletePieces(app_state, app_state->slide_idx, kinds, idxs, picked)) {
       // Under the text's last line with anything on it, an empty line
       // between. The cursor stays where taking the pieces out left it: on
       // the board, for the next.
@@ -3239,7 +3239,7 @@ Edit_LiftPieces(App_State* app_state, StateOp_List* ops) {
          end -= 1;
       }
       String8 joined = PushStr8F(scratch.arena, "%s%S", (end != 0) ? "\n\n" : "", body);
-      _Edit_ReplaceKeepingCursor(editor, end, text.size, joined);
+      _EditScreen_ReplaceKeepingCursor(editor, end, text.size, joined);
       Editor_JoinUndoSince(editor, undo_before);
       FR_SyncDeck(app_state);
       StateOp_App_Notice(ops)->notice = PushStr8F(ops->arena, "Moved to a new slide, the deck's last: slide %llu",
@@ -3247,40 +3247,40 @@ Edit_LiftPieces(App_State* app_state, StateOp_List* ops) {
    }
    ScratchEnd(scratch);
 }
-STATE_OP_NO_PARAMS(Edit_LiftPieces)
+STATE_OP_NO_PARAMS(EditScreen_LiftPieces)
 
 // A drag on the slide's open space: every piece the box drawn touches is
 // picked whole - in place of those picked already, or with adds (Shift)
 // with them. rect: in pixels, of the slide as it was last laid out -
 // nothing if the text has changed since.
 void
-Edit_PickRect(App_State* app_state, StateOp_List* ops, Edit_PickRectOpParams* params) {
+EditScreen_PickRect(App_State* app_state, StateOp_List* ops, EditScreen_PickRectOpParams* params) {
    UnusedVariable(ops);
    Editor_Editor* editor = app_state->editor;
-   if (editor == 0 || editor->edit_count != g_edit_view.hits_edit_count || app_state->slide_idx >= app_state->deck->slide_count) {
+   if (editor == 0 || editor->edit_count != g_edit_screen_view.hits_edit_count || app_state->slide_idx >= app_state->deck->slide_count) {
       return;
    }
-   if (!Edit_PickedIsGood(app_state) || !params->adds) {
-      g_edit_view.picked_count = 0;
+   if (!EditScreen_PickedIsGood(app_state) || !params->adds) {
+      g_edit_screen_view.picked_count = 0;
    }
    Deck_Slide* slide = &app_state->deck->slides[app_state->slide_idx];
    Rng2F32     rect = params->rect;
-   for (U64 i = 0; i < g_edit_view.box_count && g_edit_view.picked_count < VIEW_MAX_BOXES; i += 1) {
-      View_Box* box = &g_edit_view.boxes[i];
+   for (U64 i = 0; i < g_edit_screen_view.box_count && g_edit_screen_view.picked_count < VIEW_MAX_BOXES; i += 1) {
+      View_Box* box = &g_edit_screen_view.boxes[i];
       B32 touches = (box->rect.min.x < rect.max.x && box->rect.max.x > rect.min.x && box->rect.min.y < rect.max.y &&
                      box->rect.max.y > rect.min.y);
       if (!touches || (box->kind == Deck_PlaceKind_Picture && box->idx >= slide->picture_count) ||
-          _Edit_PickedIndexOf(box->kind, box->idx) >= 0) {
+          _EditScreen_PickedIndexOf(box->kind, box->idx) >= 0) {
          continue;
       }
-      g_edit_view.picked_kinds[g_edit_view.picked_count] = box->kind;
-      g_edit_view.picked_idxs[g_edit_view.picked_count] = box->idx;
-      g_edit_view.picked_count += 1;
+      g_edit_screen_view.picked_kinds[g_edit_screen_view.picked_count] = box->kind;
+      g_edit_screen_view.picked_idxs[g_edit_screen_view.picked_count] = box->idx;
+      g_edit_screen_view.picked_count += 1;
    }
    g_caret_view.focus_hidden = 0;
-   _Edit_PickedSnapshot(app_state);
+   _EditScreen_PickedSnapshot(app_state);
 }
-STATE_OP(Edit_PickRect)
+STATE_OP(EditScreen_PickRect)
 
 
 ////////////////////////////////
@@ -3296,7 +3296,7 @@ STATE_OP(Edit_PickRect)
 // How a picture is turned and mirrored, as one number: its quarter turns,
 // +4 mirrored left to right, +8 top to bottom (its @rotate, its @flip).
 PRIVATE U32
-_Edit_TurnCode(Deck_Picture* picture) {
+_EditScreen_TurnCode(Deck_Picture* picture) {
    U32 code = Deck_PictureTurns(picture);
    if (picture->has_flip) {
       code |= (picture->flip_x ? 4u : 0u) | (picture->flip_y ? 8u : 0u);
@@ -3308,13 +3308,13 @@ _Edit_TurnCode(Deck_Picture* picture) {
 // parts of it - 0,0 its top left - as the same point of the picture as the
 // file has it, and back.
 PRIVATE Vec2F32
-_Edit_FileFromShown(Vec2F32 p, U32 code) {
+_EditScreen_FileFromShown(Vec2F32 p, U32 code) {
    if (code & 4) p.x = 1.0f - p.x;
    if (code & 8) p.y = 1.0f - p.y;
    return Deck_FileFromTurned(p, code & 3);
 }
 PRIVATE Vec2F32
-_Edit_ShownFromFile(Vec2F32 p, U32 code) {
+_EditScreen_ShownFromFile(Vec2F32 p, U32 code) {
    Vec2F32 result = Deck_TurnedFromFile(p, code & 3);
    if (code & 4) result.x = 1.0f - result.x;
    if (code & 8) result.y = 1.0f - result.y;
@@ -3323,20 +3323,20 @@ _Edit_ShownFromFile(Vec2F32 p, U32 code) {
 
 // A rect of parts, the same way: its corners through, then which is which.
 PRIVATE Rng2F32
-_Edit_RectThroughTurns(Rng2F32 rect, U32 turns, B32 to_file) {
-   Vec2F32 a = to_file ? _Edit_FileFromShown(rect.min, turns) : _Edit_ShownFromFile(rect.min, turns);
-   Vec2F32 b = to_file ? _Edit_FileFromShown(rect.max, turns) : _Edit_ShownFromFile(rect.max, turns);
+_EditScreen_RectThroughTurns(Rng2F32 rect, U32 turns, B32 to_file) {
+   Vec2F32 a = to_file ? _EditScreen_FileFromShown(rect.min, turns) : _EditScreen_ShownFromFile(rect.min, turns);
+   Vec2F32 b = to_file ? _EditScreen_FileFromShown(rect.max, turns) : _EditScreen_ShownFromFile(rect.max, turns);
    return R2F32P(Min(a.x, b.x), Min(a.y, b.y), Max(a.x, b.x), Max(a.y, b.y));
 }
 
 // Where the preview last drew the slide's idx-th picture, in pixels: 0 if
 // it did not.
 PRIVATE B32
-_Edit_PictureDrawn(U64 idx, Rng2F32* rect_out) {
+_EditScreen_PictureDrawn(U64 idx, Rng2F32* rect_out) {
    B32 result = 0;
-   for (U64 k = 0; k < g_edit_view.box_count && !result; k += 1) {
-      if (g_edit_view.boxes[k].kind == Deck_PlaceKind_Picture && g_edit_view.boxes[k].idx == idx) {
-         *rect_out = g_edit_view.boxes[k].rect;
+   for (U64 k = 0; k < g_edit_screen_view.box_count && !result; k += 1) {
+      if (g_edit_screen_view.boxes[k].kind == Deck_PlaceKind_Picture && g_edit_screen_view.boxes[k].idx == idx) {
+         *rect_out = g_edit_screen_view.boxes[k].rect;
          result = 1;
       }
    }
@@ -3345,8 +3345,8 @@ _Edit_PictureDrawn(U64 idx, Rng2F32* rect_out) {
 
 // A rect in pixels on the preview's page, in parts of the page.
 PRIVATE Rng2F32
-_Edit_PageParts(Rng2F32 rect) {
-   Rng2F32 page = g_edit_view.page;
+_EditScreen_PageParts(Rng2F32 rect) {
+   Rng2F32 page = g_edit_screen_view.page;
    Vec2F32 dim = Dim2F32(page);
    Rng2F32 result = {0};
    if (dim.x > 0 && dim.y > 0) {
@@ -3359,7 +3359,7 @@ _Edit_PageParts(Rng2F32 rect) {
 // Where all of the picture would be, in pixels, with the part it shows now
 // where it was drawn (drawn): crop is that part, in parts of it as shown.
 PRIVATE Rng2F32
-_Edit_WholeFromKept(Rng2F32 drawn, Rng2F32 keep) {
+_EditScreen_WholeFromKept(Rng2F32 drawn, Rng2F32 keep) {
    Vec2F32 keep_dim = Dim2F32(keep);
    F32     w = Dim2F32(drawn).x / Max(keep_dim.x, DECK_CROP_MIN);
    F32     h = Dim2F32(drawn).y / Max(keep_dim.y, DECK_CROP_MIN);
@@ -3371,7 +3371,7 @@ _Edit_WholeFromKept(Rng2F32 drawn, Rng2F32 keep) {
 // The picture's @place line written as place, for an op that has written
 // another of its lines already: the deck read again first.
 PRIVATE void
-_Edit_WritePicturePlace(App_State* app_state, U64 idx, Rng2F32 place) {
+_EditScreen_WritePicturePlace(App_State* app_state, U64 idx, Rng2F32 place) {
    FR_SyncDeck(app_state);
    Deck_Deck* deck = app_state->deck;
    if (app_state->slide_idx >= deck->slide_count || idx >= deck->slides[app_state->slide_idx].picture_count) {
@@ -3382,7 +3382,7 @@ _Edit_WritePicturePlace(App_State* app_state, U64 idx, Rng2F32 place) {
    Temp          scratch = ScratchBegin(0, 0);
    String8 line = PushStr8F(scratch.arena, "@place picture %.3f %.3f %.3f %.3f", place.min.x, place.min.y, place.max.x - place.min.x,
                             place.max.y - place.min.y);
-   Edit_PutLineFor(app_state->editor, slide, Deck_PlaceKind_Picture, idx, picture->place.has_line, picture->place.line, line);
+   EditScreen_PutLineFor(app_state->editor, slide, Deck_PlaceKind_Picture, idx, picture->place.has_line, picture->place.line, line);
    ScratchEnd(scratch);
 }
 
@@ -3390,7 +3390,7 @@ _Edit_WritePicturePlace(App_State* app_state, U64 idx, Rng2F32 place) {
 // and cropped - a file's, not a shape or a sound - after the deck is read
 // again.
 PRIVATE Deck_Picture*
-_Edit_CroppablePicture(App_State* app_state, U64 idx) {
+_EditScreen_CroppablePicture(App_State* app_state, U64 idx) {
    Deck_Picture* result = 0;
    FR_SyncDeck(app_state);
    Deck_Deck* deck = app_state->deck;
@@ -3406,131 +3406,131 @@ _Edit_CroppablePicture(App_State* app_state, U64 idx) {
 // The picture's @rotate line written, over the one it has, or at 0 taken
 // out, and its @place line with has_place: one step to undo.
 void
-Edit_SetTurns(App_State* app_state, StateOp_List* ops, Edit_SetTurnsOpParams* params) {
+EditScreen_SetTurns(App_State* app_state, StateOp_List* ops, EditScreen_SetTurnsOpParams* params) {
    UnusedVariable(ops);
-   Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
+   Deck_Picture* picture = _EditScreen_CroppablePicture(app_state, params->idx);
    if (picture == 0 || Video_NameIsVideo(picture->path) || Video_NameIsMovingPicture(picture->path)) {
       return;
    }
    Editor_Editor* editor = app_state->editor;
    Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
-   B32            was_picked = Edit_PickedIsGood(app_state);
+   B32            was_picked = EditScreen_PickedIsGood(app_state);
    U64            undo_before = editor->undo_count;
    if ((params->turns & 3) == 0) {
       if (picture->has_turns) {
-         Edit_TakeOutLine(editor, picture->turns_line);
+         EditScreen_TakeOutLine(editor, picture->turns_line);
       }
    } else {
       Temp    scratch = ScratchBegin(0, 0);
       String8 line = PushStr8F(scratch.arena, "@rotate picture %u", (params->turns & 3) * 90);
-      Edit_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_turns, picture->turns_line, line);
+      EditScreen_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_turns, picture->turns_line, line);
       ScratchEnd(scratch);
    }
    if (params->has_place) {
-      _Edit_WritePicturePlace(app_state, params->idx, params->place);
+      _EditScreen_WritePicturePlace(app_state, params->idx, params->place);
    }
    Editor_JoinUndoSince(editor, undo_before);
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetTurns)
+STATE_OP(EditScreen_SetTurns)
 
 // The picture's @flip line written, over the one it has, or taken out: one
 // step to undo. Its shape is as it was, so its @place too.
 void
-Edit_SetFlip(App_State* app_state, StateOp_List* ops, Edit_SetFlipOpParams* params) {
+EditScreen_SetFlip(App_State* app_state, StateOp_List* ops, EditScreen_SetFlipOpParams* params) {
    UnusedVariable(ops);
-   Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
+   Deck_Picture* picture = _EditScreen_CroppablePicture(app_state, params->idx);
    if (picture == 0) {
       return;
    }
    Editor_Editor* editor = app_state->editor;
    Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
-   B32            was_picked = Edit_PickedIsGood(app_state);
+   B32            was_picked = EditScreen_PickedIsGood(app_state);
    if (!params->flip_x && !params->flip_y) {
       if (picture->has_flip) {
-         Edit_TakeOutLine(editor, picture->flip_line);
+         EditScreen_TakeOutLine(editor, picture->flip_line);
       }
    } else {
       String8 line = (params->flip_x && params->flip_y) ? Str8Lit("@flip picture across down")
                      : params->flip_x                   ? Str8Lit("@flip picture across")
                                                         : Str8Lit("@flip picture down");
-      Edit_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_flip, picture->flip_line, line);
+      EditScreen_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_flip, picture->flip_line, line);
    }
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetFlip)
+STATE_OP(EditScreen_SetFlip)
 
 // The picture's @crop line written, over the one it has, or taken out, and
 // its @place line with has_place: one step to undo.
 void
-Edit_SetCrop(App_State* app_state, StateOp_List* ops, Edit_SetCropOpParams* params) {
+EditScreen_SetCrop(App_State* app_state, StateOp_List* ops, EditScreen_SetCropOpParams* params) {
    UnusedVariable(ops);
-   Deck_Picture* picture = _Edit_CroppablePicture(app_state, params->idx);
+   Deck_Picture* picture = _EditScreen_CroppablePicture(app_state, params->idx);
    if (picture == 0) {
       return;
    }
    Editor_Editor* editor = app_state->editor;
    Deck_Slide*    slide = &app_state->deck->slides[app_state->slide_idx];
-   B32            was_picked = Edit_PickedIsGood(app_state);
+   B32            was_picked = EditScreen_PickedIsGood(app_state);
    U64            undo_before = editor->undo_count;
    if (!params->has_crop) {
       if (picture->has_crop) {
-         Edit_TakeOutLine(editor, picture->crop_line);
+         EditScreen_TakeOutLine(editor, picture->crop_line);
       }
    } else {
       Rng2F32 crop = params->crop;
       Temp    scratch = ScratchBegin(0, 0);
       String8 line = PushStr8F(scratch.arena, "@crop picture %.3f %.3f %.3f %.3f", crop.min.x, crop.min.y, crop.max.x - crop.min.x,
                                crop.max.y - crop.min.y);
-      Edit_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_crop, picture->crop_line, line);
+      EditScreen_PutLineFor(editor, slide, Deck_PlaceKind_Picture, params->idx, picture->has_crop, picture->crop_line, line);
       ScratchEnd(scratch);
    }
    if (params->has_place) {
-      _Edit_WritePicturePlace(app_state, params->idx, params->place);
+      _EditScreen_WritePicturePlace(app_state, params->idx, params->place);
    }
    Editor_JoinUndoSince(editor, undo_before);
-   Edit_KeepPicked(app_state, was_picked);
+   EditScreen_KeepPicked(app_state, was_picked);
    editor->last_input_us = NowTimeUS();
 }
-STATE_OP(Edit_SetCrop)
+STATE_OP(EditScreen_SetCrop)
 
 // Crop mode: the picture drawn whole at crop_full, its @crop off, on every
 // drawing of the slide - drawn, a copy of slide_idx made to be drawn - as a
 // piece being dragged is (place\place.c). Nothing is written until crop mode
 // is done.
 PRIVATE void
-_Edit_PutCrop(U64 slide_idx, Deck_Slide* drawn) {
-   if (g_edit_view.crop_open && slide_idx == g_edit_view.crop_slide_idx && g_edit_view.crop_idx < drawn->picture_count) {
-      Deck_Picture* picture = &drawn->pictures[g_edit_view.crop_idx];
+_EditScreen_PutCrop(U64 slide_idx, Deck_Slide* drawn) {
+   if (g_edit_screen_view.crop_open && slide_idx == g_edit_screen_view.crop_slide_idx && g_edit_screen_view.crop_idx < drawn->picture_count) {
+      Deck_Picture* picture = &drawn->pictures[g_edit_screen_view.crop_idx];
       picture->place.is_set = 1;
-      picture->place.rect = g_edit_view.crop_full;
+      picture->place.rect = g_edit_screen_view.crop_full;
       picture->has_crop = 0;
    }
 }
 
 // Crop mode done: what it keeps written.
 PRIVATE void
-_Edit_CropDone(const App_State* app_state) {
+_EditScreen_CropDone(const App_State* app_state) {
    Deck_Deck* deck = app_state->deck;
-   if (g_edit_view.crop_slide_idx < deck->slide_count && g_edit_view.crop_idx < deck->slides[g_edit_view.crop_slide_idx].picture_count) {
-      Deck_Picture* picture = &deck->slides[g_edit_view.crop_slide_idx].pictures[g_edit_view.crop_idx];
-      U32           turns = _Edit_TurnCode(picture);
-      Rng2F32       keep = g_edit_view.crop_keep;
-      Rng2F32       full = g_edit_view.crop_full;
+   if (g_edit_screen_view.crop_slide_idx < deck->slide_count && g_edit_screen_view.crop_idx < deck->slides[g_edit_screen_view.crop_slide_idx].picture_count) {
+      Deck_Picture* picture = &deck->slides[g_edit_screen_view.crop_slide_idx].pictures[g_edit_screen_view.crop_idx];
+      U32           turns = _EditScreen_TurnCode(picture);
+      Rng2F32       keep = g_edit_screen_view.crop_keep;
+      Rng2F32       full = g_edit_screen_view.crop_full;
       Vec2F32       full_dim = Dim2F32(full);
       F32           edge = 0.002f;
-      Edit_SetCropOpParams* set = StateOp_Edit_SetCrop(app_state->op_list);
-      set->idx = g_edit_view.crop_idx;
+      EditScreen_SetCropOpParams* set = StateOp_EditScreen_SetCrop(app_state->op_list);
+      set->idx = g_edit_screen_view.crop_idx;
       set->has_crop = !(keep.min.x < edge && keep.min.y < edge && keep.max.x > 1.0f - edge && keep.max.y > 1.0f - edge);
-      set->crop = _Edit_RectThroughTurns(keep, turns, 1);
+      set->crop = _EditScreen_RectThroughTurns(keep, turns, 1);
       set->has_place = 1;
       set->place = R2F32P(full.min.x + keep.min.x * full_dim.x, full.min.y + keep.min.y * full_dim.y, full.min.x + keep.max.x * full_dim.x,
                           full.min.y + keep.max.y * full_dim.y);
    }
-   g_edit_view.crop_open = 0;
-   g_edit_view.crop_held = 0;
+   g_edit_screen_view.crop_open = 0;
+   g_edit_screen_view.crop_held = 0;
 }
 
 ////////////////////////////////
@@ -3540,21 +3540,21 @@ _Edit_CropDone(const App_State* app_state) {
 // from, and the preview is a window over it that is moved about. The wheel
 // moves it up and down, and sideways with Shift; Ctrl and the wheel make
 // it larger and smaller, about where the mouse is; the middle button held
-// drags it. Where it is is the screen's own (g_edit_view.board_at,
+// drags it. Where it is is the screen's own (g_edit_screen_view.board_at,
 // board_zoom), not in the text and not app state: written here, with no op.
 
-#define _EDIT_BOARD_ZOOM_MIN  0.15f
-#define _EDIT_BOARD_ZOOM_MAX  4.0f
-#define _EDIT_BOARD_ZOOM_STEP 1.15f  // a notch of the wheel
-#define _EDIT_BOARD_WHEEL     0.12f  // how far a notch moves it, in parts of the page as shown
+#define _EDIT_SCREEN_BOARD_ZOOM_MIN  0.15f
+#define _EDIT_SCREEN_BOARD_ZOOM_MAX  4.0f
+#define _EDIT_SCREEN_BOARD_ZOOM_STEP 1.15f  // a notch of the wheel
+#define _EDIT_SCREEN_BOARD_WHEEL     0.12f  // how far a notch moves it, in parts of the page as shown
 
 // Where the board was is kept in the program's own folder, in board.txt,
 // for the deck worked on last: three whole numbers - across, down and zoom,
-// each times _EDIT_BOARD_FILE_UNIT - and under them the deck's file.
-#define _EDIT_BOARD_FILE_UNIT 10000.0f
+// each times _EDIT_SCREEN_BOARD_FILE_UNIT - and under them the deck's file.
+#define _EDIT_SCREEN_BOARD_FILE_UNIT 10000.0f
 
 PRIVATE String8
-_Edit_BoardFilePath(Arena* arena) {
+_EditScreen_BoardFilePath(Arena* arena) {
    Temp    scratch = ScratchBegin(&arena, 1);
    String8 result = PushStr8F(arena, "%S\\board.txt", FR_LocalFolder(scratch.arena));
    ScratchEnd(scratch);
@@ -3563,25 +3563,25 @@ _Edit_BoardFilePath(Arena* arena) {
 
 // Not being able to write it loses only where the board was.
 PRIVATE void
-_Edit_BoardSave(void) {
+_EditScreen_BoardSave(void) {
    Temp    scratch = ScratchBegin(0, 0);
-   String8 data = PushStr8F(scratch.arena, "%d %d %d\n%S\n", (int)(g_edit_view.board_at.x * _EDIT_BOARD_FILE_UNIT),
-                            (int)(g_edit_view.board_at.y * _EDIT_BOARD_FILE_UNIT), (int)(g_edit_view.board_zoom * _EDIT_BOARD_FILE_UNIT),
-                            Str8(g_edit_view.board_file, g_edit_view.board_file_size));
-   WriteDataToFilePath(_Edit_BoardFilePath(scratch.arena), data);
-   g_edit_view.board_saved_at = g_edit_view.board_at;
-   g_edit_view.board_saved_zoom = g_edit_view.board_zoom;
+   String8 data = PushStr8F(scratch.arena, "%d %d %d\n%S\n", (int)(g_edit_screen_view.board_at.x * _EDIT_SCREEN_BOARD_FILE_UNIT),
+                            (int)(g_edit_screen_view.board_at.y * _EDIT_SCREEN_BOARD_FILE_UNIT), (int)(g_edit_screen_view.board_zoom * _EDIT_SCREEN_BOARD_FILE_UNIT),
+                            Str8(g_edit_screen_view.board_file, g_edit_screen_view.board_file_size));
+   WriteDataToFilePath(_EditScreen_BoardFilePath(scratch.arena), data);
+   g_edit_screen_view.board_saved_at = g_edit_screen_view.board_at;
+   g_edit_screen_view.board_saved_zoom = g_edit_screen_view.board_zoom;
    ScratchEnd(scratch);
 }
 
 // The board as it was left, if what is written is of this deck's file: else
 // not moved.
 PRIVATE void
-_Edit_BoardLoad(void) {
-   g_edit_view.board_zoom = 0;
-   g_edit_view.board_at = V2F32(0.5f, 0.5f);
+_EditScreen_BoardLoad(void) {
+   g_edit_screen_view.board_zoom = 0;
+   g_edit_screen_view.board_at = V2F32(0.5f, 0.5f);
    Temp    scratch = ScratchBegin(0, 0);
-   String8 data = DataFromFilePath(scratch.arena, _Edit_BoardFilePath(scratch.arena));
+   String8 data = DataFromFilePath(scratch.arena, _EditScreen_BoardFilePath(scratch.arena));
    S64     numbers[3] = {0};
    U64     pos = 0;
    B32     ok = 1;
@@ -3598,16 +3598,16 @@ _Edit_BoardLoad(void) {
    }
    while (pos < data.size && data.str[pos] != '\n') pos += 1;
    String8 file = Str8SkipChopWhitespace(Str8Skip(data, Min(pos, data.size)));
-   if (ok && Str8Match(file, Str8(g_edit_view.board_file, g_edit_view.board_file_size), StringMatchFlag_CaseInsensitive)) {
-      F32 zoom = (F32)numbers[2] / _EDIT_BOARD_FILE_UNIT;
-      if (zoom >= _EDIT_BOARD_ZOOM_MIN && zoom <= _EDIT_BOARD_ZOOM_MAX) {
-         g_edit_view.board_zoom = zoom;
-         g_edit_view.board_at = V2F32(Clamp(-DECK_CANVAS_REACH, (F32)numbers[0] / _EDIT_BOARD_FILE_UNIT, DECK_CANVAS_REACH),
-                                      Clamp(-DECK_CANVAS_REACH, (F32)numbers[1] / _EDIT_BOARD_FILE_UNIT, DECK_CANVAS_REACH));
+   if (ok && Str8Match(file, Str8(g_edit_screen_view.board_file, g_edit_screen_view.board_file_size), StringMatchFlag_CaseInsensitive)) {
+      F32 zoom = (F32)numbers[2] / _EDIT_SCREEN_BOARD_FILE_UNIT;
+      if (zoom >= _EDIT_SCREEN_BOARD_ZOOM_MIN && zoom <= _EDIT_SCREEN_BOARD_ZOOM_MAX) {
+         g_edit_screen_view.board_zoom = zoom;
+         g_edit_screen_view.board_at = V2F32(Clamp(-DECK_CANVAS_REACH, (F32)numbers[0] / _EDIT_SCREEN_BOARD_FILE_UNIT, DECK_CANVAS_REACH),
+                                      Clamp(-DECK_CANVAS_REACH, (F32)numbers[1] / _EDIT_SCREEN_BOARD_FILE_UNIT, DECK_CANVAS_REACH));
       }
    }
-   g_edit_view.board_saved_at = g_edit_view.board_at;
-   g_edit_view.board_saved_zoom = g_edit_view.board_zoom;
+   g_edit_screen_view.board_saved_at = g_edit_screen_view.board_at;
+   g_edit_screen_view.board_saved_zoom = g_edit_screen_view.board_zoom;
    ScratchEnd(scratch);
 }
 
@@ -3617,23 +3617,23 @@ _Edit_BoardLoad(void) {
 // typed: a click or a drag on the board leaves it where it is. 1 if it
 // moved, and the slide is to be laid out again. After the slide is laid out.
 PRIVATE B32
-_Edit_BoardFollow(const App_State* app_state, F32 ui) {
+_EditScreen_BoardFollow(const App_State* app_state, F32 ui) {
    Editor_Editor* editor = app_state->editor;
-   Vec2F32        base_dim = Dim2F32(g_edit_view.board_base);
+   Vec2F32        base_dim = Dim2F32(g_edit_screen_view.board_base);
    if (editor == 0 || base_dim.x <= 0 || base_dim.y <= 0) {
       return 0;
    }
-   B32 has_moved = (editor->cursor != g_edit_view.board_seen_cursor || editor->edit_count != g_edit_view.board_seen_edit_count ||
-                    app_state->slide_idx != g_edit_view.board_seen_slide_idx);
-   g_edit_view.board_seen_cursor = editor->cursor;
-   g_edit_view.board_seen_edit_count = editor->edit_count;
-   g_edit_view.board_seen_slide_idx = app_state->slide_idx;
+   B32 has_moved = (editor->cursor != g_edit_screen_view.board_seen_cursor || editor->edit_count != g_edit_screen_view.board_seen_edit_count ||
+                    app_state->slide_idx != g_edit_screen_view.board_seen_slide_idx);
+   g_edit_screen_view.board_seen_cursor = editor->cursor;
+   g_edit_screen_view.board_seen_edit_count = editor->edit_count;
+   g_edit_screen_view.board_seen_slide_idx = app_state->slide_idx;
 
-   Rng2F32 board = g_edit_view.board;
+   Rng2F32 board = g_edit_screen_view.board;
    Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
    B32     is_typing = (app_state->vim.mode == Vim_Mode_Insert && g_place_view.drag.state == Place_DragState_None);
    Rng2F32 rect = {0};
-   if (!has_moved || g_edit_view.board_panning || Core_WM_KeyIsDown(WM_Key_LeftMouseButton) ||
+   if (!has_moved || g_edit_screen_view.board_panning || Core_WM_KeyIsDown(WM_Key_LeftMouseButton) ||
        (Contains2F32(board, mouse) && !is_typing) || !Caret_RectOfCursor(app_state, &rect)) {
       return 0;
    }
@@ -3657,48 +3657,48 @@ _Edit_BoardFollow(const App_State* app_state, F32 ui) {
    if (dx == 0 && dy == 0) {
       return 0;
    }
-   if (g_edit_view.board_zoom <= 0) {
-      g_edit_view.board_zoom = 1.0f;
-      g_edit_view.board_at = V2F32(0.5f, 0.5f);
+   if (g_edit_screen_view.board_zoom <= 0) {
+      g_edit_screen_view.board_zoom = 1.0f;
+      g_edit_screen_view.board_at = V2F32(0.5f, 0.5f);
    }
-   g_edit_view.board_at.x += dx / (base_dim.x * g_edit_view.board_zoom);
-   g_edit_view.board_at.y += dy / (base_dim.y * g_edit_view.board_zoom);
+   g_edit_screen_view.board_at.x += dx / (base_dim.x * g_edit_screen_view.board_zoom);
+   g_edit_screen_view.board_at.y += dy / (base_dim.y * g_edit_screen_view.board_zoom);
    return 1;
 }
 
 PRIVATE void
-_Edit_BoardInput(const App_State* app_state) {
+_EditScreen_BoardInput(const App_State* app_state) {
    // Another deck: its board where it was left, if it is the one written.
    String8 file = (app_state->editor != 0) ? app_state->editor->file : Str8Lit("");
-   if (!Str8Match(file, Str8(g_edit_view.board_file, g_edit_view.board_file_size), 0)) {
-      g_edit_view.board_file_size = Min(file.size, sizeof(g_edit_view.board_file));
-      MemoryCopy(g_edit_view.board_file, file.str, g_edit_view.board_file_size);
-      _Edit_BoardLoad();
+   if (!Str8Match(file, Str8(g_edit_screen_view.board_file, g_edit_screen_view.board_file_size), 0)) {
+      g_edit_screen_view.board_file_size = Min(file.size, sizeof(g_edit_screen_view.board_file));
+      MemoryCopy(g_edit_screen_view.board_file, file.str, g_edit_screen_view.board_file_size);
+      _EditScreen_BoardLoad();
    }
 
-   Vec2F32 base_dim = Dim2F32(g_edit_view.board_base);
-   if (!g_edit_view.is_board || base_dim.x <= 0 || base_dim.y <= 0) {
-      g_edit_view.board_panning = 0;
+   Vec2F32 base_dim = Dim2F32(g_edit_screen_view.board_base);
+   if (!g_edit_screen_view.is_board || base_dim.x <= 0 || base_dim.y <= 0) {
+      g_edit_screen_view.board_panning = 0;
       return;
    }
-   if (g_edit_view.board_zoom <= 0) {
-      g_edit_view.board_zoom = 1.0f;
-      g_edit_view.board_at = V2F32(0.5f, 0.5f);
-      g_edit_view.board_saved_at = g_edit_view.board_at;
-      g_edit_view.board_saved_zoom = g_edit_view.board_zoom;
+   if (g_edit_screen_view.board_zoom <= 0) {
+      g_edit_screen_view.board_zoom = 1.0f;
+      g_edit_screen_view.board_at = V2F32(0.5f, 0.5f);
+      g_edit_screen_view.board_saved_at = g_edit_screen_view.board_at;
+      g_edit_screen_view.board_saved_zoom = g_edit_screen_view.board_zoom;
    }
-   Vec2F32 at_before = g_edit_view.board_at;
-   F32     zoom_before = g_edit_view.board_zoom;
+   Vec2F32 at_before = g_edit_screen_view.board_at;
+   F32     zoom_before = g_edit_screen_view.board_zoom;
    Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
-   Vec2F32 middle = V2F32(g_edit_view.board_base.min.x + base_dim.x * 0.5f, g_edit_view.board_base.min.y + base_dim.y * 0.5f);
-   B32     is_over = Contains2F32(g_edit_view.board, mouse) && !g_edit_view.menu_open;
-   F32     zoom = g_edit_view.board_zoom;
-   Vec2F32 at = g_edit_view.board_at;
+   Vec2F32 middle = V2F32(g_edit_screen_view.board_base.min.x + base_dim.x * 0.5f, g_edit_screen_view.board_base.min.y + base_dim.y * 0.5f);
+   B32     is_over = Contains2F32(g_edit_screen_view.board, mouse) && !g_edit_screen_view.menu_open;
+   F32     zoom = g_edit_screen_view.board_zoom;
+   Vec2F32 at = g_edit_screen_view.board_at;
 
    for (WM_Event* event = app_state->events->first; event != 0; event = event->next) {
       if (event->kind == WM_EventKind_Press && event->key == WM_Key_MiddleMouseButton && is_over) {
-         g_edit_view.board_panning = 1;
-         g_edit_view.board_pan_mouse = mouse;
+         g_edit_screen_view.board_panning = 1;
+         g_edit_screen_view.board_pan_mouse = mouse;
       }
       if (event->kind != WM_EventKind_Scroll || event->delta.y == 0 || !is_over) {
          continue;
@@ -3707,38 +3707,38 @@ _Edit_BoardInput(const App_State* app_state) {
       F32 notches = Clamp(-4.0f, event->delta.y / 120.0f, 4.0f);
       if (event->modifiers == WM_Modifier_Ctrl) {
          // The point of the page under the mouse stays under it.
-         F32 zoom_new = Clamp(_EDIT_BOARD_ZOOM_MIN, zoom * PowF32(_EDIT_BOARD_ZOOM_STEP, -notches), _EDIT_BOARD_ZOOM_MAX);
+         F32 zoom_new = Clamp(_EDIT_SCREEN_BOARD_ZOOM_MIN, zoom * PowF32(_EDIT_SCREEN_BOARD_ZOOM_STEP, -notches), _EDIT_SCREEN_BOARD_ZOOM_MAX);
          Vec2F32 under = V2F32(at.x + (mouse.x - middle.x) / (base_dim.x * zoom), at.y + (mouse.y - middle.y) / (base_dim.y * zoom));
          at = V2F32(under.x - (mouse.x - middle.x) / (base_dim.x * zoom_new), under.y - (mouse.y - middle.y) / (base_dim.y * zoom_new));
          zoom = zoom_new;
       } else if (event->modifiers == WM_Modifier_Shift) {
-         at.x += notches * _EDIT_BOARD_WHEEL / zoom;
+         at.x += notches * _EDIT_SCREEN_BOARD_WHEEL / zoom;
       } else if (event->modifiers == 0) {
-         at.y += notches * _EDIT_BOARD_WHEEL / zoom;
+         at.y += notches * _EDIT_SCREEN_BOARD_WHEEL / zoom;
       }
    }
 
-   if (g_edit_view.board_panning) {
+   if (g_edit_screen_view.board_panning) {
       if (!Core_WM_KeyIsDown(WM_Key_MiddleMouseButton)) {
-         g_edit_view.board_panning = 0;
+         g_edit_screen_view.board_panning = 0;
       } else {
          // The board goes with the mouse.
-         at.x -= (mouse.x - g_edit_view.board_pan_mouse.x) / (base_dim.x * zoom);
-         at.y -= (mouse.y - g_edit_view.board_pan_mouse.y) / (base_dim.y * zoom);
-         g_edit_view.board_pan_mouse = mouse;
+         at.x -= (mouse.x - g_edit_screen_view.board_pan_mouse.x) / (base_dim.x * zoom);
+         at.y -= (mouse.y - g_edit_screen_view.board_pan_mouse.y) / (base_dim.y * zoom);
+         g_edit_screen_view.board_pan_mouse = mouse;
       }
    }
 
-   g_edit_view.board_zoom = zoom;
-   g_edit_view.board_at = V2F32(Clamp(-DECK_CANVAS_REACH, at.x, DECK_CANVAS_REACH), Clamp(-DECK_CANVAS_REACH, at.y, DECK_CANVAS_REACH));
+   g_edit_screen_view.board_zoom = zoom;
+   g_edit_screen_view.board_at = V2F32(Clamp(-DECK_CANVAS_REACH, at.x, DECK_CANVAS_REACH), Clamp(-DECK_CANVAS_REACH, at.y, DECK_CANVAS_REACH));
 
    // Written once it has come to rest somewhere new, not at every notch.
-   B32 is_at_rest = (!g_edit_view.board_panning && g_edit_view.board_zoom == zoom_before && g_edit_view.board_at.x == at_before.x &&
-                     g_edit_view.board_at.y == at_before.y);
-   B32 is_new = (g_edit_view.board_zoom != g_edit_view.board_saved_zoom || g_edit_view.board_at.x != g_edit_view.board_saved_at.x ||
-                 g_edit_view.board_at.y != g_edit_view.board_saved_at.y);
-   if (is_at_rest && is_new && g_edit_view.board_file_size != 0) {
-      _Edit_BoardSave();
+   B32 is_at_rest = (!g_edit_screen_view.board_panning && g_edit_screen_view.board_zoom == zoom_before && g_edit_screen_view.board_at.x == at_before.x &&
+                     g_edit_screen_view.board_at.y == at_before.y);
+   B32 is_new = (g_edit_screen_view.board_zoom != g_edit_screen_view.board_saved_zoom || g_edit_screen_view.board_at.x != g_edit_screen_view.board_saved_at.x ||
+                 g_edit_screen_view.board_at.y != g_edit_screen_view.board_saved_at.y);
+   if (is_at_rest && is_new && g_edit_screen_view.board_file_size != 0) {
+      _EditScreen_BoardSave();
    }
 }
 
@@ -3750,7 +3750,7 @@ _Edit_BoardInput(const App_State* app_state) {
 // is left of the frame's events (Vim_Input).
 
 void
-Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
+EditScreen_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    WM_EventList* events = app_state->events;
    WM_Window     window = app_state->window;
 
@@ -3764,7 +3764,7 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
          String8 path = PushStr8Copy(ops->arena, event->strings.first->string);
          B32     is_folder = !!(PropertiesFromFilePath(path).flags & FilePropertyFlag_IsFolder);
          if (!is_folder && (Image_NameIsImage(path) || Video_NameIsVideo(path))) {
-            StateOp_Edit_DropPicture(ops)->path = path;
+            StateOp_EditScreen_DropPicture(ops)->path = path;
          } else {
             // The rest of this frame's input was for the deck that is going.
             StateOp_App_OpenPath(ops)->path = path;
@@ -3774,24 +3774,24 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    }
 
    Editor_Editor* editor = app_state->editor;
-   _Edit_Layout   layout = _Edit_LayoutFromWindowDim(app_state, window_dim);
+   _EditScreen_Layout   layout = _EditScreen_LayoutFromWindowDim(app_state, window_dim);
 
    //- bgz: the right-click menu: Esc closes it, before Esc does anything else
-   if (g_edit_view.menu_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
-      g_edit_view.menu_open = 0;
+   if (g_edit_screen_view.menu_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
+      g_edit_screen_view.menu_open = 0;
    }
    // And the opacity slider: what a held bar had is not written.
-   if (g_edit_view.opacity_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
-      g_edit_view.opacity_open = 0;
-      g_edit_view.opacity_held = 0;
+   if (g_edit_screen_view.opacity_open && Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
+      g_edit_screen_view.opacity_open = 0;
+      g_edit_screen_view.opacity_held = 0;
    }
    // And crop mode: Esc leaves the picture as it was, Return writes the crop.
-   if (g_edit_view.crop_open) {
+   if (g_edit_screen_view.crop_open) {
       if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
-         g_edit_view.crop_open = 0;
-         g_edit_view.crop_held = 0;
+         g_edit_screen_view.crop_open = 0;
+         g_edit_screen_view.crop_held = 0;
       } else if (Core_WM_KeyPress(events, window, 0, WM_Key_Return)) {
-         _Edit_CropDone(app_state);
+         _EditScreen_CropDone(app_state);
       }
    }
 
@@ -3817,55 +3817,55 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    B32 vim_escaped = 0;
    if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc)) {
       B32 has_selection = (editor->mark != editor->cursor);
-      if (app_state->show_pictures) {
-         StateOp_Edit_ClosePictures(ops);
+      if (app_state->edit_screen.show_pictures) {
+         StateOp_EditScreen_ClosePictures(ops);
       } else if (Vim_WantsEsc(app_state)) {
          StateOp_Vim_Escape(ops);
          vim_escaped = 1;
       } else if (has_selection || !g_caret_view.focus_hidden) {
-         StateOp_Edit_Deselect(ops);
+         StateOp_EditScreen_Deselect(ops);
       } else if (is_fullscreen) {
          StateOp_App_ToggleFullscreen(ops);
       }
    }
 
-   // As a click on the Format panel's header does (Edit_Build).
+   // As a click on the Format panel's header does (EditScreen_Build).
    if (Core_WM_KeyPress(events, window, 0, WM_Key_F1)) {
-      StateOp_Edit_ToggleFormat(ops);
+      StateOp_EditScreen_ToggleFormat(ops);
    }
 
    // The Animations pane, opened and closed.
    if (Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_A)) {
-      g_edit_view.anims_open = !g_edit_view.anims_open;
+      g_edit_screen_view.anims_open = !g_edit_screen_view.anims_open;
    }
    // The left side put away, and brought back.
    if (Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_LeftBracket)) {
-      StateOp_Edit_ToggleText(ops);
+      StateOp_EditScreen_ToggleText(ops);
    }
 
    // Bold and code, around what is selected (the Format panel's two lines
    // for them do the same).
    // Ctrl+B while typing only: in vim's other modes it is words back.
    if (app_state->vim.mode == Vim_Mode_Insert && Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_B)) {
-      StateOp_Edit_Wrap(ops)->is_code = 0;
+      StateOp_EditScreen_Wrap(ops)->is_code = 0;
    }
    if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_E)) {
-      StateOp_Edit_Wrap(ops)->is_code = 1;
+      StateOp_EditScreen_Wrap(ops)->is_code = 1;
    }
    // A link of what is selected: while typing only too, Ctrl+K being a
    // step of vim's in its other modes.
    if (app_state->vim.mode == Vim_Mode_Insert && Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_K)) {
-      StateOp_Edit_MakeLink(ops);
+      StateOp_EditScreen_MakeLink(ops);
    }
 
-   // The words the cursor is in, larger and smaller (look\look.c) - and
+   // The words the cursor is in, larger and smaller (text_style\text_style.c) - and
    // with Ctrl and the wheel, those the mouse is over, or those picked.
-   Look_Input(app_state, ops);
+   TextStyle_Input(app_state, ops);
    Place_CtrlWheel(app_state);
-   _Edit_BoardInput(app_state);
+   _EditScreen_BoardInput(app_state);
 
    if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_S)) {
-      StateOp_Edit_Save(ops);
+      StateOp_EditScreen_Save(ops);
    }
 
    B32 present_pressed = Core_WM_KeyPress(events, window, 0, WM_Key_F5);
@@ -3873,53 +3873,53 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    //- bgz: the list of pictures, kept up with the folder while it is open
    //
    // Its clicks and wheel, and the Format lines', are taken where they are
-   // built (Edit_Build).
-   if (app_state->show_format && app_state->show_pictures) {
-      U64 scan_us = (U64)(_EDIT_PICTURES_SCAN_SECONDS * 1000000.0f);
-      if (NowTimeUS() - g_edit_view.pictures_scanned_us >= scan_us) {
-         _Edit_ScanPictures(app_state);
+   // built (EditScreen_Build).
+   if (app_state->edit_screen.show_format && app_state->edit_screen.show_pictures) {
+      U64 scan_us = (U64)(_EDIT_SCREEN_PICTURES_SCAN_SECONDS * 1000000.0f);
+      if (NowTimeUS() - g_edit_screen_view.pictures_scanned_us >= scan_us) {
+         _EditScreen_ScanPictures(app_state);
       }
    }
 
-   //- bgz: slides moved (the + that adds one is a UI box: Edit_Build)
+   //- bgz: slides moved (the + that adds one is a UI box: EditScreen_Build)
    {
       B32 move_earlier = Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_Left);
       B32 move_later = Core_WM_KeyPress(events, window, WM_Modifier_Alt, WM_Key_Right);
       if (move_earlier || move_later) {
-         StateOp_Edit_MoveSlide(ops)->to_later = move_later;
+         StateOp_EditScreen_MoveSlide(ops)->to_later = move_later;
       }
    }
 
    //- bgz: a piece of the slide picked whole - a picture clicked, or a box
    // clicked away from its words: Delete or Backspace takes it out, instead
    // of a letter. Not while a / is typed: its keys are its own.
-   if (Edit_PickedIsGood(app_state) && g_place_view.drag.state != Place_DragState_Dragging && !app_state->vim.finding) {
+   if (EditScreen_PickedIsGood(app_state) && g_place_view.drag.state != Place_DragState_Dragging && !app_state->vim.finding) {
       B32 is_delete = Core_WM_KeyPress(events, window, 0, WM_Key_Delete);
       B32 is_backspace = Core_WM_KeyPress(events, window, 0, WM_Key_Backspace);
       if (is_delete || is_backspace) {
-         StateOp_Edit_DeletePiece(ops);
+         StateOp_EditScreen_DeletePiece(ops);
       }
       // Copied, cut and duplicated as pieces, not as the editor's text.
       if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_C)) {
-         StateOp_Edit_CopyPieces(ops)->is_cut = 0;
+         StateOp_EditScreen_CopyPieces(ops)->is_cut = 0;
       }
       if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_X)) {
-         StateOp_Edit_CopyPieces(ops)->is_cut = 1;
+         StateOp_EditScreen_CopyPieces(ops)->is_cut = 1;
       }
       if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_D)) {
-         StateOp_Edit_DuplicatePieces(ops);
+         StateOp_EditScreen_DuplicatePieces(ops);
       }
       // In front of the others, and behind them.
       WM_Modifiers ctrl_shift = WM_Modifier_Ctrl | WM_Modifier_Shift;
       if (Core_WM_KeyPress(events, window, ctrl_shift, WM_Key_RightBracket)) {
-         StateOp_Edit_OrderPieces(ops)->to_back = 0;
+         StateOp_EditScreen_OrderPieces(ops)->to_back = 0;
       }
       if (Core_WM_KeyPress(events, window, ctrl_shift, WM_Key_LeftBracket)) {
-         StateOp_Edit_OrderPieces(ops)->to_back = 1;
+         StateOp_EditScreen_OrderPieces(ops)->to_back = 1;
       }
       // To a slide of their own, at the deck's end.
       if (Core_WM_KeyPress(events, window, ctrl_shift, WM_Key_N)) {
-         StateOp_Edit_LiftPieces(ops);
+         StateOp_EditScreen_LiftPieces(ops);
       }
       // Lined up, and spaced evenly (place\place.c).
       struct {
@@ -3942,7 +3942,7 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
          B32 is_small = Core_WM_KeyPress(events, window, 0, arrows[i]);
          B32 is_large = !is_small && Core_WM_KeyPress(events, window, WM_Modifier_Shift, arrows[i]);
          if (is_small || is_large) {
-            F32 units = is_small ? _EDIT_NUDGE_SMALL : _EDIT_NUDGE_LARGE;
+            F32 units = is_small ? _EDIT_SCREEN_NUDGE_SMALL : _EDIT_SCREEN_NUDGE_LARGE;
             F32 sign = (i == 0 || i == 2) ? -1.0f : 1.0f;
             Place_NudgeOpParams* nudge = StateOp_Place_Nudge(ops);
             nudge->dx = (i < 2) ? sign * units / VIEW_PAGE_W : 0.0f;
@@ -3955,7 +3955,7 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    // copying them put there (the \r Windows may give it aside). Looked at
    // before the key is taken: else it is the editor's, as text.
    B32 has_paste = 0;
-   for (WM_Event* event = events->first; event != 0 && g_edit_view.clip_count != 0; event = event->next) {
+   for (WM_Event* event = events->first; event != 0 && g_edit_screen_view.clip_count != 0; event = event->next) {
       has_paste |= (event->kind == WM_EventKind_Press && event->key == WM_Key_V && event->modifiers == WM_Modifier_Ctrl);
    }
    if (has_paste && Place_BoxesAreGood(app_state)) {
@@ -3969,9 +3969,9 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
             clean_size += 1;
          }
       }
-      if (Str8Match(Str8(clean, clean_size), g_edit_view.clip_text, 0) &&
+      if (Str8Match(Str8(clean, clean_size), g_edit_screen_view.clip_text, 0) &&
           Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_V)) {
-         StateOp_Edit_PastePieces(ops);
+         StateOp_EditScreen_PastePieces(ops);
       }
       ScratchEnd(scratch);
    }
@@ -3981,15 +3981,15 @@ Edit_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
    Vim_Input(app_state, ops, layout.editor_box, vim_escaped);
 
    if (present_pressed) {
-      StateOp_Edit_Present(ops);
+      StateOp_EditScreen_Present(ops);
    }
 }
 
 void
-Edit_ScrollText(App_State* app_state, Vec2F32 window_dim) {
-   if (app_state->is_editing && app_state->editor != 0 && !app_state->hide_text) {
-      Editor_Scroll(app_state->editor, app_state->frame_arena, _Edit_LayoutFromWindowDim(app_state, window_dim).editor_box);
+EditScreen_ScrollText(App_State* app_state, Vec2F32 window_dim) {
+   if (app_state->is_editing && app_state->editor != 0 && !app_state->edit_screen.hide_text) {
+      Editor_Scroll(app_state->editor, app_state->frame_arena, _EditScreen_LayoutFromWindowDim(app_state, window_dim).editor_box);
    }
 }
 
-#include "edit_view.c"
+#include "edit_screen_view.c"

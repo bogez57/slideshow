@@ -108,7 +108,7 @@
 //                       pink - or #rrggbb, as a web page has it. In place
 //                       of the theme's
 //    @color #ffcc00     the same for the body's words, or the block's. The
-//                       edit screen writes these four too (look\look.c)
+//                       edit screen writes these four too (text_style\text_style.c)
 //                       In a block, under its first words, an @size, @color
 //                       or @align line is for the one line under it, and
 //                       not the block: the lines after that one are as the
@@ -274,7 +274,7 @@ struct Deck_Place {
    Rng2F32 rect; // in parts of the page: 0,0 its top left, 1,1 its bottom right
    // Where in the deck's text the line is (without its ending) when
    // has_line: is_set without it is a place the edit screen is trying out
-   // (edit\edit.c), not yet written.
+   // (edit_screen\edit_screen.c), not yet written.
    B32     has_line;
    Rng1U64 line;
 };
@@ -806,7 +806,7 @@ void Deck_ReopenPicture(Deck_Picture* picture);
 
 // From now on, a slide whose picture is at path is shown the file at
 // stands_for instead - until Deck_ClearPathAlias(path). For a file that is
-// on its way to path and not there yet (copy\copy.c). For every deck: a
+// on its way to path and not there yet (file_copy\file_copy.c). For every deck: a
 // deck read again from its text keeps showing the same file. Slides that
 // have the picture loaded already are not changed: Deck_ReopenPicture does
 // that.
