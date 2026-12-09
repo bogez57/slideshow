@@ -2,7 +2,7 @@
 
 The edit screen, what a text deck opens on: its text on the left, in the editor, the Format panel and the status line under it, and on the right a preview of the slide the cursor is on, made again from the text at every change, with every slide small under it. Its picture of the screen and its keys are at the top of edit.c.
 
-Its files: edit.c (the screen's picture, the Format panel's lines, the layout, slides, blocks and pictures as pieces of the text, and the state ops, @crop, @rotate and @flip included) and edit_view.c, which edit.c includes at its end (the input and everything built and drawn: the board, the panels, the preview, the menu, the notes strip, crop mode, the opacity slider, the Animations pane).
+Its files: edit.c (the screen's picture, the Format panel's lines, the layout, slides, blocks and pictures as pieces of the text, and the state ops, @crop, @rotate and @flip included, the board, the input, the text scrolled to the cursor) and edit_view.c, which edit.c includes at its end (everything built and drawn: the panels, the preview, the menu, the notes strip, crop mode, the opacity slider, the Animations pane).
 
 The preview is typed into (caret), its pieces moved and resized with the mouse (place), and its words given a size and a colour (look): edit lays out the slide and builds those layers' boxes around it.
 

@@ -1,6 +1,6 @@
 # present
 
-The presentation: the deck shown slide by slide, a step at a time, with what is over it (the video's strip of controls, the notice, the panel). present.c is what it keeps from frame to frame and its keys and clicks; present_view.c is its UI build and drawing, with the slide's animations and the fade between slides.
+The presentation: the deck shown slide by slide, a step at a time, with what is over it (the video's strip of controls, the notice, the panel). present.c is what it keeps from frame to frame and its keys and clicks; present_view.c, which present.c includes at its end, is its UI build and drawing, with the slide's animations and the fade between slides.
 
 ## State
 

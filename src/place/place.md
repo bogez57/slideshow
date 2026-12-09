@@ -2,6 +2,8 @@
 
 The edit screen: a slide's pictures, title and blocks of words, moved and resized with the mouse in the preview, lined up with Shift, and put back with a right-click. What comes of it is an `@place` line in the deck's text, written when the button comes up. Pressing right at the words selects them instead. The mouse's ways and the boxes it is built from are at the top of place.c.
 
+Its files: place.c (the drag, snapping and guides, the state ops, the keys and the wheel, what is laid out before the preview, which words are under the mouse) and place_view.c, which place.c includes at its end (the mouse's pointer over a piece, the handles, the boxes clicked and what is drawn over the pieces).
+
 ## State
 
 None in `App_State`. The mouse's own, `g_place_view` (`Place_View`, place.h), written with no op:

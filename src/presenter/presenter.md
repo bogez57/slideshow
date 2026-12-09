@@ -2,6 +2,8 @@
 
 The presenter's window: a second window for whoever presents, with the slide showing, the next one, the notes, a clock and every slide small, while the main window shows only the slide. V, while presenting, opens and closes it. Its keys are handed to the main window; its mouse is its own. Its picture is at the top of presenter.c.
 
+Its files: presenter.c (opening and closing the window, its events, the clock's ops) and presenter_view.c, which presenter.c includes at its end (the window's UI: the slides, the buttons, the notes and the clock).
+
 ## State
 
 In `App_State`'s `presenter`, a `Presenter_State`, changed by ops only:

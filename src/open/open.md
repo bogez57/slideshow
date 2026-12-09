@@ -2,6 +2,8 @@
 
 The open screen: a panel over whichever screen is up, to pick a deck without leaving the program. Three parts: the title, with the keys or a notice beside it; the list, in two sections under headings - the decks opened lately that are still there, then one folder: the folder above, its text decks, its folders - with a second column that starts at the same place on every line; and along the bottom, as buttons, what else can be done in the folder: a new text deck, its pictures as a deck, Windows' own open-file window. The panel is as tall as its lines, up to the window's height. Its picture and keys are at the top of open.c.
 
+Its files: open.c (the rows read from a folder, the state ops, the layout, its keys, the decks opened lately) and open_view.c, which open.c includes at its end (the panel, built in the UI layer).
+
 ## State
 
 In `App_State`'s `open`, an `Open_State`, changed by the ops below:

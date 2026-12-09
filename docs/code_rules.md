@@ -7,10 +7,14 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   better than five small ones to chase: nothing is pulled into a helper or an
   abstraction until there is a real need. A change touches only the files it
   has to.
-- A layer is a folder in `src/`: its `.h`, `.c` and `.md`, and at most a
-  `_view.c` for what it builds and draws (`edit/edit_view.c`), included at
-  the end of its `.c`. A layer is not split into more files unless it
-  clearly earns it; a file per OS or per outside library is the usual case.
+- A layer is a folder in `src/`: its `.h`, `.c` and `.md`. A layer that
+  builds UI also has a `_view.c`, however short, as the editor's layers do:
+  its UI building and drawing, which reads state and pushes ops, included at
+  the end of its `.c` and never by `main.c`. Its input (keys, the wheel)
+  stays in the `.c`. A layer that is drawing through and through (`view`,
+  `text`, `ui_build`) is not split. A layer is not split into more files
+  unless it clearly earns it; a file per OS or per outside library is the
+  usual case.
   `main.c` includes every layer's `.c` into one unit (a unity build). The
   header is the whole
   of what the rest of the program may use; everything else in the layer is
