@@ -53,6 +53,9 @@ For a person new to the repo: `README.md`.
   `_view.c` files, per-layer state structs, only ops write app state, the
   windows and the frame's events kept by main.c, not app state, bgz copied
   from the editor's.
+- Crash recovery (2026-12-09): the `recovery` layer keeps the deck's unsaved
+  text in `bin\local\recovery` and puts it back at the next start. Written,
+  not built or run yet.
 - Known, not done: true fullscreen (bgz has none, so the main window is
   maximized) and a condition variable video.c no longer releases both need
   additions to bgz, made in the editor's bgz first.

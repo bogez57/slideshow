@@ -62,6 +62,7 @@
 #include "place/place.h"
 #include "present/present.h"
 #include "presenter/presenter.h"
+#include "recovery/recovery.h"
 #include "slide_video/slide_video.h"
 #include "vim/vim.h"
 #include "app.h" // after the layers' headers: it holds their types
@@ -90,6 +91,7 @@
 #include "place/place.c"
 #include "present/present.c"
 #include "presenter/presenter.c"
+#include "recovery/recovery.c"
 #include "slide_video/slide_video.c"
 #include "state_ops/state_ops.c"
 #include "text/text.c"
@@ -262,6 +264,9 @@ _EntryPoint(CmdLine* cmdline) {
       StateOp_Open_Show(app_state.op_list); // run by the first frame
    }
 
+   // Unsaved text a crash left behind, put back by the first frame.
+   Recovery_RestoreAtStartup(app_state.op_list);
+
    // UseDefaultPosition: where Windows puts a new window - only the rect's
    // size is used.
    _main_window.os_window = Core_WM_WindowOpen(R2F32P(0, 0, 1280, 720), WM_WindowFlag_UseDefaultPosition, Str8Lit("Slideshow"));
@@ -317,6 +322,7 @@ _EntryPoint(CmdLine* cmdline) {
       Presenter_CloseWindow(&_presenter_window);
    }
    FileCopy_CancelAll(&app_state);
+   Recovery_Shutdown();
    Audio_Shutdown();
    if (app_state.deck_watch != 0) {
       FileWatchClose(app_state.deck_watch);

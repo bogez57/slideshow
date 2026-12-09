@@ -552,5 +552,8 @@ FrameWork(App_State* rw_app_state, const FR_Window* window, WM_EventList* events
    Core_D_SubmitBucket(window->os_window, window->eqp, bucket);
    Assert(!BUILD_DEBUG || _FR_StateCheckMatches(&check, app_state));
 
+   // The deck's unsaved text, copied to disk for a crash.
+   Recovery_FrameStep(app_state);
+
    FR_WriteLogs(LogScopeEnd(app_state->frame_arena));
 }

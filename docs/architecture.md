@@ -73,7 +73,8 @@ with no events, while the window is being resized (`_Main_RepaintFrame`).
 4. The UI build: the open screen if it is up, then the edit screen or the
    presentation, as UI boxes. Clicks on them push ops for step 1 of the next
    frame.
-5. The draw: the background, then the UI tree, into the main window.
+5. The draw: the background, then the UI tree, into the main window. Last,
+   the deck's unsaved text is copied to disk for a crash (`recovery`).
 
 The layers read the frame's events and the main window through frame.h
 (`FR_Events`, `FR_MainWindow`). A key or a click that is read is taken off
@@ -112,6 +113,8 @@ end of its `.c`; its input stays in the `.c`). The rest of the rules are in
 - The screens and what they are made of: `caret`, `complete`, `file_copy`,
   `edit_screen`, `text_style`, `open`, `place`, `present`, `presenter`,
   `slide_video`, `vim`.
+- `recovery`: the deck's unsaved text kept on disk, and put back after a
+  crash.
 - `app.c` (app state's own ops: the notice, quitting, the overlays,
   fullscreen, playing, opening a deck, going to a slide) and `frame.c` (the
   frame's work and the catch-all for small, passing things: the log, opening

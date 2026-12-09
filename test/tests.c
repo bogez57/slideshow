@@ -9,9 +9,9 @@
 // BUILD_TESTS is 1. -break_on_failure stops on a failed check, so you land on
 // the line with the data still live.
 //
-// What belongs here is data in, data out: deck text in, slides out. Anything
-// that needs a window, an App_State or the ops is checked by using the
-// program.
+// What belongs here is data in, data out: deck text in, slides out, or files
+// in a folder of the tests' own under bin\tests_tmp. Anything that needs a
+// window or an App_State is checked by using the program.
 
 PRIVATE B32 _tests_break_on_failure = 0;
 PRIVATE S32 _tests_checks_run = 0;
@@ -46,12 +46,14 @@ _Tests_Check(B32 passed, char* expr, char* file, int line) {
 // from Tests_Run below.
 
 #include "deck/deck_tests.c"
+#include "recovery/recovery_tests.c"
 
 PRIVATE S32
 _Tests_Run(B32 break_on_failure) {
    _tests_break_on_failure = break_on_failure;
 
    _DeckTests_Run();
+   _RecoveryTests_Run();
 
    Temp scratch = ScratchBegin(0, 0);
    if (_tests_checks_failed == 0) {
