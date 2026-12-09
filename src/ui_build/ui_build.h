@@ -52,6 +52,73 @@ void UIBuild_Words(FNT_Tag font, F32 px, Vec2F32 top_left, Vec4F32 color, String
 // One a frame per UI build.
 void UIBuild_Tip(FNT_Tag font, F32 px, F32 ui, Rng2F32 anchor, Rng2F32 bounds, String8 words);
 
+//- bgz: icons
+//
+// The slideshow's icons by what they are for, drawn with UI_IconFont() (the
+// icon font main.c loads, app state's ui_icon_font). Each has its letter in
+// that font in one table in ui_build.c: a font with more icons in it means
+// that table and the font's path in main.c, and nothing where they are
+// used. One with no letter yet is drawn as nothing, its room kept.
+typedef enum UIBuild_Icon {
+   UIBuild_Icon_None,
+   // Pieces, and words selected.
+   UIBuild_Icon_Copy,
+   UIBuild_Icon_Cut,
+   UIBuild_Icon_Paste,
+   UIBuild_Icon_Delete,
+   UIBuild_Icon_Duplicate,
+   UIBuild_Icon_Front,
+   UIBuild_Icon_Back,
+   UIBuild_Icon_Arrange,
+   UIBuild_Icon_Larger,
+   UIBuild_Icon_Smaller,
+   UIBuild_Icon_UsualSize,
+   UIBuild_Icon_Bold,
+   UIBuild_Icon_Code,
+   UIBuild_Icon_Link,
+   UIBuild_Icon_Bullets,
+   UIBuild_Icon_Heading,
+   UIBuild_Icon_Paragraph,
+   UIBuild_Icon_Color,
+   UIBuild_Icon_Align,
+   // Pictures, videos and shapes.
+   UIBuild_Icon_RotateRight,
+   UIBuild_Icon_RotateLeft,
+   UIBuild_Icon_Flip,
+   UIBuild_Icon_Crop,
+   UIBuild_Icon_Opacity,
+   UIBuild_Icon_Background,
+   UIBuild_Icon_Picture,
+   UIBuild_Icon_Replace,
+   UIBuild_Icon_Video,
+   UIBuild_Icon_Rect,
+   UIBuild_Icon_Oval,
+   UIBuild_Icon_Line,
+   UIBuild_Icon_Arrow,
+   UIBuild_Icon_Outline,
+   // Slides, steps and animations.
+   UIBuild_Icon_NewSlide,
+   UIBuild_Icon_Board,
+   UIBuild_Icon_Lift,
+   UIBuild_Icon_PickAll,
+   UIBuild_Icon_PutBack,
+   UIBuild_Icon_Home,
+   UIBuild_Icon_Layout,
+   UIBuild_Icon_Later,
+   UIBuild_Icon_Sooner,
+   UIBuild_Icon_Steps,
+   UIBuild_Icon_Animate,
+   // Files and folders.
+   UIBuild_Icon_Folder,
+   UIBuild_Icon_FolderUp,
+   UIBuild_Icon_Deck,
+   UIBuild_Icon_Recent,
+   UIBuild_Icon_COUNT
+} UIBuild_Icon;
+
+// The icon's letter in the icon font. Empty for one with none yet.
+String8 UIBuild_IconText(UIBuild_Icon icon);
+
 // What the UI's signal counts for a notch of the wheel (UI_SignalFromBox's
 // scroll, with the slideshow's UI_AnimationInfo).
 #define UIBUILD_SCROLL_PER_NOTCH 4.0f

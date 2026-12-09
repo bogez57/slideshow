@@ -12,6 +12,11 @@ What the screens build their UI boxes with, beyond the UI library (src\ui, kept 
 - `UIBuild_RectBox`: a box at a rect in window pixels, its signal from this frame's place. `UIBuild_Edge`: an outline around a rect. `UIBuild_BeginClip`, `UIBuild_EndClip`: boxes kept inside a rect (a board's pieces).
 - `UIBuild_Words`: a line of words where the hand-drawn text would put it. `UIBuild_Tip`: a link's address in a small panel.
 - `UIBuild_Scale`, `UIBuild_FontSize`, `UIBUILD_SCROLL_PER_NOTCH`: sizes, and the wheel's notch.
+- `UIBuild_Icon`, `UIBuild_IconText`: the slideshow's icons by what they are for, and each one's letter in the icon font (`UI_IconFont()`, app state's `ui_icon_font`), from the table `_uibuild_icon_texts`. One with no letter yet (bold, code, link, crop, flip, cut, video, sound, ...) is drawn as nothing, with its room kept.
+
+## Changing the icon font
+
+The font is `data\fonts\Icons.ttf`, loaded in main.c (`ui_icon_font`). For another one: put it in `data\fonts`, change the path in main.c, and give each `UIBuild_Icon` its letter in the new font in `_uibuild_icon_texts` (ui_build.c) - an icon still empty there gets one just by filling it in. src\ui's own icons (arrows, checks, folders) take their letters from the map in `UIBuild_Begin`, which needs the same. Nothing where the icons are used changes.
 
 ## Used by
 

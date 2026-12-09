@@ -418,6 +418,7 @@ struct _EditScreen_MenuItem {
    String8            keys;
    Place_ArrangeKind  arrange;
    U64                value;
+   UIBuild_Icon       icon;
 };
 
 #define _EDIT_SCREEN_MENU_MAX_ITEMS 32
@@ -500,6 +501,79 @@ _EditScreen_BuildMenuWord(FNT_Tag font, F32 px, F32 x, F32 row_y, F32 row_h, F32
 PRIVATE String8 _edit_screen_menu_align_names[] = {Str8LitComp("Left"), Str8LitComp("Centre"), Str8LitComp("Right"), Str8LitComp("Usual")};
 PRIVATE U64     _edit_screen_menu_aligns[] = {Deck_Align_Left, Deck_Align_Center, Deck_Align_Right, Deck_Align_COUNT};
 
+// A line's icon at x, in the column before its words: nothing for one with
+// no letter in the icon font, or with no icon font.
+PRIVATE void
+_EditScreen_BuildMenuIcon(UIBuild_Icon icon, F32 px, F32 x, F32 y, Vec4F32 color, U64 row_idx) {
+   String8 text = UIBuild_IconText(icon);
+   if (text.size != 0 && !Core_FNT_TagMatch(UI_IconFont(), Core_FNT_TagZero())) {
+      UIBuild_Words(UI_IconFont(), px, V2F32(x, y), color, text, "###edit menu icon %llu", (unsigned long long)row_idx);
+   }
+}
+
+// A line's icon, by what it does: its kind, and for some its value.
+PRIVATE UIBuild_Icon
+_EditScreen_MenuIcon(_EditScreen_MenuItemKind kind, U64 value) {
+   UIBuild_Icon icon = UIBuild_Icon_None;
+   switch (kind) {
+   case _EditScreen_MenuItem_Copy: icon = UIBuild_Icon_Copy; break;
+   case _EditScreen_MenuItem_Cut: icon = UIBuild_Icon_Cut; break;
+   case _EditScreen_MenuItem_Paste: icon = UIBuild_Icon_Paste; break;
+   case _EditScreen_MenuItem_Delete: icon = UIBuild_Icon_Delete; break;
+   case _EditScreen_MenuItem_Duplicate: icon = UIBuild_Icon_Duplicate; break;
+   case _EditScreen_MenuItem_Front: icon = UIBuild_Icon_Front; break;
+   case _EditScreen_MenuItem_Back: icon = UIBuild_Icon_Back; break;
+   case _EditScreen_MenuItem_Arrange: icon = UIBuild_Icon_Arrange; break;
+   case _EditScreen_MenuItem_Larger: icon = UIBuild_Icon_Larger; break;
+   case _EditScreen_MenuItem_Smaller: icon = UIBuild_Icon_Smaller; break;
+   case _EditScreen_MenuItem_UsualSize: icon = UIBuild_Icon_UsualSize; break;
+   case _EditScreen_MenuItem_Bold: icon = UIBuild_Icon_Bold; break;
+   case _EditScreen_MenuItem_Code: icon = UIBuild_Icon_Code; break;
+   case _EditScreen_MenuItem_Link: icon = UIBuild_Icon_Link; break;
+   case _EditScreen_MenuItem_Colors: icon = UIBuild_Icon_Color; break;
+   case _EditScreen_MenuItem_Aligns: icon = UIBuild_Icon_Align; break;
+   case _EditScreen_MenuItem_Crop: icon = UIBuild_Icon_Crop; break;
+   case _EditScreen_MenuItem_RemoveCrop: icon = UIBuild_Icon_Crop; break;
+   case _EditScreen_MenuItem_Opacity: icon = UIBuild_Icon_Opacity; break;
+   case _EditScreen_MenuItem_Background: icon = UIBuild_Icon_Background; break;
+   case _EditScreen_MenuItem_AddPicture: icon = UIBuild_Icon_Picture; break;
+   case _EditScreen_MenuItem_ReplacePicture: icon = UIBuild_Icon_Replace; break;
+   case _EditScreen_MenuItem_VideoWord: icon = UIBuild_Icon_Video; break;
+   case _EditScreen_MenuItem_Flip: icon = UIBuild_Icon_Flip; break;
+   case _EditScreen_MenuItem_Rotate: icon = (value == 1) ? UIBuild_Icon_RotateRight : UIBuild_Icon_RotateLeft; break;
+   case _EditScreen_MenuItem_NewSlide: icon = UIBuild_Icon_NewSlide; break;
+   case _EditScreen_MenuItem_Lift: icon = UIBuild_Icon_Lift; break;
+   case _EditScreen_MenuItem_PickAll: icon = UIBuild_Icon_PickAll; break;
+   case _EditScreen_MenuItem_PutBack: icon = UIBuild_Icon_PutBack; break;
+   case _EditScreen_MenuItem_BoardHome: icon = UIBuild_Icon_Home; break;
+   case _EditScreen_MenuItem_Layout: icon = UIBuild_Icon_Layout; break;
+   case _EditScreen_MenuItem_Animate: icon = UIBuild_Icon_Animate; break;
+   case _EditScreen_MenuItem_StepBullets: icon = UIBuild_Icon_Steps; break;
+   case _EditScreen_MenuItem_WordsClip: {
+      icon = (value == EditScreen_WordsClip_Copy) ? UIBuild_Icon_Copy : (value == EditScreen_WordsClip_Cut) ? UIBuild_Icon_Cut : UIBuild_Icon_Paste;
+   } break;
+   case _EditScreen_MenuItem_LineKind: {
+      icon = (value == EditScreen_LineKind_Heading)     ? UIBuild_Icon_Heading
+             : (value == EditScreen_LineKind_Paragraph) ? UIBuild_Icon_Paragraph
+                                                        : UIBuild_Icon_Bullets;
+   } break;
+   case _EditScreen_MenuItem_AddShape: {
+      icon = (value == Deck_ShapeKind_Oval)    ? UIBuild_Icon_Oval
+             : (value == Deck_ShapeKind_Line)  ? UIBuild_Icon_Line
+             : (value == Deck_ShapeKind_Arrow) ? UIBuild_Icon_Arrow
+                                               : UIBuild_Icon_Rect;
+   } break;
+   case _EditScreen_MenuItem_ShapeChange: icon = (value == EditScreen_ShapeChange_Turn) ? UIBuild_Icon_RotateRight : UIBuild_Icon_Outline; break;
+   case _EditScreen_MenuItem_SlideChange: {
+      icon = (value == EditScreen_SlideChange_Duplicate) ? UIBuild_Icon_Duplicate
+             : (value == EditScreen_SlideChange_Delete)  ? UIBuild_Icon_Delete
+                                                         : UIBuild_Icon_Board;
+   } break;
+   default: break;
+   }
+   return icon;
+}
+
 PRIVATE void
 _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B32 interactive) {
    if (!g_edit_screen_view.menu_open) {
@@ -520,7 +594,8 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
    _EditScreen_MenuItem items[_EDIT_SCREEN_MENU_MAX_ITEMS] = {0};
    U64            count = 0;
 #define _EditScreen_MenuAdd(kind_, name_, keys_) \
-   (items[count].kind = (kind_), items[count].name = Str8Lit(name_), items[count].keys = Str8Lit(keys_), count += 1)
+   (items[count].kind = (kind_), items[count].name = Str8Lit(name_), items[count].keys = Str8Lit(keys_), \
+    items[count].icon = _EditScreen_MenuIcon((kind_), items[count].value), count += 1)
 #define _EditScreen_MenuAddArrange(arrange_, name_, keys_) \
    (items[count].arrange = (arrange_), _EditScreen_MenuAdd(_EditScreen_MenuItem_Arrange, name_, keys_))
 #define _EditScreen_MenuAddValue(kind_, value_, name_, keys_) (items[count].value = (U64)(value_), _EditScreen_MenuAdd(kind_, name_, keys_))
@@ -576,10 +651,12 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
          U32     now_step = _EditScreen_StepOf(app_state, g_edit_screen_view.menu_kind, g_edit_screen_view.menu_idx, &has_step, &step_line);
          if (now_step < DECK_STEP_MAX) {
             _EditScreen_MenuAddValue(_EditScreen_MenuItem_Step, now_step + 1, "Comes in a press later", "");
+            items[count - 1].icon = UIBuild_Icon_Later;
             items[count - 1].keys = (now_step == 0) ? Str8Lit("at once") : PushStr8F(UI_BuildArena(), "press %u", now_step);
          }
          if (now_step > 0) {
             _EditScreen_MenuAddValue(_EditScreen_MenuItem_Step, now_step - 1, "Comes in a press sooner", "");
+            items[count - 1].icon = UIBuild_Icon_Sooner;
          }
          // How it comes in (@animate), with how many animations it has beside it:
          // the Animations pane, opened on it.
@@ -758,7 +835,9 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
       keys_w = Max(keys_w, Text_Width(font, px, items[i].keys));
       height += (items[i].kind == _EditScreen_MenuItem_Separator) ? sep_h : row_h;
    }
-   F32     width = (F32)(S32)(pad + name_w + pad * 2.0f + keys_w + pad);
+   // The icons' column, as wide whether a line has one or not.
+   F32     icon_w = (F32)(S32)(px * 1.7f);
+   F32     width = (F32)(S32)(pad + icon_w + name_w + pad * 2.0f + keys_w + pad);
 
    // The rows of things to click: a square a colour, and a gap; a word a
    // side. The menu is as wide as the widest of them, too.
@@ -769,7 +848,7 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
    String8 usual_name = Str8Lit("Usual");
    String8 color_label = Str8Lit("Colour");
    String8 align_label = Str8Lit("Side");
-   F32     label_w = (F32)(S32)(Max(Text_Width(font, px, color_label), Text_Width(font, px, align_label)) + pad);
+   F32     label_w = (F32)(S32)(icon_w + Max(Text_Width(font, px, color_label), Text_Width(font, px, align_label)) + pad);
    F32     colors_w = label_w + (F32)DECK_NAMED_COLOR_COUNT * (swatch + swatch_gap) + Text_Width(font, px, usual_name) + word_pad;
    F32     aligns_w = label_w;
    for (U64 i = 0; i < ArrayCount(_edit_screen_menu_align_names); i += 1) {
@@ -808,6 +887,7 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
 
    Vec4F32 name_color = V4F32(0.93f, 0.93f, 0.93f, 1.0f);
    Vec4F32 keys_color = V4F32(0.60f, 0.62f, 0.66f, 1.0f);
+   Vec4F32 icon_color = V4F32(0.93f, 0.93f, 0.93f, 0.75f);
 
    //- bgz: the lines, each over its wash when the mouse is on it
    B32 closes = 0;
@@ -831,7 +911,8 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
          S64 picked_value = -1;
          F32 at_x = x + pad + label_w;
          F32 word_w = 0;
-         UIBuild_Words(font, px, V2F32(x + pad, text_y), keys_color, is_colors ? color_label : align_label, "###edit menu label %llu",
+         _EditScreen_BuildMenuIcon(item->icon, px, x + pad, text_y, icon_color, i);
+         UIBuild_Words(font, px, V2F32(x + pad + icon_w, text_y), keys_color, is_colors ? color_label : align_label, "###edit menu label %llu",
                        (unsigned long long)i);
          if (is_colors) {
             for (U64 k = 0; k < DECK_NAMED_COLOR_COUNT; k += 1) {
@@ -903,7 +984,8 @@ _EditScreen_BuildMenu(const App_State* app_state, _EditScreen_Layout* layout, B3
       }
 
       UI_Signal signal = UI_SignalFromBox(UIBuild_RectBox(UI_BoxFlag_MouseClickable, row, "###edit menu row %llu", (unsigned long long)i));
-      UIBuild_Words(font, px, V2F32(x + pad, text_y), name_color, item->name, "###edit menu name %llu", (unsigned long long)i);
+      _EditScreen_BuildMenuIcon(item->icon, px, x + pad, text_y, icon_color, i);
+      UIBuild_Words(font, px, V2F32(x + pad + icon_w, text_y), name_color, item->name, "###edit menu name %llu", (unsigned long long)i);
       if (item->keys.size != 0) {
          UIBuild_Words(font, px, V2F32(x + width - pad - Text_Width(font, px, item->keys), text_y), keys_color, item->keys,
                        "###edit menu keys %llu", (unsigned long long)i);

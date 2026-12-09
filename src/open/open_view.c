@@ -163,6 +163,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                String8 label = row->label;
                String8 second = {0};
                F32     left = is_label ? pad : pad + indent;
+               UIBuild_Icon icon = UIBuild_Icon_None;
                switch (row->kind) {
                   case Open_RowKind_Label: {
                      second = row->path;
@@ -173,6 +174,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                   } break;
                   case Open_RowKind_Recent: {
                      color_tag = Str8Lit("deck");
+                     icon = UIBuild_Icon_Recent;
                      // The deck's name with the folder it is in, which is
                      // what tells decks apart - most are slides.md - and
                      // where that folder is in the second column.
@@ -185,10 +187,12 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                   } break;
                   case Open_RowKind_Deck: {
                      color_tag = Str8Lit("deck");
+                     icon = UIBuild_Icon_Deck;
                   } break;
                   case Open_RowKind_Up:
                   case Open_RowKind_Folder: {
                      color_tag = Str8Lit("folder");
+                     icon = (row->kind == Open_RowKind_Up) ? UIBuild_Icon_FolderUp : UIBuild_Icon_Folder;
                   } break;
                   default: {
                   } break;
@@ -196,15 +200,24 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
 
                FNT_Tag label_font = is_label ? app_state->fonts.bold : regular;
                F32     gap = 18.0f * ui;
-               F32     label_w = panel_w - left - pad;
+               // The icons' column: every row that can be clicked has it.
+               F32     icon_w = is_label ? 0 : (F32)(S32)(layout.ui_px * 1.7f);
+               F32     label_w = panel_w - left - icon_w - pad;
                if (second.size != 0) {
-                  label_w = second_x - left;
+                  label_w = second_x - left - icon_w;
                   second = _Open_FitPath(scratch.arena, regular, layout.ui_px, second, panel_w - second_x - pad);
                }
                label = _Open_FitPath(scratch.arena, label_font, layout.ui_px, label, label_w - gap);
 
                UI_Parent(row_box) UI_PrefHeight(UI_Pct(1, 1)) {
                   UI_Spacer(UI_Px(left, 1));
+                  if (!is_label) {
+                     B32 has_font = !Core_FNT_TagMatch(UI_IconFont(), Core_FNT_TagZero());
+                     UI_SetNextPrefWidth(UI_Px(icon_w, 1));
+                     UI_SetNextColorTag(color_tag);
+                     UI_SetNextFont(has_font ? UI_IconFont() : regular);
+                     UI_Label(has_font ? UIBuild_IconText(icon) : Str8Zero());
+                  }
                   UI_SetNextPrefWidth(UI_Px(label_w, 1));
                   UI_SetNextColorTag(color_tag);
                   UI_SetNextFont(label_font);

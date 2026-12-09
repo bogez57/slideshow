@@ -181,6 +181,49 @@ UIBuild_FontSize(F32 px) {
    return Max((F32)(S32)(px * 0.75f), 1.0f);
 }
 
+// Each icon's letter in data\fonts\Icons.ttf (raddebugger's icon font), its
+// name in the font beside it. Empty: the font has none that says it.
+PRIVATE String8 _uibuild_icon_texts[UIBuild_Icon_COUNT] = {
+    [UIBuild_Icon_Copy] = Str8LitComp("#"),        // docs
+    [UIBuild_Icon_Paste] = Str8LitComp("a"),       // clipboard
+    [UIBuild_Icon_Delete] = Str8LitComp("3"),      // trash-empty
+    [UIBuild_Icon_Duplicate] = Str8LitComp("["),   // plus-squared-alt
+    [UIBuild_Icon_Front] = Str8LitComp("U"),       // up-bold
+    [UIBuild_Icon_Back] = Str8LitComp("D"),        // down-bold
+    [UIBuild_Icon_Larger] = Str8LitComp("+"),      // plus
+    [UIBuild_Icon_Smaller] = Str8LitComp("-"),     // minus
+    [UIBuild_Icon_UsualSize] = Str8LitComp("o"),   // dot-circled
+    [UIBuild_Icon_Bullets] = Str8LitComp("J"),     // list
+    [UIBuild_Icon_Color] = Str8LitComp("E"),       // palette
+    [UIBuild_Icon_RotateRight] = Str8LitComp("u"), // cw
+    [UIBuild_Icon_RotateLeft] = Str8LitComp("j"),  // ccw
+    [UIBuild_Icon_Opacity] = Str8LitComp("O"),     // circle-empty
+    [UIBuild_Icon_Picture] = Str8LitComp("&"),     // picture
+    [UIBuild_Icon_Replace] = Str8LitComp("q"),     // arrows-cw
+    [UIBuild_Icon_Oval] = Str8LitComp("O"),        // circle-empty
+    [UIBuild_Icon_Line] = Str8LitComp("'"),        // flow-line
+    [UIBuild_Icon_Arrow] = Str8LitComp("R"),       // right-bold
+    [UIBuild_Icon_NewSlide] = Str8LitComp("{"),    // plus-squared
+    [UIBuild_Icon_Board] = Str8LitComp("A"),       // grid
+    [UIBuild_Icon_Lift] = Str8LitComp("h"),        // to-end
+    [UIBuild_Icon_PickAll] = Str8LitComp("H"),     // th
+    [UIBuild_Icon_PutBack] = Str8LitComp("l"),     // target
+    [UIBuild_Icon_Home] = Str8LitComp("l"),        // target
+    [UIBuild_Icon_Later] = Str8LitComp("0"),       // down-dir
+    [UIBuild_Icon_Sooner] = Str8LitComp("9"),      // up-dir
+    [UIBuild_Icon_Steps] = Str8LitComp("J"),       // list
+    [UIBuild_Icon_Animate] = Str8LitComp("g"),     // play
+    [UIBuild_Icon_Folder] = Str8LitComp("C"),      // folder
+    [UIBuild_Icon_FolderUp] = Str8LitComp("B"),    // folder-open
+    [UIBuild_Icon_Deck] = Str8LitComp("f"),        // doc
+    [UIBuild_Icon_Recent] = Str8LitComp("f"),      // doc
+};
+
+String8
+UIBuild_IconText(UIBuild_Icon icon) {
+   return (icon < UIBuild_Icon_COUNT) ? _uibuild_icon_texts[icon] : Str8Zero();
+}
+
 void
 UIBuild_Begin(const App_State* app_state, UI_State* ui_state, WM_Window window, U64* last_frame_us) {
    Vec2F32      window_dim = Dim2F32(Core_WM_ClientRectFromWindow(window));
