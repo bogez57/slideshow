@@ -2,7 +2,7 @@
 //~ bgz: app state's ops
 //
 // The state ops for what belongs to no layer: the notice, quitting, what is
-// shown over a slide, which slide is showing. Declared in app_state.h, pushed
+// shown over a slide, which slide is showing. Declared in app.h, pushed
 // with StateOp_<Name>(ops), and run by _FR_UpdateAppState (frame.c).
 
 void
@@ -115,7 +115,7 @@ STATE_OP(App_OpenPath)
 // _App_OpenOutside(target): a link's address opened outside the program, with
 // what the system has for it, as a double click in the file browser would: 1
 // when one was started. The one file to change for another OS.
-#include "app_state_win32.c"
+#include "app_win32.c"
 void
 App_OpenLink(App_State* app_state, StateOp_List* ops, App_OpenLinkOpParams* params) {
    String8 address = Str8SkipChopWhitespace(params->address);

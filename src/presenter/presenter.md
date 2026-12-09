@@ -8,7 +8,7 @@ Its files: presenter.c (opening and closing the window, its events, the clock's 
 
 In `App_State`'s `presenter`, a `Presenter_State`, changed by ops only:
 
-- `open`: there should be the window. Set by app_state.c's `App_TogglePresenter` (V) and `App_ClosePresenter` (the window's own close, and the edit screen coming back).
+- `open`: there should be the window. Set by app.c's `App_TogglePresenter` (V) and `App_ClosePresenter` (the window's own close, and the edit screen coming back).
 - `started_us`, `paused_us`: its clock, from 00:00 when the window opens, changed by the ops below.
 
 Not app state: the window itself, a `Presenter_Window` (presenter.h) of main.c's - the OS window, its renderer handle and its own `UI_State` - which main.c opens and closes to match `presenter.open`, between frames. presenter.c's own `_presenter_ui_last_frame_us`: when its UI was last built, for its animations. `_presenter_links`, `_presenter_link_count`, `_presenter_links_slide_idx`: the links of the slide showing as it was last drawn there (view's `View_Link`), which the next build puts clickable boxes over.

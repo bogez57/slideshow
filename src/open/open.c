@@ -42,7 +42,7 @@
 // Open_Input has the keys; the clicks and the wheel are the panel's, and
 // while it is up nothing under it gets either. Neither changes anything
 // itself: a key or a click pushes a state op (Open_Show, Open_Close,
-// Open_GoToFolder, Open_NewDeck, and app_state.c's App_OpenPath).
+// Open_GoToFolder, Open_NewDeck, and app.c's App_OpenPath).
 //
 //    open the panel   Ctrl+O, on either screen
 //    close it         Esc, Ctrl+O again, or a click beside the panel
@@ -436,8 +436,8 @@ _Open_PickRow(StateOp_List* ops, Open_Row* row) {
 // file dropped. The clicks and the wheel are the panel's (Open_Build).
 void
 Open_Input(const App_State* app_state, StateOp_List* ops) {
-   WM_EventList* events = app_state->events;
-   WM_Window     window = app_state->window;
+   WM_EventList* events = FR_Events();
+   WM_Window     window = FR_MainWindow()->os_window;
 
    if (Core_WM_KeyPress(events, window, 0, WM_Key_Esc) || Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_O)) {
       StateOp_Open_Close(ops);

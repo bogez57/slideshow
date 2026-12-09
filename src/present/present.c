@@ -83,8 +83,8 @@ Present_LetGoOfWheel(void) {
 
 void
 Present_Input(const App_State* app_state, StateOp_List* ops) {
-   WM_EventList* events = app_state->events;
-   WM_Window     window = app_state->window;
+   WM_EventList* events = FR_Events();
+   WM_Window     window = FR_MainWindow()->os_window;
    U64           now_us = NowTimeUS();
 
    F32 scroll = 0;

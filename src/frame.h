@@ -12,10 +12,27 @@
 // How long a notice stays up.
 #define FR_NOTICE_SECONDS 4.0f
 
+// The main window: made, kept and closed by main.c, as the presenter's is.
+// Not app state: what the OS and the renderer hand back for it, and the UI
+// layer's state for it.
+typedef struct FR_Window FR_Window;
+struct FR_Window {
+   WM_Window os_window;
+   R_Handle  eqp;
+   UI_State* ui_state;
+};
+
 // Everything between the renderer's begin and end of a frame (main.c): this
 // frame's input, then the screen that is up. It runs the queue of state ops
-// (_FR_UpdateAppState). presenter_window: main.c's, for its events.
-void FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window);
+// (_FR_UpdateAppState). window, events and presenter_window are main.c's:
+// the main window, this frame's events, the presenter's window.
+void FrameWork(App_State* rw_app_state, const FR_Window* window, WM_EventList* events, const Presenter_Window* presenter_window);
+
+// The main window and this frame's events, as main.c last handed them to
+// FrameWork: for the layers' input and UI builds. A key or a click that is
+// read is taken off the list.
+const FR_Window* FR_MainWindow(void);
+WM_EventList*    FR_Events(void);
 
 // Opens the deck at path - a folder, an image or a text file - in place of
 // the one that is open, and remembers it as the deck opened last. Refused,

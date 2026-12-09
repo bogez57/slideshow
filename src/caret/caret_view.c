@@ -107,7 +107,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
       // that text is typed at only right at the words (place\place.c) - and
       // while words are selected by a drag from there, wherever it goes.
       B32 is_selecting = (g_place_view.drag.state == Place_DragState_Selecting);
-      room->hover_cursor = (is_selecting || Place_IsAtWords(box->kind, box->idx, Core_WM_MouseFromWindow(app_state->window)))
+      room->hover_cursor = (is_selecting || Place_IsAtWords(box->kind, box->idx, Core_WM_MouseFromWindow(FR_MainWindow()->os_window)))
                                ? WM_Cursor_IBar
                                : WM_Cursor_Pointer;
       UI_Signal signal = UI_SignalFromBox(room);
@@ -124,7 +124,7 @@ Caret_BuildRooms(const App_State* app_state, F32 ui, B32 interactive) {
       result |= Place_SelectHeld(app_state, signal);
       // The menu, as on the piece's words (place\place.c).
       if (signal.f & UI_SignalFlag_RightPressed) {
-         EditScreen_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, box->kind, box->idx);
+         EditScreen_OpenMenu(app_state, Core_WM_MouseFromWindow(FR_MainWindow()->os_window), 1, box->kind, box->idx);
       }
       if (signal.scroll.y != 0 && box->kind == Deck_PlaceKind_Text) {
          Caret_ScrollBlock(app_state, box->idx, (F32)signal.scroll.y / UIBUILD_SCROLL_PER_NOTCH);

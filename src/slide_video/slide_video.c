@@ -189,8 +189,8 @@ STATE_OP(SlideVideo_SeekPicture)
 // is for all of them. Returns whether one was pressed.
 B32
 SlideVideo_Keys(const App_State* app_state) {
-   WM_EventList* events = app_state->events;
-   WM_Window     window = app_state->window;
+   WM_EventList* events = FR_Events();
+   WM_Window     window = FR_MainWindow()->os_window;
    StateOp_List* ops = app_state->op_list;
    B32           result = 0;
    if (Deck_VideoFromSlide(app_state->deck, app_state->slide_idx) == 0) {

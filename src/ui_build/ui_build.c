@@ -27,11 +27,11 @@
 // until the next UI_EndBuild. Another window's events are not this one's: a
 // press in the presenter's window is at a place in that window.
 PRIVATE UI_EventList
-_UIBuild_EventsFromEvents(const App_State* app_state, UI_State* ui_state, WM_Window window) {
+_UIBuild_EventsFromEvents(UI_State* ui_state, WM_Window window) {
    UI_SelectState(ui_state);
 
    UI_EventList ui_events = {0};
-   for (WM_Event* event = app_state->events->first; event != 0; event = event->next) {
+   for (WM_Event* event = FR_Events()->first; event != 0; event = event->next) {
       if (event->window.u64[0] != window.u64[0] && event->window.u64[0] != 0) {
          continue;
       }
@@ -184,7 +184,7 @@ UIBuild_FontSize(F32 px) {
 void
 UIBuild_Begin(const App_State* app_state, UI_State* ui_state, WM_Window window, U64* last_frame_us) {
    Vec2F32      window_dim = Dim2F32(Core_WM_ClientRectFromWindow(window));
-   UI_EventList ui_events = _UIBuild_EventsFromEvents(app_state, ui_state, window);
+   UI_EventList ui_events = _UIBuild_EventsFromEvents(ui_state, window);
    // The colours, by tag. A box asks under the tags pushed with UI_ColorTag,
    // and the pattern with the most of them wins; a pattern counts only if
    // the box has all of its tags. The first part is the editor's palette

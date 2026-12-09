@@ -4,7 +4,7 @@ The presentation: the deck shown slide by slide, a step at a time, with what is 
 
 ## State
 
-In `App_State`'s `present`, a `Present_State`, changed by app_state.c's ops, and by opening a deck and making it again from the text:
+In `App_State`'s `present`, a `Present_State`, changed by app.c's ops, and by opening a deck and making it again from the text:
 
 - `show_info`, `show_notes`, `show_help`: the slide's number, its notes, the list of keys, over the slide.
 - `fade_active`, `fade_from_idx`, `fade_from_step`: the fade of the last change of slide, and the slide and step it is from.
@@ -23,4 +23,4 @@ In `App_State`'s `present`, a `Present_State`, changed by app_state.c's ops, and
 ## Used by
 
 - frame.c: the input, the build, and a deck opened.
-- app_state.c: whether a fade is still going.
+- app.c: whether a fade is still going.

@@ -8,7 +8,7 @@
 // keys, the notes, the slide's number, the play bar, a video's strip. Its
 // keys are at the top of present.c.
 
-// In App_State. Changed by ops only (app_state.c's), and by opening a deck
+// In App_State. Changed by ops only (app.c's), and by opening a deck
 // and making it again from the text.
 typedef struct Present_State Present_State;
 struct Present_State {

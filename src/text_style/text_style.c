@@ -783,8 +783,8 @@ TextStyle_SizeIsUsual(const App_State* app_state) {
 
 void
 TextStyle_Input(const App_State* app_state, StateOp_List* ops) {
-   WM_EventList* events = app_state->events;
-   WM_Window     window = app_state->window;
+   WM_EventList* events = FR_Events();
+   WM_Window     window = FR_MainWindow()->os_window;
    if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_RightBracket)) {
       StateOp_TextStyle_StepSize(ops)->direction = +1;
    }

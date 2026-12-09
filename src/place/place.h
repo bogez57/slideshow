@@ -127,7 +127,7 @@ struct Place_Hover {
 // on, puts the place the mouse has on drawn - a copy of the slide made to
 // be drawn, not the deck's - so that it is drawn there.
 void Place_GiveUp(void);
-void Place_Keys(const App_State* app_state);
+void Place_Keys(void);
 // With the edit screen's keys: Ctrl and the wheel over the title or a block,
 // or with pieces picked, sizes their words. Pushes TextStyle_StepSize.
 void Place_CtrlWheel(const App_State* app_state);

@@ -94,7 +94,7 @@ Presenter_Input(const App_State* app_state, WM_EventList* events, const Presente
          Core_WM_EatEvent(events, event);
       } else if (event->kind == WM_EventKind_Press && !is_mouse_button) {
          // A key: as if pressed in the main window.
-         event->window = app_state->window;
+         event->window = FR_MainWindow()->os_window;
       } else if (event->kind == WM_EventKind_Scroll) {
          // The wheel: left for the presentation, which turns the slides by
          // it whichever window it was over.

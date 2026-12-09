@@ -3630,7 +3630,7 @@ _EditScreen_BoardFollow(const App_State* app_state, F32 ui) {
    g_edit_screen_view.board_seen_slide_idx = app_state->slide_idx;
 
    Rng2F32 board = g_edit_screen_view.board;
-   Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
+   Vec2F32 mouse = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
    B32     is_typing = (app_state->vim.mode == Vim_Mode_Insert && g_place_view.drag.state == Place_DragState_None);
    Rng2F32 rect = {0};
    if (!has_moved || g_edit_screen_view.board_panning || Core_WM_KeyIsDown(WM_Key_LeftMouseButton) ||
@@ -3689,13 +3689,13 @@ _EditScreen_BoardInput(const App_State* app_state) {
    }
    Vec2F32 at_before = g_edit_screen_view.board_at;
    F32     zoom_before = g_edit_screen_view.board_zoom;
-   Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
+   Vec2F32 mouse = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
    Vec2F32 middle = V2F32(g_edit_screen_view.board_base.min.x + base_dim.x * 0.5f, g_edit_screen_view.board_base.min.y + base_dim.y * 0.5f);
    B32     is_over = Contains2F32(g_edit_screen_view.board, mouse) && !g_edit_screen_view.menu_open;
    F32     zoom = g_edit_screen_view.board_zoom;
    Vec2F32 at = g_edit_screen_view.board_at;
 
-   for (WM_Event* event = app_state->events->first; event != 0; event = event->next) {
+   for (WM_Event* event = FR_Events()->first; event != 0; event = event->next) {
       if (event->kind == WM_EventKind_Press && event->key == WM_Key_MiddleMouseButton && is_over) {
          g_edit_screen_view.board_panning = 1;
          g_edit_screen_view.board_pan_mouse = mouse;
@@ -3751,8 +3751,8 @@ _EditScreen_BoardInput(const App_State* app_state) {
 
 void
 EditScreen_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_dim) {
-   WM_EventList* events = app_state->events;
-   WM_Window     window = app_state->window;
+   WM_EventList* events = FR_Events();
+   WM_Window     window = FR_MainWindow()->os_window;
 
    for (WM_Event* event = events->first; event != 0; event = event->next) {
       if (event->kind == WM_EventKind_WindowClose) {
@@ -3797,7 +3797,7 @@ EditScreen_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_d
 
    //- bgz: a piece of the slide dragged by the mouse (place\place.c): Esc
    // gives it up, before Esc does anything else
-   Place_Keys(app_state);
+   Place_Keys();
 
    //- bgz: the list under an @ line being typed (complete\complete.c): its
    // keys - Up, Down, Tab, Return, Esc - while it shows, before they are

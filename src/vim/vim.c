@@ -1141,7 +1141,7 @@ _Vim_InputPress(StateOp_List* ops, WM_Event* event, Vim_Mode* mode) {
 // others what vim has no use for (undo, copy, paste).
 PRIVATE void
 _Vim_InputEditorKeys(const App_State* app_state, StateOp_List* ops, Editor_Box box) {
-   WM_EventList*  events = app_state->events;
+   WM_EventList*  events = FR_Events();
    Editor_Editor* editor = app_state->editor;
 
    WM_Event* next_event = 0;
@@ -1280,7 +1280,7 @@ Vim_Input(const App_State* app_state, StateOp_List* ops, Editor_Box box, B32 esc
    if (app_state->editor == 0) {
       return;
    }
-   WM_EventList* events = app_state->events;
+   WM_EventList* events = FR_Events();
 
    // As the ops pushed so far will leave them (see above). Esc's op, pushed
    // before this, leaves command mode and no command started.

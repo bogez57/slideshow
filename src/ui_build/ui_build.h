@@ -35,8 +35,8 @@ void UIBuild_EndClip(void);
 
 //- bgz: a window's UI build
 //
-// Each window has a UI_State of its own: the main window's is
-// app_state->ui_state, the presenter's its Presenter_Window's ui_state.
+// Each window has a UI_State of its own, kept with the window by main.c:
+// the main window's and the presenter's.
 // UIBuild_Begin selects ui_state and begins its build with this frame's
 // events of that window - the slideshow's theme, icons and fonts, and
 // last_frame_us for its animations - until UI_EndBuild. UIBuild_DrawTree draws

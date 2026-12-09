@@ -491,7 +491,7 @@ Caret_BeforeLayout(const App_State* app_state) {
    } else {
       // The window's mouse: the UI's is off the window when the window is
       // not in front and the mouse has not moved for a moment.
-      _Caret_DragBar(app_state, box, Core_WM_MouseFromWindow(app_state->window).y);
+      _Caret_DragBar(app_state, box, Core_WM_MouseFromWindow(FR_MainWindow()->os_window).y);
    }
 }
 

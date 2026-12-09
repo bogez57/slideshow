@@ -23,7 +23,7 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 - main.c: an empty deck under the open screen, the first time.
 - view: draws a slide from its fields.
 - edit_screen, place, text_style, caret: the slide the cursor is on, and where in the text its pieces are.
-- app_state.c, present, presenter: `Deck_SlideToShow`, to pass over boards when presenting, and `Deck_StepFrom` and `step_count`, for the steps.
+- app.c, present, presenter: `Deck_SlideToShow`, to pass over boards when presenting, and `Deck_StepFrom` and `step_count`, for the steps.
 - slide_video, presenter: a slide's videos, and the presenter's next slide.
 - file_copy: path aliases while a video is copied.
 - open: which files are text decks, and their order.
@@ -65,4 +65,4 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 
 ## Links
 
-- `[words](address)` inside a paragraph, a bullet, a heading or a title: words that open a web address or a file when clicked. `Deck_LinkOpenAt` reads one from its `[`: where its words end and its address. Nothing of it is kept on the deck: view finds it in the words as it draws them, and app_state.c's `App_OpenLink` opens the address.
+- `[words](address)` inside a paragraph, a bullet, a heading or a title: words that open a web address or a file when clicked. `Deck_LinkOpenAt` reads one from its `[`: where its words end and its address. Nothing of it is kept on the deck: view finds it in the words as it draws them, and app.c's `App_OpenLink` opens the address.

@@ -1009,9 +1009,9 @@ Place_RemoveLine(App_State* app_state, StateOp_List* ops, Place_RemoveLineOpPara
 STATE_OP(Place_RemoveLine)
 
 void
-Place_Keys(const App_State* app_state) {
+Place_Keys(void) {
    Place_Drag* drag = &g_place_view.drag;
-   if (drag->state == Place_DragState_Dragging && Core_WM_KeyPress(app_state->events, app_state->window, 0, WM_Key_Esc)) {
+   if (drag->state == Place_DragState_Dragging && Core_WM_KeyPress(FR_Events(), FR_MainWindow()->os_window, 0, WM_Key_Esc)) {
       Place_GiveUp();
       // The box held lets go too: its release is no click.
       UI_KillAction();
@@ -1031,12 +1031,12 @@ Place_CtrlWheel(const App_State* app_state) {
    if (!Place_BoxesAreGood(app_state) || g_edit_screen_view.is_board) {
       return;
    }
-   for (WM_Event* event = app_state->events->first; event != 0; event = event->next) {
+   for (WM_Event* event = FR_Events()->first; event != 0; event = event->next) {
       if (event->kind != WM_EventKind_Scroll || event->modifiers != WM_Modifier_Ctrl || event->delta.y == 0) {
          continue;
       }
       // The window's mouse: where the wheel was turned.
-      View_Box*      box = Place_BoxAt(app_state, Core_WM_MouseFromWindow(app_state->window));
+      View_Box*      box = Place_BoxAt(app_state, Core_WM_MouseFromWindow(FR_MainWindow()->os_window));
       B32            has_target = (box != 0 && box->kind != Deck_PlaceKind_Picture);
       Deck_PlaceKind kind = has_target ? box->kind : Deck_PlaceKind_Text;
       U64            idx = has_target ? box->idx : 0;
@@ -1101,7 +1101,7 @@ Place_BeforeLayout(const App_State* app_state, F32 ui) {
 
    // The window's mouse, not the UI's: the UI puts it off the window when
    // the window is not the one in front and it has not moved for a moment.
-   Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
+   Vec2F32 mouse = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
 
    // The button held since the press. Not asked of the box pressed: a
    // resized block wraps its words again, and the line pressed on may be

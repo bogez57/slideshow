@@ -49,6 +49,10 @@ struct FR_State {
    // The log's file for this run, and how much has been written to it.
    File log_file;
    U64  log_file_off;
+
+   // What main.c handed to the last FrameWork (FR_MainWindow, FR_Events).
+   const FR_Window* window;
+   WM_EventList*    events;
 };
 
 PRIVATE FR_State _frame_state;
@@ -426,19 +430,31 @@ _FR_StateCheckMatches(_FR_StateCheck* check, const App_State* app_state) {
    return result;
 }
 
+const FR_Window*
+FR_MainWindow(void) {
+   return _frame_state.window;
+}
+
+WM_EventList*
+FR_Events(void) {
+   return _frame_state.events;
+}
+
 void
-FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
+FrameWork(App_State* rw_app_state, const FR_Window* window, WM_EventList* events, const Presenter_Window* presenter_window) {
    // The one handle here that app state can be changed through: only
    // _FR_UpdateAppState is given it. Everything else reads app_state.
    StateOp_List* ops = rw_app_state->op_list;
 
    _frame_state.frame_idx += 1;
+   _frame_state.window = window;
+   _frame_state.events = events;
 
    // What is logged this frame is gathered, and written at the frame's end.
    LogSelect(rw_app_state->log);
    LogScopeBegin();
 
-   Vec2F32 window_dim = Dim2F32(Core_WM_ClientRectFromWindow(rw_app_state->window));
+   Vec2F32 window_dim = Dim2F32(Core_WM_ClientRectFromWindow(window->os_window));
 
    // Before the ops and the input: both measure text, to know what a click
    // is on.
@@ -458,19 +474,19 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
 
    // The presenter's window is for presenting: it goes when the text comes
    // back. Its keys are made the main window's before anything reads them.
-   Presenter_Input(app_state, rw_app_state->events, presenter_window);
+   Presenter_Input(app_state, events, presenter_window);
    if (app_state->presenter.open && app_state->is_editing) {
       StateOp_App_ClosePresenter(ops);
    }
 
    // The open screen is over either screen, and while it is up the input is
    // all its own.
-   if (!app_state->open.show && Core_WM_KeyPress(app_state->events, app_state->window, WM_Modifier_Ctrl, WM_Key_O)) {
+   if (!app_state->open.show && Core_WM_KeyPress(events, window->os_window, WM_Modifier_Ctrl, WM_Key_O)) {
       StateOp_Open_Show(ops);
    }
 
    // On every screen. What is up to here: this frame's input is not in it.
-   if (Core_WM_KeyPress(app_state->events, app_state->window, 0, WM_Key_F9)) {
+   if (Core_WM_KeyPress(events, window->os_window, 0, WM_Key_F9)) {
       _FR_PrintOpHistory();
    }
 
@@ -503,7 +519,7 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
    // wheel that misses its panel. Under it, the edit screen's panels are
    // built only to be seen.
    {
-      UIBuild_Begin(app_state, app_state->ui_state, app_state->window, &_frame_state.ui_last_frame_us);
+      UIBuild_Begin(app_state, window->ui_state, window->os_window, &_frame_state.ui_last_frame_us);
 
       // What the panels show is text as it is - paths, names, "## Heading" -
       // never a box's key: the UI would show only what is before a ##.
@@ -531,9 +547,9 @@ FrameWork(App_State* rw_app_state, const Presenter_Window* presenter_window) {
 
       // Over it, all there is: the open screen, and the edit screen or the
       // presentation, the slide among it.
-      UIBuild_DrawTree(app_state->ui_state);
+      UIBuild_DrawTree(window->ui_state);
    }
-   Core_D_SubmitBucket(app_state->window, app_state->window_eqp, bucket);
+   Core_D_SubmitBucket(window->os_window, window->eqp, bucket);
    Assert(!BUILD_DEBUG || _FR_StateCheckMatches(&check, app_state));
 
    FR_WriteLogs(LogScopeEnd(app_state->frame_arena));

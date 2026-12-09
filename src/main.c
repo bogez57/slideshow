@@ -64,7 +64,7 @@
 #include "presenter/presenter.h"
 #include "slide_video/slide_video.h"
 #include "vim/vim.h"
-#include "app_state.h" // after the layers' headers: it holds their types
+#include "app.h" // after the layers' headers: it holds their types
 #include "frame.h"
 
 ////////////////////////////////
@@ -74,9 +74,9 @@
 // another only through its header, so the order never matters. A layer in
 // more than one .c includes the others from its own (audio.c, video.c). A new
 // layer: a folder, its .c here, and its .h above if other layers call it.
-// app_state.c, the state ops that are no layer's, is first.
+// app.c, the state ops that are no layer's, is first.
 
-#include "app_state.c"
+#include "app.c"
 #include "audio/audio.c"
 #include "caret/caret.c"
 #include "complete/complete.c"
@@ -145,16 +145,20 @@ PRIVATE B32 _frame_running = 0;
 PRIVATE Presenter_Window _presenter_window;
 PRIVATE B32              _fullscreen_set;
 
+// The main window, open from the start to the end: the OS window, its
+// renderer handle and its UI state. Not app state, as the presenter's is not.
+PRIVATE FR_Window _main_window;
+
 PRIVATE void
-_Main_RunFrame(App_State* app_state) {
+_Main_RunFrame(App_State* app_state, WM_EventList* events) {
    _frame_running = 1;
 
    Core_R_BeginFrame();
-   Core_R_WindowBeginFrame(app_state->window, app_state->window_eqp);
+   Core_R_WindowBeginFrame(_main_window.os_window, _main_window.eqp);
 
-   FrameWork(app_state, &_presenter_window);
+   FrameWork(app_state, &_main_window, events, &_presenter_window);
 
-   Core_R_WindowEndFrame(app_state->window, app_state->window_eqp);
+   Core_R_WindowEndFrame(_main_window.os_window, _main_window.eqp);
 
    // The presenter's window, if it is open: a frame of its own, with what
    // FrameWork left showing.
@@ -174,9 +178,9 @@ _Main_RunFrame(App_State* app_state) {
 //
 //  - Everything it puts on the frame arena is given back before it returns
 //    (a temp, not ArenaClear), leaving the events gathered so far intact.
-//  - It sees no events. app_state->events is still the last frame's list at
-//    this point, which lived on the frame arena the main loop has since
-//    cleared.
+//  - It sees no events: it is handed an empty list. The main loop's is
+//    still the last frame's at this point, which lived on the frame arena
+//    the main loop has since cleared.
 //
 // Returns what raddebugger's frame() returns - whether to quit - which only
 // raddebugger's own main loops read. Ours is below, so: never.
@@ -186,15 +190,11 @@ _Main_RepaintFrame(void) {
 
    if (app_state != 0 && !_frame_running) {
       // The swap chain takes no frame it was not waited for.
-      Core_R_WaitForFrame(app_state->window_eqp);
+      Core_R_WaitForFrame(_main_window.eqp);
 
       Temp         temp = TempBegin(app_state->frame_arena);
-      WM_EventList events = *app_state->events;
-
-      MemoryZeroStruct(app_state->events);
-      _Main_RunFrame(app_state);
-
-      *app_state->events = events;
+      WM_EventList none = {0};
+      _Main_RunFrame(app_state, &none);
       TempEnd(temp);
    }
 
@@ -217,9 +217,8 @@ _EntryPoint(CmdLine* cmdline) {
    StateOp_Init(&state_ops);
    app_state.op_list = &state_ops;
 
-   // This frame's events: the list app_state points at.
+   // This frame's events, handed to the frame.
    WM_EventList events = {0};
-   app_state.events = &events;
 
    // The log, before anything that can have something to say. What is
    // logged before the first frame is written just ahead of it, and after
@@ -234,8 +233,8 @@ _EntryPoint(CmdLine* cmdline) {
    // The UI layer's state, selected for the rest of the run: there is only
    // the one. The icon font is found beside the program, not from the
    // folder it was started in.
-   app_state.ui_state = UI_StateAlloc();
-   UI_SelectState(app_state.ui_state);
+   _main_window.ui_state = UI_StateAlloc();
+   UI_SelectState(_main_window.ui_state);
    {
       Temp    scratch = ScratchBegin(0, 0);
       String8 icon_font_path = PushStr8F(scratch.arena, "%S\\..\\data\\fonts\\Icons.ttf", GetProcessInfo()->binary_path);
@@ -265,8 +264,8 @@ _EntryPoint(CmdLine* cmdline) {
 
    // UseDefaultPosition: where Windows puts a new window - only the rect's
    // size is used.
-   app_state.window = Core_WM_WindowOpen(R2F32P(0, 0, 1280, 720), WM_WindowFlag_UseDefaultPosition, Str8Lit("Slideshow"));
-   app_state.window_eqp = Core_R_WindowEquip(app_state.window);
+   _main_window.os_window = Core_WM_WindowOpen(R2F32P(0, 0, 1280, 720), WM_WindowFlag_UseDefaultPosition, Str8Lit("Slideshow"));
+   _main_window.eqp = Core_R_WindowEquip(_main_window.os_window);
 
    // The first frame, drawn and presented while the window is still hidden,
    // so it shows with its contents rather than blank. Without this, nothing
@@ -278,16 +277,16 @@ _EntryPoint(CmdLine* cmdline) {
    }
 
    _repaint_app_state = &app_state;
-   _Main_RunFrame(&app_state);
+   _Main_RunFrame(&app_state, &events);
 
-   Core_WM_WindowFirstPaint(app_state.window);
-   Core_WM_WindowFocus(app_state.window);
+   Core_WM_WindowFirstPaint(_main_window.os_window);
+   Core_WM_WindowFocus(_main_window.os_window);
 
    while (!app_state.quit) {
-      Core_R_WaitForFrame(app_state.window_eqp); // vsync
+      Core_R_WaitForFrame(_main_window.eqp); // vsync
 
       events = Core_WM_GetEvents(app_state.frame_arena, 0);
-      _Main_RunFrame(&app_state);
+      _Main_RunFrame(&app_state, &events);
 
       // The windows made to match what the frame's ops left in app state.
       //
@@ -297,7 +296,7 @@ _EntryPoint(CmdLine* cmdline) {
       // frame drawn for its old size, stretched, until the next one.
       if (app_state.fullscreen != _fullscreen_set) {
          _fullscreen_set = app_state.fullscreen;
-         Core_WM_WindowSetMaximized(app_state.window, _fullscreen_set);
+         Core_WM_WindowSetMaximized(_main_window.os_window, _fullscreen_set);
       }
 
       // Also between frames: a window is not opened or closed while one of

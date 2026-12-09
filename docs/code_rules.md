@@ -26,7 +26,7 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   start there, and moves out to a layer of its own once it is a decent amount
   of code, or into app state when it is kept from frame to frame or run to
   run.
-- State lives in one place, `App_State` (`app_state.h`), and changes in one
+- State lives in one place, `App_State` (`app.h`), and changes in one
   place: a state op, run by the frame (`state_ops/state_ops.md`). A layer
   that wants a change pushes an op (`StateOp_<Name>(ops)`); every op is
   declared in its layer's header. Everything else is given a

@@ -13,7 +13,7 @@
 //    and a picture
 
 PRIVATE WM_Cursor
-_Place_HoverCursor(const App_State* app_state, B32 has_piece, Deck_PlaceKind kind, U64 idx, U32 corner) {
+_Place_HoverCursor(B32 has_piece, Deck_PlaceKind kind, U64 idx, U32 corner) {
    Place_Drag* drag = &g_place_view.drag;
    WM_Cursor       result = WM_Cursor_Pointer;
    if (drag->state == Place_DragState_Selecting) {
@@ -26,7 +26,7 @@ _Place_HoverCursor(const App_State* app_state, B32 has_piece, Deck_PlaceKind kin
       result = (corner == 1 || corner == 4) ? WM_Cursor_DownRight : WM_Cursor_UpRight;
    } else if (has_piece && drag->state == Place_DragState_Dragging && drag->kind == kind && drag->idx == idx) {
       result = WM_Cursor_UpDownLeftRight;
-   } else if (has_piece && Place_IsAtWords(kind, idx, Core_WM_MouseFromWindow(app_state->window))) {
+   } else if (has_piece && Place_IsAtWords(kind, idx, Core_WM_MouseFromWindow(FR_MainWindow()->os_window))) {
       result = WM_Cursor_IBar;
    } else if (has_piece) {
       // Where it is taken hold of to be moved: the arrow that says so.
@@ -167,7 +167,7 @@ _Place_Signal(const App_State* app_state, UI_Box* box, B32 has_piece, Deck_Place
    // A right-click opens the edit screen's menu on the piece (edit_screen\edit_screen.c):
    // putting it back where the layout has it is a line of that.
    if ((signal.f & UI_SignalFlag_RightPressed) && piece != 0) {
-      EditScreen_OpenMenu(app_state, Core_WM_MouseFromWindow(app_state->window), 1, kind, idx);
+      EditScreen_OpenMenu(app_state, Core_WM_MouseFromWindow(FR_MainWindow()->os_window), 1, kind, idx);
    }
 
    // The wheel over a block's words moves them (caret\caret.c). Over
@@ -201,7 +201,7 @@ Place_BuildCorners(const App_State* app_state, F32 ui, B32 interactive, Place_Ho
          }
          UI_Box* handle = UIBuild_RectBox(flags, _Place_HandleRect(box->rect, corner, ui), "###place corner %d %llu %u",
                                           (int)box->kind, (unsigned long long)box->idx, corner);
-         handle->hover_cursor = _Place_HoverCursor(app_state, 1, box->kind, box->idx, corner);
+         handle->hover_cursor = _Place_HoverCursor(1, box->kind, box->idx, corner);
          result |= _Place_Signal(app_state, handle, 1, box->kind, box->idx, corner, -1, hover, ui);
       }
    }
@@ -256,11 +256,11 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
          }
          hit_built[i - 1] = 1;
          UI_Box* ui_hit = UIBuild_RectBox(flags, hit->rect, "###place hit %llu", (unsigned long long)(i - 1));
-         ui_hit->hover_cursor = _Place_HoverCursor(app_state, 1, kind, idx, 0);
+         ui_hit->hover_cursor = _Place_HoverCursor(1, kind, idx, 0);
          result |= _Place_Signal(app_state, ui_hit, 1, kind, idx, 0, (S64)(i - 1), hover, ui);
       }
       UI_Box* ui_box = UIBuild_RectBox(flags, box->rect, "###place box %d %llu", (int)box->kind, (unsigned long long)box->idx);
-      ui_box->hover_cursor = _Place_HoverCursor(app_state, 1, box->kind, box->idx, 0);
+      ui_box->hover_cursor = _Place_HoverCursor(1, box->kind, box->idx, 0);
       result |= _Place_Signal(app_state, ui_box, 1, box->kind, box->idx, 0, -1, hover, ui);
    }
 
@@ -275,7 +275,7 @@ Place_BuildHits(const App_State* app_state, F32 ui, B32 interactive, Place_Hover
       U64            idx = 0;
       B32            has_piece = _Place_PieceOfHit(slide, hit, &kind, &idx);
       UI_Box*        box = UIBuild_RectBox(flags, hit->rect, "###place hit %llu", (unsigned long long)(i - 1));
-      box->hover_cursor = _Place_HoverCursor(app_state, has_piece, kind, idx, 0);
+      box->hover_cursor = _Place_HoverCursor(has_piece, kind, idx, 0);
       result |= _Place_Signal(app_state, box, has_piece, kind, idx, 0, (S64)(i - 1), hover, ui);
    }
 

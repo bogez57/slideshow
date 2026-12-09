@@ -425,8 +425,8 @@ Complete_Input(const App_State* app_state, StateOp_List* ops) {
    Temp          scratch = ScratchBegin(0, 0);
    Complete_List list = Complete_ListFromState(app_state, scratch.arena);
    if (list.count != 0) {
-      WM_EventList* events = app_state->events;
-      WM_Window     window = app_state->window;
+      WM_EventList* events = FR_Events();
+      WM_Window     window = FR_MainWindow()->os_window;
 
       //- bgz: Up and Down, around at either end
       S64 delta = 0;

@@ -2523,7 +2523,7 @@ _EditScreen_BuildPreview(const App_State* app_state, _EditScreen_Layout* layout,
       space->hover_cursor = WM_Cursor_Pointer;
       UI_Signal signal = UI_SignalFromBox(space);
       open_space_hot = UI_Hovering(signal) && !hover.is_over;
-      Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
+      Vec2F32 mouse = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
       if ((signal.f & UI_SignalFlag_RightPressed) && !g_edit_screen_view.is_drawing) {
          EditScreen_OpenMenu(app_state, mouse, 0, Deck_PlaceKind_Title, 0);
       }
@@ -2597,7 +2597,7 @@ _EditScreen_BuildPreview(const App_State* app_state, _EditScreen_Layout* layout,
             if (signal.f & UI_SignalFlag_RightPressed) {
                StateOp_EditScreen_GoToSlide(ops)->slide_idx = i;
                g_edit_screen_view.menu_open = 1;
-               g_edit_screen_view.menu_pos = Core_WM_MouseFromWindow(app_state->window);
+               g_edit_screen_view.menu_pos = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
                g_edit_screen_view.menu_has_piece = 0;
                g_edit_screen_view.menu_has_text = 0;
                g_edit_screen_view.menu_on_thumb = 1;
@@ -2726,7 +2726,7 @@ _EditScreen_BuildPreview(const App_State* app_state, _EditScreen_Layout* layout,
       // and while it does, instead of how the box is moved.
       B32 is_at_words = (g_place_view.drag.state == Place_DragState_Selecting ||
                          (can_move && hover.has_piece && hover.corner == 0 &&
-                          Place_IsAtWords(hover.kind, hover.idx, Core_WM_MouseFromWindow(app_state->window))));
+                          Place_IsAtWords(hover.kind, hover.idx, Core_WM_MouseFromWindow(FR_MainWindow()->os_window))));
       if (g_edit_screen_view.is_drawing && g_edit_screen_view.draw_is_box) {
          caption = g_edit_screen_view.draw_picks ? Str8Lit("Let go to select what the box touches") : Str8Lit("Let go to make the text box");
       } else if (is_at_words) {
@@ -2946,7 +2946,7 @@ EditScreen_Build(const App_State* app_state, StateOp_List* ops, Vec2F32 window_d
    // layout has it itself. They are the screen's own, written with no op.
    if (shows_text && interactive) {
       F32     grip = _EDIT_SCREEN_SPLIT_GRIP * ui;
-      Vec2F32 mouse = Core_WM_MouseFromWindow(app_state->window);
+      Vec2F32 mouse = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
 
       {
          F32     x = layout.preview.min.x;
@@ -3012,7 +3012,7 @@ EditScreen_Build(const App_State* app_state, StateOp_List* ops, Vec2F32 window_d
             // front and the mouse has not moved for a moment.
             EditScreen_TextDragOpParams* drag = StateOp_EditScreen_TextDrag(ops);
             drag->box = layout.editor_box;
-            drag->pos = Core_WM_MouseFromWindow(app_state->window);
+            drag->pos = Core_WM_MouseFromWindow(FR_MainWindow()->os_window);
          }
          if (signal.scroll.y != 0) {
             EditScreen_TextWheelOpParams* wheel = StateOp_EditScreen_TextWheel(ops);

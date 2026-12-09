@@ -453,5 +453,5 @@ Presenter_Draw(const App_State* app_state, const Presenter_Window* window) {
    Core_D_SubmitBucket(window->os_window, window->eqp, bucket);
 
    // The main window's UI is the one the next frame starts from.
-   UI_SelectState(app_state->ui_state);
+   UI_SelectState(FR_MainWindow()->ui_state);
 }

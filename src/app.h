@@ -5,7 +5,7 @@
 //
 // What the slideshow is doing, in one struct: the deck, the text, the slide
 // showing, which screen is up. There is one, made in _EntryPoint (main.c). It
-// is changed by state ops only (state_ops\state_ops.h): app_state.c's,
+// is changed by state ops only (state_ops\state_ops.h): app.c's,
 // declared at the end of this file, and the layers' own.
 //
 // What a screen keeps from frame to frame that is not this - where things
@@ -19,24 +19,16 @@ struct App_State {
    // The queue of state ops, run by _FR_UpdateAppState (frame.c).
    StateOp_List* op_list;
 
-   //- bgz: made by main.c at the start
-   WM_Window  window;
-   R_Handle   window_eqp;
+   //- bgz: made by main.c at the start, read only after. The windows, their
+   // renderer handles and UI states, and the frame's events are not state:
+   // main.c keeps them (frame.h's FR_Window, presenter.h's Presenter_Window).
    Arena*     frame_arena; // cleared at the end of every frame
    Text_Fonts fonts;
-   // The UI layer (src\ui): its box cache, hot and active boxes, and so on.
-   // A UI tree is built inside FrameWork every frame, between
-   // UIBuild_Begin and UI_EndBuild (frame.c, ui_build).
-   UI_State* ui_state;
-   FNT_Tag   ui_icon_font; // raddebugger's icon font, data\fonts\Icons.ttf. The zero tag without it: no icons
+   FNT_Tag    ui_icon_font; // raddebugger's icon font, data\fonts\Icons.ttf. The zero tag without it: no icons
    // What is logged (LogInfoF, LogUserErrorF) is gathered a frame at a time
    // and written to local\logs\slideshow_log.txt beside the program, and to
    // the console (frame.c).
    Log* log;
-
-   // This frame's events, on frame_arena. The list is main.c's, which fills
-   // it before each frame; a key or a click that is read is taken off it.
-   WM_EventList* events;
 
    B32 quit;
 
@@ -111,7 +103,7 @@ struct App_State {
    Open_State open;
 };
 ////////////////////////////////
-//~ bgz: state ops (app_state.c)
+//~ bgz: state ops (app.c)
 //
 // Pushed with StateOp_<Name>(ops). Only another op may call one's function.
 

@@ -1,7 +1,7 @@
 ////////////////////////////////
 //~ bgz: app state: opening outside the program, on Windows
 //
-// The only file of app_state.c's that calls Windows. It is the first in the
+// The only file of app.c's that calls Windows. It is the first in the
 // program to include windows.h, so COBJMACROS is set here, as
 // audio_wasapi.c wants it.
 
