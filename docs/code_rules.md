@@ -44,6 +44,14 @@ is for is in the `.md` beside its code (`src/deck/deck.md`, ...).
   no C library function itself: bgz has what it needs. Platform differences
   are files of their own per OS (`audio/audio_wasapi.c`), never `#if
   OS_WINDOWS` inside a function.
+- All UI is built with the UI library, `src/ui` (its boxes, widgets,
+  layout, fonts, icon font and icon kinds, theme colours), and `ui_build`
+  only for what goes with it (a window's build begun, boxes at a place in
+  window pixels). Nothing is drawn or kept beside the library that it
+  already offers. When the library does not offer something a change
+  needs, J is told before that change goes in, and decides: added to
+  `src/ui` (in the editor project first, then copied over), or done in the
+  slideshow's own code.
 - The build enforces a rule once it is settled: a hard failure is better
   than a silent mistake.
 - Names say whose a thing is and what it is: `Deck_` for the deck layer's,

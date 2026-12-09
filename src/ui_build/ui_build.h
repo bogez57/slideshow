@@ -54,6 +54,10 @@ void UIBuild_Tip(FNT_Tag font, F32 px, F32 ui, Rng2F32 anchor, Rng2F32 bounds, S
 
 //- bgz: icons
 //
+// Only for what the UI library's own icon kinds (UI_IconKind: arrows,
+// checks, folders, a file) have nothing for, until J decides whether these
+// go into the library. Where a UI_IconKind fits, that is used.
+//
 // The slideshow's icons by what they are for, drawn with UI_IconFont() (the
 // icon font main.c loads, app state's ui_icon_font). Each has its letter in
 // that font in one table in ui_build.c: a font with more icons in it means
@@ -108,11 +112,6 @@ typedef enum UIBuild_Icon {
    UIBuild_Icon_Sooner,
    UIBuild_Icon_Steps,
    UIBuild_Icon_Animate,
-   // Files and folders.
-   UIBuild_Icon_Folder,
-   UIBuild_Icon_FolderUp,
-   UIBuild_Icon_Deck,
-   UIBuild_Icon_Recent,
    UIBuild_Icon_COUNT
 } UIBuild_Icon;
 

@@ -163,7 +163,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                String8 label = row->label;
                String8 second = {0};
                F32     left = is_label ? pad : pad + indent;
-               UIBuild_Icon icon = UIBuild_Icon_None;
+               UI_IconKind icon = UI_IconKind_Null;
                switch (row->kind) {
                   case Open_RowKind_Label: {
                      second = row->path;
@@ -174,7 +174,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                   } break;
                   case Open_RowKind_Recent: {
                      color_tag = Str8Lit("deck");
-                     icon = UIBuild_Icon_Recent;
+                     icon = UI_IconKind_File;
                      // The deck's name with the folder it is in, which is
                      // what tells decks apart - most are slides.md - and
                      // where that folder is in the second column.
@@ -187,12 +187,12 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                   } break;
                   case Open_RowKind_Deck: {
                      color_tag = Str8Lit("deck");
-                     icon = UIBuild_Icon_Deck;
+                     icon = UI_IconKind_File;
                   } break;
                   case Open_RowKind_Up:
                   case Open_RowKind_Folder: {
                      color_tag = Str8Lit("folder");
-                     icon = (row->kind == Open_RowKind_Up) ? UIBuild_Icon_FolderUp : UIBuild_Icon_Folder;
+                     icon = (row->kind == Open_RowKind_Up) ? UI_IconKind_FolderOpen : UI_IconKind_FolderClosed;
                   } break;
                   default: {
                   } break;
@@ -216,7 +216,7 @@ Open_Build(const App_State* app_state, Vec2F32 window_dim) {
                      UI_SetNextPrefWidth(UI_Px(icon_w, 1));
                      UI_SetNextColorTag(color_tag);
                      UI_SetNextFont(has_font ? UI_IconFont() : regular);
-                     UI_Label(has_font ? UIBuild_IconText(icon) : Str8Zero());
+                     UI_Label((has_font && icon != UI_IconKind_Null) ? UI_IconStringFromKind(icon) : Str8Zero());
                   }
                   UI_SetNextPrefWidth(UI_Px(label_w, 1));
                   UI_SetNextColorTag(color_tag);

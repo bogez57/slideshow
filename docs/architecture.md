@@ -107,7 +107,8 @@ end of its `.c`; its input stays in the `.c`). The rest of the rules are in
 
 - Files and drawing: `image`, `audio`, `video` (FFmpeg behind
   `video_ffmpeg.c`), `text`, `ui_build` (on the editor's `src/ui`),
-  `state_ops`.
+  `state_ops`. Every screen's UI is built with `src/ui`, the UI library;
+  what it does not offer is J's call first (`code_rules.md`).
 - The deck: `deck` (the slides, from a folder or from text), `view` (draws a
   slide), `editor` (a plain text editor for the deck's text).
 - The screens and what they are made of: `caret`, `complete`, `file_copy`,

@@ -213,10 +213,6 @@ PRIVATE String8 _uibuild_icon_texts[UIBuild_Icon_COUNT] = {
     [UIBuild_Icon_Sooner] = Str8LitComp("9"),      // up-dir
     [UIBuild_Icon_Steps] = Str8LitComp("J"),       // list
     [UIBuild_Icon_Animate] = Str8LitComp("g"),     // play
-    [UIBuild_Icon_Folder] = Str8LitComp("C"),      // folder
-    [UIBuild_Icon_FolderUp] = Str8LitComp("B"),    // folder-open
-    [UIBuild_Icon_Deck] = Str8LitComp("f"),        // doc
-    [UIBuild_Icon_Recent] = Str8LitComp("f"),      // doc
 };
 
 String8
