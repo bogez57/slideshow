@@ -114,13 +114,15 @@
 //                     step, Shift+arrow a larger one
 //    size by wheel    Ctrl and the wheel over the title or a block: its
 //                     words larger or smaller - those of all picked, over
-//                     one of them (text_style\text_style.c)
+//                     one of them (text_style\text_style.c). Ctrl with + and
+//                     -, for a touchpad, size the words the cursor is in
 //    a board          an @canvas slide: no edge, pieces anywhere, a block as
 //                     tall as its words, not presented. The wheel moves the
 //                     preview over it, sideways with Shift; Ctrl and the
-//                     wheel zoom, about the mouse; the middle button held
-//                     drags it. The right-click menu on open space puts it
-//                     back over its page ("the board", below)
+//                     wheel zoom, about the mouse, and Ctrl with + and -;
+//                     the middle button held drags it. The right-click menu
+//                     on open space puts it back over its page ("the
+//                     board", below)
 //    make a slide     Ctrl+Shift+N with pieces picked: they are taken off
 //                     the slide - a board's ideas, most often - and written
 //                     as a slide of their own at the deck's end
@@ -3539,8 +3541,8 @@ _EditScreen_CropDone(const App_State* app_state) {
 // An @canvas slide has no edge: its page is only where things are measured
 // from, and the preview is a window over it that is moved about. The wheel
 // moves it up and down, and sideways with Shift; Ctrl and the wheel make
-// it larger and smaller, about where the mouse is; the middle button held
-// drags it. Where it is is the screen's own (g_edit_screen_view.board_at,
+// it larger and smaller, about where the mouse is, and so do Ctrl with +
+// and -; the middle button held drags it. Where it is is the screen's own (g_edit_screen_view.board_at,
 // board_zoom), not in the text and not app state: written here, with no op.
 
 #define _EDIT_SCREEN_BOARD_ZOOM_MIN  0.15f
@@ -3716,6 +3718,29 @@ _EditScreen_BoardInput(const App_State* app_state) {
       } else if (event->modifiers == 0) {
          at.y += notches * _EDIT_SCREEN_BOARD_WHEEL / zoom;
       }
+   }
+
+   // Ctrl with + and -, a notch of the wheel each, for a touchpad: about the
+   // mouse when it is over the board, else about the board's middle.
+   WM_EventList* events = FR_Events();
+   WM_Window     window = FR_MainWindow()->os_window;
+   WM_Modifiers  ctrl_shift = WM_Modifier_Ctrl | WM_Modifier_Shift;
+   F32           key_notches = 0;
+   if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_Equal) || Core_WM_KeyPress(events, window, ctrl_shift, WM_Key_Equal) ||
+       Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_NumPlus)) {
+      key_notches += 1.0f;
+   }
+   if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_Minus) || Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_NumMinus)) {
+      key_notches -= 1.0f;
+   }
+   if (key_notches != 0) {
+      Vec2F32 about = is_over ? mouse
+                              : V2F32((g_edit_screen_view.board.min.x + g_edit_screen_view.board.max.x) * 0.5f,
+                                      (g_edit_screen_view.board.min.y + g_edit_screen_view.board.max.y) * 0.5f);
+      F32     zoom_new = Clamp(_EDIT_SCREEN_BOARD_ZOOM_MIN, zoom * PowF32(_EDIT_SCREEN_BOARD_ZOOM_STEP, key_notches), _EDIT_SCREEN_BOARD_ZOOM_MAX);
+      Vec2F32 under = V2F32(at.x + (about.x - middle.x) / (base_dim.x * zoom), at.y + (about.y - middle.y) / (base_dim.y * zoom));
+      at = V2F32(under.x - (about.x - middle.x) / (base_dim.x * zoom_new), under.y - (about.y - middle.y) / (base_dim.y * zoom_new));
+      zoom = zoom_new;
    }
 
    if (g_edit_screen_view.board_panning) {

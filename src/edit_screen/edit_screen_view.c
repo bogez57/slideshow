@@ -2737,7 +2737,7 @@ _EditScreen_BuildPreview(const App_State* app_state, _EditScreen_Layout* layout,
       } else if (can_move && has_picked && hover.has_piece && EditScreen_PieceIsPicked(app_state, hover.kind, hover.idx)) {
          caption = Str8Lit("Drag to move it      A handle resizes it      Delete takes it out      Right-click for more");
       } else if (open_space_hot && layout->is_board) {
-         caption = Str8Lit("A board      Double-click for a text box      Drag selects      Wheel moves it, Ctrl+wheel zooms, the middle button drags it");
+         caption = Str8Lit("A board      Double-click for a text box      Drag selects      Wheel moves it, Ctrl+wheel or Ctrl +/- zooms, the middle button drags it");
       } else if (open_space_hot) {
          caption = Str8Lit("Double-click for a text box      Drag selects what the box touches      Ctrl+drag draws a text box");
       } else if (can_move) {

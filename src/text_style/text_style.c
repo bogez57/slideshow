@@ -6,8 +6,9 @@
 // the title when it is on the title's line, else the block of the body it
 // is in. That is the piece with the thin blue box around it in the preview.
 //
-//    larger           Ctrl+]   a tenth larger than they are drawn now
-//    smaller          Ctrl+[   a tenth smaller
+//    larger           Ctrl+]   a tenth larger than they are drawn now. Ctrl
+//                     and + too (not on a board, where it zooms)
+//    smaller          Ctrl+[   a tenth smaller. Ctrl and - too
 //    against the left Ctrl+Shift+L   an "@align left" line
 //    in the middle    Ctrl+Shift+E   "@align center"
 //    against the right Ctrl+Shift+R  "@align right"
@@ -790,6 +791,18 @@ TextStyle_Input(const App_State* app_state, StateOp_List* ops) {
    }
    if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_LeftBracket)) {
       StateOp_TextStyle_StepSize(ops)->direction = -1;
+   }
+   // Ctrl with + and -, as Ctrl and the wheel, for a touchpad. On a board
+   // they zoom it, as the wheel does there (edit_screen\edit_screen.c).
+   if (!g_edit_screen_view.is_board) {
+      WM_Modifiers ctrl_shift_plus = WM_Modifier_Ctrl | WM_Modifier_Shift;
+      if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_Equal) || Core_WM_KeyPress(events, window, ctrl_shift_plus, WM_Key_Equal) ||
+          Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_NumPlus)) {
+         StateOp_TextStyle_StepSize(ops)->direction = +1;
+      }
+      if (Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_Minus) || Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_NumMinus)) {
+         StateOp_TextStyle_StepSize(ops)->direction = -1;
+      }
    }
    // Against the left, in the middle, against the right: of the pieces
    // picked whole, or where the cursor is.
