@@ -112,10 +112,6 @@ App_OpenPath(App_State* app_state, StateOp_List* ops, App_OpenPathOpParams* para
 }
 STATE_OP(App_OpenPath)
 
-// _App_OpenOutside(target): a link's address opened outside the program, with
-// what the system has for it, as a double click in the file browser would: 1
-// when one was started. The one file to change for another OS.
-#include "app_win32.c"
 void
 App_OpenLink(App_State* app_state, StateOp_List* ops, App_OpenLinkOpParams* params) {
    String8 address = Str8SkipChopWhitespace(params->address);
@@ -146,7 +142,7 @@ App_OpenLink(App_State* app_state, StateOp_List* ops, App_OpenLinkOpParams* para
          }
       }
    }
-   if (!_App_OpenOutside(target)) {
+   if (!ShOpen(target)) {
       StateOp_App_Notice(ops)->notice = Str8Lit("Could not open that link: no such file, or nothing to open it with");
    }
    ScratchEnd(scratch);

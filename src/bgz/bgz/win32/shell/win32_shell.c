@@ -12,6 +12,20 @@ ShShowInFileBrowser(String8 path) {
 }
 
 exported B32
+ShOpen(String8 target) {
+   Temp scratch = scratch_begin(0, 0);
+   // Some handlers ShellExecute starts need COM on this thread. A no-op when
+   // it is up already.
+   CoInitializeEx(0, COINIT_APARTMENTTHREADED);
+   String16  target16 = str16_from_8(scratch.arena, target);
+   HINSTANCE opened   = ShellExecuteW(0, L"open", (WCHAR*)target16.str, 0, 0, SW_SHOWNORMAL);
+   // Above 32 is success; the rest are error codes.
+   B32 result = ((INT_PTR)opened > 32);
+   scratch_end(scratch);
+   return result;
+}
+
+exported B32
 ShMoveToTrash(String8 path) {
    B32 result = 0;
    Temp scratch = scratch_begin(0, 0);

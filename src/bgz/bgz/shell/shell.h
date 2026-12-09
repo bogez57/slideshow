@@ -7,6 +7,11 @@
 exported void ShMessage(B32 error, String8 title, String8 message);
 exported void ShShowInFileBrowser(String8 path);
 
+// Opens target - a web address, or a file or folder's path - with the
+// program the system has for it, as a double-click would. Does not wait for
+// that program. 1 when the system took it.
+exported B32 ShOpen(String8 target);
+
 // Moves a file or a folder, with everything in it, to the Recycle Bin, so it
 // can be put back from there. Asks nothing and shows nothing. 1 when it is
 // gone from path. Windows only for now: elsewhere it does nothing and says 0.

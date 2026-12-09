@@ -9,6 +9,23 @@ ShShowInFileBrowser(String8 path) {
    sh_show_in_file_browser(path);
 }
 
+// xdg-open, which every freedesktop.org desktop has.
+exported B32
+ShOpen(String8 target) {
+   B32     result = 0;
+   Temp    scratch = scratch_begin(0, 0);
+   String8 xdg_open = ProgramPathFromName(scratch.arena, str8_lit("xdg-open"));
+   if (xdg_open.size != 0) {
+      ProcessRunParams params = {0};
+      params.executable = xdg_open;
+      str8_list_push(scratch.arena, &params.arguments, target);
+      ProcessRunResult run = ProcessRun(scratch.arena, &params);
+      result = (run.exited && run.exit_code == 0);
+   }
+   scratch_end(scratch);
+   return result;
+}
+
 //- bgz: trash
 //
 // The freedesktop.org trash, which file managers show and restore from: the
