@@ -64,7 +64,7 @@ functions and ops, and who uses it.
 | `src/ui` | The editor project's UI layer, kept as the editor has it. |
 | `src/third_party` | FFmpeg and stb_image. |
 | `test` | The tests. It mirrors `src`: a layer's tests are in `test/<layer>/<layer>_tests.c`. |
-| `data` | What the program ships with: the icon font and the example decks. |
+| `data` | What the program ships with: the icon font (Lucide, `data/fonts/lucide.ttf`, ISC licence in `data/fonts/lucide_LICENSE.txt`) and the example decks. |
 | `docs` | The architecture map and the rules of the code. |
 | `local` | Not in git: profile captures and decks made to try things. The program keeps its own log and the decks opened lately in `bin\local`, beside itself. |
 

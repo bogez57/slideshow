@@ -59,10 +59,10 @@ void UIBuild_Tip(FNT_Tag font, F32 px, F32 ui, Rng2F32 anchor, Rng2F32 bounds, S
 // go into the library. Where a UI_IconKind fits, that is used.
 //
 // The slideshow's icons by what they are for, drawn with UI_IconFont() (the
-// icon font main.c loads, app state's ui_icon_font). Each has its letter in
-// that font in one table in ui_build.c: a font with more icons in it means
+// icon font main.c loads, app state's ui_icon_font: Lucide). Each has its
+// character in that font in one table in ui_build.c: another font means
 // that table and the font's path in main.c, and nothing where they are
-// used. One with no letter yet is drawn as nothing, its room kept.
+// used. One with no character is drawn as nothing, its room kept.
 typedef enum UIBuild_Icon {
    UIBuild_Icon_None,
    // Pieces, and words selected.

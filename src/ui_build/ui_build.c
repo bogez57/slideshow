@@ -181,38 +181,53 @@ UIBuild_FontSize(F32 px) {
    return Max((F32)(S32)(px * 0.75f), 1.0f);
 }
 
-// Each icon's letter in data\fonts\Icons.ttf (raddebugger's icon font), its
-// name in the font beside it. Empty: the font has none that says it.
+// Each icon's character in data\fonts\lucide.ttf (Lucide, ISC licence,
+// data\fonts\lucide_LICENSE.txt) as UTF-8, its name in the font beside it.
 PRIVATE String8 _uibuild_icon_texts[UIBuild_Icon_COUNT] = {
-    [UIBuild_Icon_Copy] = Str8LitComp("#"),        // docs
-    [UIBuild_Icon_Paste] = Str8LitComp("a"),       // clipboard
-    [UIBuild_Icon_Delete] = Str8LitComp("3"),      // trash-empty
-    [UIBuild_Icon_Duplicate] = Str8LitComp("["),   // plus-squared-alt
-    [UIBuild_Icon_Front] = Str8LitComp("U"),       // up-bold
-    [UIBuild_Icon_Back] = Str8LitComp("D"),        // down-bold
-    [UIBuild_Icon_Larger] = Str8LitComp("+"),      // plus
-    [UIBuild_Icon_Smaller] = Str8LitComp("-"),     // minus
-    [UIBuild_Icon_UsualSize] = Str8LitComp("o"),   // dot-circled
-    [UIBuild_Icon_Bullets] = Str8LitComp("J"),     // list
-    [UIBuild_Icon_Color] = Str8LitComp("E"),       // palette
-    [UIBuild_Icon_RotateRight] = Str8LitComp("u"), // cw
-    [UIBuild_Icon_RotateLeft] = Str8LitComp("j"),  // ccw
-    [UIBuild_Icon_Opacity] = Str8LitComp("O"),     // circle-empty
-    [UIBuild_Icon_Picture] = Str8LitComp("&"),     // picture
-    [UIBuild_Icon_Replace] = Str8LitComp("q"),     // arrows-cw
-    [UIBuild_Icon_Oval] = Str8LitComp("O"),        // circle-empty
-    [UIBuild_Icon_Line] = Str8LitComp("'"),        // flow-line
-    [UIBuild_Icon_Arrow] = Str8LitComp("R"),       // right-bold
-    [UIBuild_Icon_NewSlide] = Str8LitComp("{"),    // plus-squared
-    [UIBuild_Icon_Board] = Str8LitComp("A"),       // grid
-    [UIBuild_Icon_Lift] = Str8LitComp("h"),        // to-end
-    [UIBuild_Icon_PickAll] = Str8LitComp("H"),     // th
-    [UIBuild_Icon_PutBack] = Str8LitComp("l"),     // target
-    [UIBuild_Icon_Home] = Str8LitComp("l"),        // target
-    [UIBuild_Icon_Later] = Str8LitComp("0"),       // down-dir
-    [UIBuild_Icon_Sooner] = Str8LitComp("9"),      // up-dir
-    [UIBuild_Icon_Steps] = Str8LitComp("J"),       // list
-    [UIBuild_Icon_Animate] = Str8LitComp("g"),     // play
+    [UIBuild_Icon_Copy] = Str8LitComp("\xEE\x82\x9E"), // copy
+    [UIBuild_Icon_Cut] = Str8LitComp("\xEE\x85\x8E"), // scissors
+    [UIBuild_Icon_Paste] = Str8LitComp("\xEE\x8F\xA8"), // clipboard-paste
+    [UIBuild_Icon_Delete] = Str8LitComp("\xEE\x86\x8D"), // trash-2
+    [UIBuild_Icon_Duplicate] = Str8LitComp("\xEE\x8F\xBD"), // copy-plus
+    [UIBuild_Icon_Front] = Str8LitComp("\xEE\x93\xAF"), // bring-to-front
+    [UIBuild_Icon_Back] = Str8LitComp("\xEE\x93\xB3"), // send-to-back
+    [UIBuild_Icon_Arrange] = Str8LitComp("\xEE\x94\xAA"), // layers-2
+    [UIBuild_Icon_Larger] = Str8LitComp("\xEE\x86\xB6"), // zoom-in
+    [UIBuild_Icon_Smaller] = Str8LitComp("\xEE\x86\xB7"), // zoom-out
+    [UIBuild_Icon_UsualSize] = Str8LitComp("\xEE\x8B\xAC"), // scaling
+    [UIBuild_Icon_Bold] = Str8LitComp("\xEE\x81\x9D"), // bold
+    [UIBuild_Icon_Code] = Str8LitComp("\xEE\x82\x93"), // code
+    [UIBuild_Icon_Link] = Str8LitComp("\xEE\x84\x82"), // link
+    [UIBuild_Icon_Bullets] = Str8LitComp("\xEE\x84\x86"), // list
+    [UIBuild_Icon_Heading] = Str8LitComp("\xEE\x8E\x84"), // heading
+    [UIBuild_Icon_Paragraph] = Str8LitComp("\xEE\x8E\xA3"), // pilcrow
+    [UIBuild_Icon_Color] = Str8LitComp("\xEE\x87\x9D"), // palette
+    [UIBuild_Icon_Align] = Str8LitComp("\xEE\x86\x82"), // align-center
+    [UIBuild_Icon_RotateRight] = Str8LitComp("\xEE\x85\x89"), // rotate-cw
+    [UIBuild_Icon_RotateLeft] = Str8LitComp("\xEE\x85\x88"), // rotate-ccw
+    [UIBuild_Icon_Flip] = Str8LitComp("\xEE\x8D\x9D"), // flip-horizontal
+    [UIBuild_Icon_Crop] = Str8LitComp("\xEE\x82\xAB"), // crop
+    [UIBuild_Icon_Opacity] = Str8LitComp("\xEE\x96\x9C"), // blend
+    [UIBuild_Icon_Background] = Str8LitComp("\xEE\x91\x8B"), // wallpaper
+    [UIBuild_Icon_Picture] = Str8LitComp("\xEE\x83\xB6"), // image
+    [UIBuild_Icon_Replace] = Str8LitComp("\xEE\x8F\x9B"), // replace
+    [UIBuild_Icon_Video] = Str8LitComp("\xEE\x86\xA5"), // video
+    [UIBuild_Icon_Rect] = Str8LitComp("\xEE\x85\xA7"), // square
+    [UIBuild_Icon_Oval] = Str8LitComp("\xEE\x81\xB6"), // circle
+    [UIBuild_Icon_Line] = Str8LitComp("\xEE\x94\x9D"), // slash
+    [UIBuild_Icon_Arrow] = Str8LitComp("\xEE\x92\x90"), // move-right
+    [UIBuild_Icon_Outline] = Str8LitComp("\xEE\x92\xB0"), // circle-dashed
+    [UIBuild_Icon_NewSlide] = Str8LitComp("\xEE\x83\x89"), // file-plus
+    [UIBuild_Icon_Board] = Str8LitComp("\xEE\x83\xBF"), // layout-grid
+    [UIBuild_Icon_Lift] = Str8LitComp("\xEE\x91\x9B"), // arrow-up-to-line
+    [UIBuild_Icon_PickAll] = Str8LitComp("\xEE\x87\x8B"), // box-select
+    [UIBuild_Icon_PutBack] = Str8LitComp("\xEE\x8A\xA1"), // undo-2
+    [UIBuild_Icon_Home] = Str8LitComp("\xEE\x83\xB5"), // home
+    [UIBuild_Icon_Layout] = Str8LitComp("\xEE\x88\x87"), // layout-template
+    [UIBuild_Icon_Later] = Str8LitComp("\xEE\x92\x8C"), // move-down
+    [UIBuild_Icon_Sooner] = Str8LitComp("\xEE\x92\x91"), // move-up
+    [UIBuild_Icon_Steps] = Str8LitComp("\xEE\x87\x91"), // list-ordered
+    [UIBuild_Icon_Animate] = Str8LitComp("\xEE\x90\x92"), // sparkles
 };
 
 String8
@@ -330,27 +345,27 @@ UIBuild_Begin(const App_State* app_state, UI_State* ui_state, WM_Window window, 
    };
    static UI_Theme theme = {theme_patterns, ArrayCount(theme_patterns)};
 
-   // The UI's icons - scroll arrows, carets, check boxes - are single
-   // characters of raddebugger's icon font, the ones raddbg uses.
+   // The UI's icons - scroll arrows, carets, check boxes, folders - are single
+   // characters of Lucide, the icon font main.c loads, as UTF-8.
    UI_IconInfo icon_info = {0};
    icon_info.icon_font = app_state->ui_icon_font;
-   icon_info.icon_kind_text_map[UI_IconKind_RightArrow] = Str8Lit("8");
-   icon_info.icon_kind_text_map[UI_IconKind_DownArrow] = Str8Lit("0");
-   icon_info.icon_kind_text_map[UI_IconKind_LeftArrow] = Str8Lit("7");
-   icon_info.icon_kind_text_map[UI_IconKind_UpArrow] = Str8Lit("9");
-   icon_info.icon_kind_text_map[UI_IconKind_RightCaret] = Str8Lit(">");
-   icon_info.icon_kind_text_map[UI_IconKind_DownCaret] = Str8Lit("v");
-   icon_info.icon_kind_text_map[UI_IconKind_LeftCaret] = Str8Lit("<");
-   icon_info.icon_kind_text_map[UI_IconKind_UpCaret] = Str8Lit("^");
-   icon_info.icon_kind_text_map[UI_IconKind_CheckHollow] = Str8Lit("!");
-   icon_info.icon_kind_text_map[UI_IconKind_CheckFilled] = Str8Lit("1");
-   icon_info.icon_kind_text_map[UI_IconKind_WindowMinimize] = Str8Lit(")");
-   icon_info.icon_kind_text_map[UI_IconKind_WindowMaximize] = Str8Lit("n");
-   icon_info.icon_kind_text_map[UI_IconKind_WindowRestore] = Str8Lit("(");
-   icon_info.icon_kind_text_map[UI_IconKind_WindowClose] = Str8Lit("x");
-   icon_info.icon_kind_text_map[UI_IconKind_FolderClosed] = Str8Lit("C");
-   icon_info.icon_kind_text_map[UI_IconKind_FolderOpen] = Str8Lit("B");
-   icon_info.icon_kind_text_map[UI_IconKind_File] = Str8Lit("f");
+   icon_info.icon_kind_text_map[UI_IconKind_RightArrow] = Str8Lit("\xEE\x81\x89");
+   icon_info.icon_kind_text_map[UI_IconKind_DownArrow] = Str8Lit("\xEE\x81\x82");
+   icon_info.icon_kind_text_map[UI_IconKind_LeftArrow] = Str8Lit("\xEE\x81\x88");
+   icon_info.icon_kind_text_map[UI_IconKind_UpArrow] = Str8Lit("\xEE\x81\x8A");
+   icon_info.icon_kind_text_map[UI_IconKind_RightCaret] = Str8Lit("\xEE\x81\xAF");
+   icon_info.icon_kind_text_map[UI_IconKind_DownCaret] = Str8Lit("\xEE\x81\xAD");
+   icon_info.icon_kind_text_map[UI_IconKind_LeftCaret] = Str8Lit("\xEE\x81\xAE");
+   icon_info.icon_kind_text_map[UI_IconKind_UpCaret] = Str8Lit("\xEE\x81\xB0");
+   icon_info.icon_kind_text_map[UI_IconKind_CheckHollow] = Str8Lit("\xEE\x85\xA7");
+   icon_info.icon_kind_text_map[UI_IconKind_CheckFilled] = Str8Lit("\xEE\x85\xAA");
+   icon_info.icon_kind_text_map[UI_IconKind_WindowMinimize] = Str8Lit("\xEE\x84\x9C");
+   icon_info.icon_kind_text_map[UI_IconKind_WindowMaximize] = Str8Lit("\xEE\x85\xA7");
+   icon_info.icon_kind_text_map[UI_IconKind_WindowRestore] = Str8Lit("\xEE\x82\x9E");
+   icon_info.icon_kind_text_map[UI_IconKind_WindowClose] = Str8Lit("\xEE\x86\xB2");
+   icon_info.icon_kind_text_map[UI_IconKind_FolderClosed] = Str8Lit("\xEE\x83\x97");
+   icon_info.icon_kind_text_map[UI_IconKind_FolderOpen] = Str8Lit("\xEE\x89\x87");
+   icon_info.icon_kind_text_map[UI_IconKind_File] = Str8Lit("\xEE\x83\x80");
 
    // The time since the last build, for hover fades and scroll glides. A
    // long gap - the first frame, or a wait inside a drag of the window -

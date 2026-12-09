@@ -239,7 +239,7 @@ _EntryPoint(CmdLine* cmdline) {
    UI_SelectState(_main_window.ui_state);
    {
       Temp    scratch = ScratchBegin(0, 0);
-      String8 icon_font_path = PushStr8F(scratch.arena, "%S\\..\\data\\fonts\\Icons.ttf", GetProcessInfo()->binary_path);
+      String8 icon_font_path = PushStr8F(scratch.arena, "%S\\..\\data\\fonts\\lucide.ttf", GetProcessInfo()->binary_path);
       app_state.ui_icon_font = FilePathExists(icon_font_path) ? Core_FNT_TagFromPath(icon_font_path) : Core_FNT_TagZero();
       ScratchEnd(scratch);
    }

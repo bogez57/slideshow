@@ -507,7 +507,11 @@ PRIVATE void
 _EditScreen_BuildMenuIcon(UIBuild_Icon icon, F32 px, F32 x, F32 y, Vec4F32 color, U64 row_idx) {
    String8 text = UIBuild_IconText(icon);
    if (text.size != 0 && !Core_FNT_TagMatch(UI_IconFont(), Core_FNT_TagZero())) {
-      UIBuild_Words(UI_IconFont(), px, V2F32(x, y), color, text, "###edit menu icon %llu", (unsigned long long)row_idx);
+      // Lucide's icons fill the whole height of a line: smaller, so they stand
+      // as tall as the words beside them.
+      F32 icon_px = (F32)(S32)(px * 0.85f);
+      UIBuild_Words(UI_IconFont(), icon_px, V2F32(x, (F32)(S32)(y + (px - icon_px) * 0.5f)), color, text, "###edit menu icon %llu",
+                    (unsigned long long)row_idx);
    }
 }
 
