@@ -62,3 +62,12 @@ internal void
 WM_ClipboardSetText(String8 string) {
    wm_set_clipboard_text(string);
 }
+
+// Not yet: X11 hands a picture over as "image/png" by the same selection
+// requests as text, which raddebugger's clipboard does not make.
+internal String8
+WM_ClipboardGetImagePNG(Arena* arena) {
+   (void)arena;
+   String8 result = {0};
+   return result;
+}

@@ -560,16 +560,27 @@ Editor_Delete(Editor_Editor* editor, Editor_Move move) {
 }
 
 // How long the bullet at the start of a line is, with the spaces before it
-// and the one after: "  - " is 4. 0 if the line is not a bullet.
+// and the one after: "  - " is 4, "  12. " is 6. 0 if the line is not a
+// bullet.
 PRIVATE U64
 _Editor_BulletPrefixSize(Editor_Editor* editor, U64 line_start, U64 line_end) {
    U64 pos = line_start;
    while (pos < line_end && editor->text[pos] == ' ') pos += 1;
 
+   // A numbered one: its digits are skipped, and its "." taken as the "-".
+   U64 digits = 0;
+   while (pos + digits < line_end && digits < 9 && editor->text[pos + digits] >= '0' && editor->text[pos + digits] <= '9') digits += 1;
+   if (digits != 0 && pos + digits < line_end && editor->text[pos + digits] == '.') {
+      pos += digits;
+   } else {
+      digits = 0;
+   }
+
+   B32 is_mark = (pos < line_end && (editor->text[pos] == '-' || editor->text[pos] == '*' || (digits != 0 && editor->text[pos] == '.')));
    U64 result = 0;
-   if (pos + 1 < line_end && (editor->text[pos] == '-' || editor->text[pos] == '*') && editor->text[pos + 1] == ' ') {
+   if (is_mark && pos + 1 < line_end && editor->text[pos + 1] == ' ') {
       result = pos + 2 - line_start;
-   } else if (pos + 1 == line_end && (editor->text[pos] == '-' || editor->text[pos] == '*')) {
+   } else if (is_mark && pos + 1 == line_end) {
       // A bullet with nothing typed after it yet, and its space trimmed.
       result = pos + 1 - line_start;
    }
@@ -605,9 +616,22 @@ Editor_Newline(Editor_Editor* editor) {
             U64 size = 0;
             prefix[size] = '\n';
             size += 1;
-            for (U64 i = 0; i < prefix_size && size < sizeof(prefix) - 1; i += 1) {
+            for (U64 i = 0; i < prefix_size && size < sizeof(prefix) - 12; i += 1) {
                prefix[size] = editor->text[line_start + i];
                size += 1;
+            }
+            // A numbered one's next number.
+            U64 number_start = 1;
+            while (number_start < size && prefix[number_start] == ' ') number_start += 1;
+            U64 digits = 0;
+            U64 number = U64FromStr8Digits(Str8(prefix + number_start, size - number_start), &digits);
+            if (digits != 0) {
+               Temp    scratch = ScratchBegin(0, 0);
+               String8 next = PushStr8F(scratch.arena, "%llu. ", (unsigned long long)(number + 1));
+               size = number_start;
+               MemoryCopy(prefix + size, next.str, next.size);
+               size += next.size;
+               ScratchEnd(scratch);
             }
             if (prefix[size - 1] != ' ') {
                prefix[size] = ' ';

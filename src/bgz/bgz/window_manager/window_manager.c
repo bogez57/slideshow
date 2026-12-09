@@ -192,6 +192,38 @@ Core_WM_SetCursor(WM_Cursor cursor) {
 // there, which keep trying for a while.
 internal String8 WM_ClipboardGetText(Arena* arena);
 internal void    WM_ClipboardSetText(String8 string);
+internal String8 WM_ClipboardGetImagePNG(Arena* arena);
+
+// A picture's pixels, 4 bytes each (red, green, blue, alpha), top row first,
+// as the bytes of a PNG file: for a clipboard that holds a bitmap.
+#define STBI_WRITE_NO_STDIO
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "third_party/stb/stb_image_write.h"
+
+typedef struct WM_PNGWriter WM_PNGWriter;
+struct WM_PNGWriter {
+   Arena*      arena;
+   String8List parts;
+};
+
+internal void
+WM_PNGWritePart(void* context, void* data, int size) {
+   WM_PNGWriter* writer = (WM_PNGWriter*)context;
+   str8_list_push(writer->arena, &writer->parts, push_str8_copy(writer->arena, str8((U8*)data, (U64)size)));
+}
+
+internal String8
+WM_PNGFromRGBA(Arena* arena, U8* rgba, S32 width, S32 height) {
+   Temp         scratch = scratch_begin(&arena, 1);
+   WM_PNGWriter writer  = {0};
+   String8      result  = {0};
+   writer.arena         = scratch.arena;
+   if (stbi_write_png_to_func(WM_PNGWritePart, &writer, width, height, 4, rgba, width * 4)) {
+      result = str8_list_join(arena, &writer.parts, 0);
+   }
+   scratch_end(scratch);
+   return result;
+}
 
 exported String8
 Core_WM_GetClipboardText(Arena* arena) {
@@ -202,6 +234,12 @@ Core_WM_GetClipboardText(Arena* arena) {
 exported void
 Core_WM_SetClipboardText(String8 string) {
    WM_ClipboardSetText(string);
+}
+
+exported String8
+Core_WM_GetClipboardImagePNG(Arena* arena) {
+   String8 result = WM_ClipboardGetImagePNG(arena);
+   return result;
 }
 
 // bgz's own window manager functions that need the OS, one file per OS.

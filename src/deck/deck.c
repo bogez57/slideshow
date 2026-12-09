@@ -596,6 +596,10 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
    B32 waiting_video_loop = 0;
    B32 waiting_video_mute = 0;
    B32 waiting_video_manual = 0;
+   // Numbered bullets: the number the next one at each level gets, 0 when
+   // the run at that level has ended, and the block the counts are of.
+   U32       next_number[DECK_MAX_BULLET_LEVEL + 1] = {0};
+   Deck_Box* numbered_box = 0;
    // And for an @step bullets line.
    B32     has_waiting_step_bullets = 0;
    Rng1U64 waiting_step_bullets_line = {0};
@@ -1287,6 +1291,12 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
       // its dot, not as a paragraph that reads "-".
       B32 is_bullet = ((line.size >= 2 && (line.str[0] == '-' || line.str[0] == '*') && line.str[1] == ' ') ||
                        (line.size == 1 && (line.str[0] == '-' || line.str[0] == '*')));
+      // "1. point": a numbered bullet, the same with nothing after it yet.
+      U64 number_digits = 0;
+      U64 typed_number = U64FromStr8Digits(Str8Prefix(line, 9), &number_digits);
+      B32 is_numbered = (!is_bullet && number_digits != 0 && number_digits < line.size && line.str[number_digits] == '.' &&
+                         (number_digits + 1 == line.size || line.str[number_digits + 1] == ' '));
+      is_bullet |= is_numbered;
 
       // ![anything](path) and nothing else on the line.
       String8 image_path = {0};
@@ -1514,11 +1524,31 @@ Deck_OpenText(String8 text_to_copy, String8 file) {
             item->text = _Deck_Trim(Str8Skip(line, hash_count));
          } else if (is_bullet) {
             item->kind = Deck_ItemKind_Bullet;
-            item->text = _Deck_Trim(Str8Skip(line, 1));
+            item->text = _Deck_Trim(Str8Skip(line, is_numbered ? number_digits + 1 : 1));
             item->level = (U32)Min(indent / 2, DECK_MAX_BULLET_LEVEL);
          } else {
             item->kind = Deck_ItemKind_Text;
             item->text = line;
+         }
+
+         // The numbers count on from the first of a run: one at the same
+         // level, with deeper bullets between. Any other line at that level
+         // or above, or another block, ends it.
+         if (box != numbered_box || !is_bullet) {
+            MemoryZeroArray(next_number);
+            numbered_box = box;
+         }
+         if (is_bullet) {
+            for (U32 level = item->level + 1; level <= DECK_MAX_BULLET_LEVEL; level += 1) {
+               next_number[level] = 0;
+            }
+            if (is_numbered) {
+               item->is_numbered = 1;
+               item->number = (next_number[item->level] != 0) ? next_number[item->level] : (U32)typed_number;
+               next_number[item->level] = item->number + 1;
+            } else {
+               next_number[item->level] = 0;
+            }
          }
          item->text_range = _Deck_RangeOf(item->text);
          item->look = next_item_look;

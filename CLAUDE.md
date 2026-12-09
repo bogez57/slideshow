@@ -56,6 +56,9 @@ For a person new to the repo: `README.md`.
 - Crash recovery (2026-12-09): the `recovery` layer keeps the deck's unsaved
   text in `bin\local\recovery` and puts it back at the next start. Written,
   not built or run yet.
+- Numbered bullets ("1. point", counted) and Ctrl+V of a clipboard picture
+  (bgz's clipboard picture, Windows only) (2026-12-09): written, checked by
+  compiling only.
 - Known, not done: true fullscreen (bgz has none, so the main window is
   maximized) and a condition variable video.c no longer releases both need
   additions to bgz, made in the editor's bgz first.

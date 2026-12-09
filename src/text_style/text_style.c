@@ -340,12 +340,16 @@ _TextStyle_SelectedWords(const App_State* app_state, Deck_PlaceKind kind, _TextS
       U64 line_end = words.min;
       while (line_end < text.size && text.str[line_end] != '\n') line_end += 1;
 
-      // The line's own words: after the spaces, and a bullet's "- ".
+      // The line's own words: after the spaces, and a bullet's "- " or "1. ".
       U64 first = line_start;
       while (first < line_end && (text.str[first] == ' ' || text.str[first] == '\t')) first += 1;
       B32 is_plain = (first < line_end && (text.str[first] == '@' || text.str[first] == '!'));
+      U64 digits = 0;
+      while (first + digits < line_end && text.str[first + digits] >= '0' && text.str[first + digits] <= '9') digits += 1;
       if (first + 1 < line_end && text.str[first] == '-' && text.str[first + 1] == ' ') {
          first += 2;
+      } else if (digits != 0 && first + digits + 1 < line_end && text.str[first + digits] == '.' && text.str[first + digits + 1] == ' ') {
+         first += digits + 2;
       } else if (first < line_end && text.str[first] == '#') {
          // A title's or a heading's #s, and the space after them.
          while (first < line_end && text.str[first] == '#') first += 1;

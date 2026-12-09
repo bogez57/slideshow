@@ -28,6 +28,11 @@
 //    ## Heading         a heading inside the slide
 //    - point            a bullet. Two more spaces in front for each level in
 //    * point            (up to DECK_MAX_BULLET_LEVEL)
+//    1. point           a numbered bullet, nested the same way. The numbers
+//                       count on from the first of a run of them at one
+//                       level: deeper bullets between do not end it, any
+//                       other line at that level does, and so does another
+//                       block. What the others are typed as does not matter
 //    ![](picture.png)   a picture on the slide, found from the text file's
 //                       folder. A slide can have several, up to
 //                       DECK_MAX_PICTURES: they share the room pictures have
@@ -412,6 +417,10 @@ struct Deck_Item {
    Deck_ItemKind kind;
    String8       text;
    U32           level;      // bullets: 0 is outermost
+   // A numbered bullet ("1. point"), and its number: counted on from the
+   // first of its run, not as typed.
+   B32           is_numbered;
+   U32           number;
    B32           gap_before; // an empty line came before it
    Rng1U64       text_range; // where its words are in the deck's text. Empty, at the line's end, for no words
    // Its own, from @size, @color and @align lines above it in the block,

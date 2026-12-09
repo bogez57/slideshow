@@ -12,6 +12,8 @@ This deck is data\example\slides.md: bin\slideshow.exe data\example opens it
 - A line starting with - and a space is a bullet
   - Two more spaces in front make it an inner bullet
     - And two more, one further in
+1. A line starting with a number, a dot and a space is a numbered bullet
+2. The numbers count on by themselves from the first one
 - Anything else is a paragraph
 The Format panel under the text lists all of this. Click a line there to write it.
 

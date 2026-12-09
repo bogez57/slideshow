@@ -110,10 +110,53 @@ _DeckTests_StepBullets(void) {
    Deck_Close(deck);
 }
 
+// Numbered bullets count on from the first of a run, whatever the others are
+// typed as; deeper bullets between do not end a run, other lines do.
+PRIVATE void
+_DeckTests_Numbered(void) {
+   Deck_Deck* deck = Deck_OpenText(Str8Lit("# Numbers\n"
+                                           "3. a\n"
+                                           "1. b\n"
+                                           "  1. inner\n"
+                                           "  - dot\n"
+                                           "  7. inner again\n"
+                                           "1. c\n"
+                                           "plain\n"
+                                           "1. d\n"
+                                           "2.5 not a bullet\n"
+                                           "4.\n"),
+                                   Str8Lit("test.md"));
+   TEST_CHECK(deck->slide_count == 1);
+   Deck_Slide* slide = &deck->slides[0];
+   TEST_CHECK(slide->item_count == 10);
+
+   Deck_Item* items[16] = {0};
+   U64        count = 0;
+   for (Deck_Item* item = slide->first_item; item != 0 && count < ArrayCount(items); item = item->next) {
+      items[count] = item;
+      count += 1;
+   }
+   if (count == 10) {
+      TEST_CHECK(items[0]->is_numbered && items[0]->number == 3 && Str8Match(items[0]->text, Str8Lit("a"), 0));
+      TEST_CHECK(items[1]->number == 4);
+      TEST_CHECK(items[2]->is_numbered && items[2]->level == 1 && items[2]->number == 1);
+      TEST_CHECK(items[3]->kind == Deck_ItemKind_Bullet && !items[3]->is_numbered);
+      TEST_CHECK(items[4]->number == 7); // after a dot bullet, a new run
+      TEST_CHECK(items[5]->level == 0 && items[5]->number == 5);
+      TEST_CHECK(items[6]->kind == Deck_ItemKind_Text);
+      TEST_CHECK(items[7]->number == 1);
+      TEST_CHECK(items[8]->kind == Deck_ItemKind_Text);
+      TEST_CHECK(items[9]->is_numbered && items[9]->number == 4 && items[9]->text.size == 0);
+   }
+
+   Deck_Close(deck);
+}
+
 PRIVATE void
 _DeckTests_Run(void) {
    _DeckTests_Slides();
    _DeckTests_Theme();
    _DeckTests_Animate();
    _DeckTests_StepBullets();
+   _DeckTests_Numbered();
 }

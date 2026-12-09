@@ -28,6 +28,10 @@ A slide's pictures - images or videos - are loaded the first time they are asked
 - file_copy: path aliases while a video is copied.
 - open: which files are text decks, and their order.
 
+## Numbered bullets
+
+- `1. point` (the format at the top of deck.h): a bullet with a number in place of its dot, nested as a bullet is. A `Deck_ItemKind_Bullet` with `is_numbered` and its `number`, counted as the text is read: a run of them at one level counts on from its first one's number, whatever the others are typed as. Deeper bullets between do not end a run; a dot bullet at that level, any other line, or another block does. Everything else about a bullet - @step bullets, animations, the look - is the same for one.
+
 ## Opacity
 
 - `@opacity 50`, `@opacity title 50`, `@opacity picture 50` (the format at the top of deck.h): how much of a block, the title or a picture (a video, a shape) shows, 0 to 100. Read into `Deck_Look`'s `has_opacity`, `opacity` (0 to 1) and `opacity_line` for the title and a block, and the same three fields of `Deck_Picture`. A picture's is for the one whose line is right under it, past its @place line; an @place line right above a picture's looks past an @opacity line between them too. Of a block it is always the whole block's: a line of words has none.

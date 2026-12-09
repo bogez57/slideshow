@@ -106,6 +106,70 @@ WM_ClipboardGetText(Arena* arena) {
    return result;
 }
 
+// A PNG as it is, if the clipboard has one: browsers and the Snipping Tool
+// put one there, with its alpha. Else Windows' own bitmap (CF_DIB, which
+// Windows makes from any other bitmap there), 24 or 32 bits a pixel, made
+// into one.
+internal String8
+WM_ClipboardGetImagePNG(Arena* arena) {
+   String8 result     = {0};
+   UINT    png_format = RegisterClipboardFormatW(L"PNG");
+
+   if ((IsClipboardFormatAvailable(png_format) || IsClipboardFormatAvailable(CF_DIB)) && WM_ClipboardOpen()) {
+      HANDLE png_handle = GetClipboardData(png_format);
+      U8*    png        = png_handle ? (U8*)GlobalLock(png_handle) : 0;
+      if (png) {
+         result = push_str8_copy(arena, str8(png, GlobalSize(png_handle)));
+         GlobalUnlock(png_handle);
+      }
+
+      HANDLE dib_handle = (result.size == 0) ? GetClipboardData(CF_DIB) : 0;
+      U8*    dib        = dib_handle ? (U8*)GlobalLock(dib_handle) : 0;
+      if (dib) {
+         U64               dib_size = GlobalSize(dib_handle);
+         BITMAPINFOHEADER* header   = (BITMAPINFOHEADER*)dib;
+         S32               width    = header->biWidth;
+         S32               height   = header->biHeight < 0 ? -header->biHeight : header->biHeight;
+         S32               bytes    = header->biBitCount / 8;
+         B32               is_rgb   = header->biCompression == BI_RGB || (header->biCompression == BI_BITFIELDS && bytes == 4);
+         // Three colour masks follow a plain header with BI_BITFIELDS.
+         U64 pixels_at  = header->biSize + ((header->biCompression == BI_BITFIELDS && header->biSize == sizeof(BITMAPINFOHEADER)) ? 12 : 0);
+         U64 row_size   = ((U64)width * (U64)bytes + 3) & ~3ull;
+         B32 fits       = dib_size >= sizeof(BITMAPINFOHEADER) && pixels_at + row_size * (U64)height <= dib_size;
+
+         if (is_rgb && (bytes == 3 || bytes == 4) && width > 0 && height > 0 && fits) {
+            Temp scratch = scratch_begin(&arena, 1);
+            U8*  rgba    = push_array_no_zero(scratch.arena, U8, (U64)width * (U64)height * 4);
+            B32  any_alpha = 0;
+            for (S32 y = 0; y < height; y += 1) {
+               // Bottom row first, unless the height is negative.
+               S32 src_y = header->biHeight < 0 ? y : height - 1 - y;
+               U8* src   = dib + pixels_at + row_size * (U64)src_y;
+               U8* dst   = rgba + (U64)y * (U64)width * 4;
+               for (S32 x = 0; x < width; x += 1) {
+                  dst[x * 4 + 0] = src[x * bytes + 2];
+                  dst[x * 4 + 1] = src[x * bytes + 1];
+                  dst[x * 4 + 2] = src[x * bytes + 0];
+                  dst[x * 4 + 3] = bytes == 4 ? src[x * bytes + 3] : 255;
+                  any_alpha |= dst[x * 4 + 3] != 0;
+               }
+            }
+            // Most programs leave the fourth byte 0: then it is not alpha.
+            if (!any_alpha) {
+               for (U64 i = 3; i < (U64)width * (U64)height * 4; i += 4) {
+                  rgba[i] = 255;
+               }
+            }
+            result = WM_PNGFromRGBA(arena, rgba, width, height);
+            scratch_end(scratch);
+         }
+         GlobalUnlock(dib_handle);
+      }
+      CloseClipboard();
+   }
+   return result;
+}
+
 internal void
 WM_ClipboardSetText(String8 string) {
    Temp scratch = scratch_begin(0, 0);

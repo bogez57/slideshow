@@ -864,7 +864,12 @@ _View_Body(Arena* arena, const Text_Fonts* fonts, View_Colors* colors, Deck_Slid
             item_x = rect.min.x;
          }
 
-         if (!centered) {
+         if (!centered && item->is_numbered) {
+            // Its number and a dot, ending where a bullet's dot would.
+            String8 number = PushStr8F(arena, "%u.", item->number);
+            F32     number_x = (F32)(S32)(text_x - indent * 0.3f - Text_Width(fonts->regular, px, number));
+            Text_Draw(fonts->regular, px, V2F32(number_x, y), _View_Faded(dot_color, item_alpha), number);
+         } else if (!centered) {
             // A round dot, level with the middle of the first line. Not under
             // 4 pixels across, or in the small preview it all but vanishes.
             F32 dot = Max(px * 0.28f, 4.0f);

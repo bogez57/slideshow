@@ -102,6 +102,9 @@
 //    copy pieces      with pieces picked, Ctrl+C copies them and Ctrl+X cuts
 //                     them; Ctrl+V pastes them on the slide showing, picked.
 //                     Ctrl+D puts a copy a little down and right
+//    paste a picture  Ctrl+V with a picture on the clipboard and no text (a
+//                     screenshot): it goes into the deck's folder and on the
+//                     slide the cursor is on
 //    pick by a box    a drag on the slide where nothing is: every piece the
 //                     box touches is picked, in place of those that were -
 //                     or with them, with Shift held
@@ -183,6 +186,7 @@ PRIVATE _EditScreen_FormatRow _edit_screen_format_rows[] = {
     {Str8LitComp("## Heading"), Str8LitComp("a heading inside the slide"), Str8LitComp("## Heading"), 3, 10},
     {Str8LitComp("- point"), Str8LitComp("a bullet. Tab moves it in"), Str8LitComp("- point"), 2, 7},
     {Str8LitComp("  - point"), Str8LitComp("an inner bullet. Shift+Tab moves it out"), Str8LitComp("  - point"), 4, 9},
+    {Str8LitComp("1. point"), Str8LitComp("a numbered bullet. The numbers count on by themselves"), Str8LitComp("1. point"), 3, 8},
     {Str8LitComp("![](picture.png)"), Str8LitComp("a picture or video on the slide. Click to pick one"), Str8LitComp("![](picture.png)"), 4, 15, _EditScreen_FormatAction_Pictures},
     {Str8LitComp("Any other line"), Str8LitComp("a paragraph. An empty line adds room"), Str8LitComp("Text"), 0, 4},
     {Str8LitComp("**bold**"), Str8LitComp("bold words. Select some first, or Ctrl+B"), Str8LitComp("**"), 0, 0, _EditScreen_FormatAction_Wrap},
@@ -2664,12 +2668,16 @@ EditScreen_SetLineKind(App_State* app_state, StateOp_List* ops, EditScreen_SetLi
       B32 is_rule = (first + 2 < line_end && text.str[first] == '-' && text.str[first + 1] == '-' && text.str[first + 2] == '-');
       B32 is_other = (first == line_end || text.str[first] == '@' || text.str[first] == '!' || is_rule);
       if (!is_title && !is_other) {
-         // What it starts with now: a bullet's "- ", or a heading's #s.
+         // What it starts with now: a bullet's "- " or "1. ", or a heading's #s.
          U64 words = first;
+         U64 digits = 0;
+         while (first + digits < line_end && text.str[first + digits] >= '0' && text.str[first + digits] <= '9') digits += 1;
          if (hashes != 0) {
             words = first + hashes;
          } else if (first + 1 < line_end && text.str[first] == '-' && text.str[first + 1] == ' ') {
             words = first + 1;
+         } else if (digits != 0 && first + digits + 1 < line_end && text.str[first + digits] == '.' && text.str[first + digits + 1] == ' ') {
+            words = first + digits + 1;
          }
          while (words < line_end && text.str[words] == ' ') words += 1;
          Editor_ReplaceRange(editor, line_start, words, prefix);
@@ -2754,6 +2762,51 @@ EditScreen_DropPicture(App_State* app_state, StateOp_List* ops, EditScreen_DropP
    }
 }
 STATE_OP(EditScreen_DropPicture)
+
+// Ctrl+V with a picture on the clipboard and no text (a screenshot): written
+// into the deck's folder as pasted_<n>.png, the first n not taken, and put
+// on the slide the cursor is on as a dropped picture is.
+void
+EditScreen_PastePicture(App_State* app_state, StateOp_List* ops) {
+   UnusedVariable(ops);
+   if (app_state->editor == 0) {
+      return;
+   }
+   Temp    scratch = ScratchBegin(0, 0);
+   String8 png = Core_WM_GetClipboardImagePNG(scratch.arena);
+   if (png.size == 0) {
+      ScratchEnd(scratch);
+      return;
+   }
+
+   String8 path = {0};
+   for (U32 n = 1; n < 10000 && path.size == 0; n += 1) {
+      String8 candidate = PushStr8F(scratch.arena, "%S\\pasted_%u.png", app_state->deck->folder, n);
+      if (!FilePathExists(candidate)) {
+         path = candidate;
+      }
+   }
+
+   B32 written = 0;
+   if (path.size != 0) {
+      File file = FileOpen(AccessFlag_Write, path);
+      if (!FileMatch(file, FileZero())) {
+         written = (FileWrite(file, R1U64(0, png.size), png.str) == png.size);
+         FileClose(file);
+         if (!written) {
+            DeleteFileAtPath(path);
+         }
+      }
+   }
+   if (written) {
+      FR_SyncDeck(app_state);
+      _EditScreen_DropPicture(app_state, path);
+   } else {
+      StateOp_App_Notice(app_state->op_list)->notice = Str8Lit("Could not write the pasted picture into the deck's folder");
+   }
+   ScratchEnd(scratch);
+}
+STATE_OP_NO_PARAMS(EditScreen_PastePicture)
 
 // A click on a name in the list of pictures: on the slide the cursor is on,
 // and the list closed. name: on ops->arena.
@@ -3997,6 +4050,20 @@ EditScreen_Input(const App_State* app_state, StateOp_List* ops, Vec2F32 window_d
       if (Str8Match(Str8(clean, clean_size), g_edit_screen_view.clip_text, 0) &&
           Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_V)) {
          StateOp_EditScreen_PastePieces(ops);
+      }
+      ScratchEnd(scratch);
+   }
+
+   //- bgz: a picture pasted (a screenshot): when the clipboard has no text.
+   // With text too (copied from a web page), the text is pasted.
+   B32 has_picture_paste = 0;
+   for (WM_Event* event = events->first; event != 0 && app_state->editor != 0; event = event->next) {
+      has_picture_paste |= (event->kind == WM_EventKind_Press && event->key == WM_Key_V && event->modifiers == WM_Modifier_Ctrl);
+   }
+   if (has_picture_paste) {
+      Temp scratch = ScratchBegin(0, 0);
+      if (Core_WM_GetClipboardText(scratch.arena).size == 0 && Core_WM_KeyPress(events, window, WM_Modifier_Ctrl, WM_Key_V)) {
+         StateOp_EditScreen_PastePicture(ops);
       }
       ScratchEnd(scratch);
    }

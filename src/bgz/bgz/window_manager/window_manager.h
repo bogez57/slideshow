@@ -67,5 +67,8 @@ exported WM_Key          Core_WM_KeyFromName(String8 name);
 exported void            Core_WM_SetCursor(WM_Cursor cursor);
 exported String8         Core_WM_GetClipboardText(Arena* arena);
 exported void            Core_WM_SetClipboardText(String8 string);
+// The picture on the clipboard (a screenshot, an image copied in a browser),
+// as the bytes of a PNG file. Empty when there is none, and on Linux for now.
+exported String8         Core_WM_GetClipboardImagePNG(Arena* arena);
 
 #endif // BGZ_WINDOW_MANAGER_H
